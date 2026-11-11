@@ -496,8 +496,11 @@ router.post("/admin/businesses/:id/delete", checkAdminPin, async (req, res) => {
   await db.prepare("DELETE FROM business_push_subs WHERE business_id = ?").run(b.id);
   await db.prepare("DELETE FROM business_chat WHERE business_id = ?").run(b.id);
   await db.prepare("DELETE FROM menu_items WHERE business_id = ?").run(b.id);
+  // Sus premios de monedas se pausan (se guardan por los canjes ya hechos).
+  await db.prepare("UPDATE puntos_premios SET active = 0 WHERE business_id = ?").run(b.id);
   await db.prepare("DELETE FROM businesses WHERE id = ?").run(b.id);
   res.json({ ok: true });
 });
 
 module.exports = router;
+module.exports.authBusiness = authBusiness;

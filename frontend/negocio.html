@@ -295,6 +295,7 @@
   <div class="panel on" id="panel-pedidos">
     <div id="chkCard" class="chk" style="display:none"></div>
     <div id="pushCard" class="push-card" style="display:none"></div>
+    <div id="monedasBiz" class="card" style="display:none;margin-bottom:12px;border-color:var(--gold)"></div>
     <div id="chatList"></div>
     <div class="sec" id="ordTitle">Pedidos</div>
     <div class="list" id="ordList"><div class="empty">Cargando…</div></div>
@@ -513,6 +514,7 @@ async function start() {
     document.getElementById("tabs").style.display = "";
     document.getElementById("openBtn").style.display = "";
     renderOpen();
+    loadMonedasBiz();
     loadProfile();
     await loadOrders();
     loadRides();
@@ -524,6 +526,45 @@ async function start() {
     }, 8000);
   } catch (e) {
     document.getElementById("ordList").innerHTML = document.getElementById("list").innerHTML = `<div class="empty">${escapeHtml(e.message)}</div>`;
+  }
+}
+
+// Monedas MotoVecino: si este negocio es aliado (tiene premios), aquí escribe el
+// código de 6 números que le enseña el cliente. Si no tiene premios, no se ve nada.
+async function loadMonedasBiz() {
+  let d;
+  try { d = await post("/business/puntos", {}); } catch { return; }
+  const el = document.getElementById("monedasBiz");
+  const premios = (d && d.active && d.premios || []).filter((p) => p.active);
+  if (!premios.length) { el.style.display = "none"; return; }
+  el.style.display = "";
+  el.innerHTML = `<div style="font-weight:800;font-size:15px">🪙 Canje de monedas MotoVecino</div>
+  <div style="font-size:13px;color:var(--dim);margin:4px 0 10px">El cliente te enseña un código de 6 números en su app. Escríbelo aquí y dale su premio: ${premios.map((p) => escapeHtml(p.title)).join(", ")}.</div>
+  <div style="display:flex;gap:8px">
+    <input id="monedasCode" inputmode="numeric" maxlength="6" placeholder="000000" autocomplete="off"
+      style="flex:1;min-width:0;font-size:22px;font-weight:800;letter-spacing:.2em;text-align:center;padding:10px;border-radius:12px;border:1px solid var(--border);background:var(--bg);color:var(--text)">
+    <button id="monedasBtn" onclick="confirmarMonedas()" style="padding:0 16px;border-radius:12px;border:0;background:var(--gold);color:#111;font-weight:800;font-size:15px">Confirmar</button>
+  </div>
+  <div id="monedasMsg" style="font-size:13px;margin-top:8px;min-height:18px"></div>
+  <div style="font-size:12px;color:var(--faint)">Canjes este mes: ${Number(d.canjesMes) || 0}</div>`;
+}
+async function confirmarMonedas() {
+  const inp = document.getElementById("monedasCode");
+  const msg = document.getElementById("monedasMsg");
+  const btn = document.getElementById("monedasBtn");
+  const code = inp.value.replace(/\D/g, "");
+  if (code.length !== 6) { msg.style.color = "var(--dim)"; msg.textContent = "El código tiene 6 números."; return; }
+  btn.disabled = true;
+  try {
+    const r = await post("/business/puntos/confirmar", { code });
+    await loadMonedasBiz();
+    const m = document.getElementById("monedasMsg");
+    m.style.color = "var(--green)";
+    m.textContent = `✓ Listo: entrega "${r.title}" a ${r.name}.`;
+  } catch (e) {
+    msg.style.color = "#dc2626";
+    msg.textContent = e.message;
+    btn.disabled = false;
   }
 }
 

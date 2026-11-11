@@ -20,6 +20,7 @@ const businessRoutes = require("./routes/business");
 const orderRoutes = require("./routes/orders");
 const passkeyRoutes = require("./routes/passkeys");
 const supportRoutes = require("./routes/support");
+const puntosRoutes = require("./routes/puntos");
 const menuImages = require("./menuImages");
 const familyRides = require("./routes/familyRides");
 const { router: photoRoutes } = require("./photos");
@@ -254,6 +255,7 @@ app.use("/api", familyRides.router);
 app.use("/api", photoRoutes);
 app.use("/api", passkeyRoutes);
 app.use("/api", supportRoutes);
+app.use("/api", puntosRoutes);
 
 // Última red de seguridad: si algo revienta sin que la ruta lo haya
 // atrapado (un tipo de dato inesperado, un error de la base, etc.), esto
@@ -298,6 +300,9 @@ async function start() {
 
   startBackupSchedule(6);
   startRetentionSchedule();
+  await require("./puntosPremios").seedPremios(db).catch((e) => console.error("[puntos] premios:", e.message));
+  require("./puntosChain").startPuntosChainSchedule(db);
+  require("./puntos").startPuntosRepaso(db);
   livePos.start();
 
   // Render manda SIGTERM antes de apagar (cada deploy): que las últimas

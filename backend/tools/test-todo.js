@@ -25,6 +25,9 @@ const TESTS = [
   ["sesion", []],
   ["clave", []],
   ["celestun", []],
+  ["puntos", []],
+  ["puntos-premios", ["DATABASE_URL"]],
+  ["puntos-chain", ["PUNTOS_RPC_URL"]],
   ["mantenimiento", ["DATABASE_URL", "RESTORE_URL"]],
   ["progreso", ["ADMIN_PIN_PROGRESO"]],
 ];

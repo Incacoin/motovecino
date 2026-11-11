@@ -15,6 +15,7 @@ const { photoUrls } = require("../photos");
 const { ABANDONED_AFTER_MIN_TAXI, TAXI_OFFER_TTL_SEC, MOTO_OFFER_MAX_UP, TAXI_OFFER_MAX_UP } = require("../constants");
 const { suggestTaxiFare } = require("../taxiFares");
 const { driverEarnings, LOCAL_DONE_DATE, LOCAL_TODAY } = require("../earnings");
+const { awardRide } = require("../puntos");
 const { checkReferralReward } = require("../referrals");
 const { cleanForOther } = require("./familyRides");
 
@@ -909,6 +910,14 @@ router.post("/rides/:id/start", async (req, res) => {
     return res.status(409).json({ error: "No se pudo actualizar el viaje" });
   }
 
+  // Monedas: dónde estaba la moto al empezar (para medir los 300 m). Nunca tumba el viaje.
+  try {
+    const p = livePos.overlay(await db.prepare("SELECT id, lat, lng FROM drivers WHERE id = ?").get(driverId), Number(driverId));
+    if (p && Number.isFinite(p.lat) && Number.isFinite(p.lng)) {
+      await db.prepare("UPDATE rides SET start_lat = ?, start_lng = ? WHERE id = ?").run(p.lat, p.lng, rideId);
+    }
+  } catch (e) { console.error("[puntos] inicio", e.message); }
+
   realtime.notifyRide(rideId, "status_change", { status: "en_curso", startedAt });
   res.json({ ok: true, startedAt });
 });
@@ -1033,6 +1042,17 @@ router.post("/rides/:id/complete", async (req, res) => {
   // Nunca debe tumbar el cierre del viaje, pase lo que pase.
   try { await checkReferralReward(db, driverId); } catch (e) { console.error("[referral]", e.message); }
 
+  // Monedas MotoVecino (puntos.js): pasajero y chofer ganan por el viaje.
+  // Igual que el premio de arriba: nunca debe tumbar el cierre del viaje.
+  let coins = { rider: 0, driver: 0 };
+  try {
+    // Dónde terminó la moto + "falta dar monedas" (si awardRide falla, el repaso de cada hora lo reintenta).
+    const p = livePos.overlay(await db.prepare("SELECT id, lat, lng FROM drivers WHERE id = ?").get(driverId), Number(driverId));
+    const ok = p && Number.isFinite(p.lat) && Number.isFinite(p.lng);
+    await db.prepare("UPDATE rides SET end_lat = ?, end_lng = ?, puntos_revisado = 0 WHERE id = ?").run(ok ? p.lat : null, ok ? p.lng : null, rideId);
+    coins = await awardRide(db, rideId);
+  } catch (e) { console.error("[puntos]", e.message); }
+
   // todayEarned: para la cajita "hoy" arriba del mapa en chofer.html.
   const { count: todayCount, earned: todayEarned } = await db
     .prepare(
@@ -1046,8 +1066,8 @@ router.post("/rides/:id/complete", async (req, res) => {
     )
     .get(driverId);
 
-  realtime.notifyRide(rideId, "status_change", { status: "completado", deliveryConfirmed });
-  res.json({ ok: true, todayCount, todayEarned, lifetimeTrips });
+  realtime.notifyRide(rideId, "status_change", { status: "completado", deliveryConfirmed, coinsEarned: coins.rider });
+  res.json({ ok: true, todayCount, todayEarned, lifetimeTrips, coinsEarned: coins.driver });
 });
 
 // Enfriamiento tras cancelación del chofer: si ya se había comprometido con un

@@ -1,0 +1,348 @@
+// Monedas MotoVecino (parte 1, nov-2026): pantalla "Mis monedas" para el
+// pasajero y el chofer. La usan pasajero.html y chofer.html:
+//   MVMonedas.check(who, onActive)  → pregunta si están prendidas y muestra la fila del menú
+//   MVMonedas.open(who)             → abre la pantalla
+//   MVMonedas.celebrate(n)          → aviso "+10 monedas" al terminar un viaje
+// who = { type: "rider" | "driver", phone, pin }.
+// Si el servidor tiene las monedas apagadas (PUNTOS_ACTIVOS), no se muestra nada.
+(function () {
+  const API = location.origin;
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+  const CSS = `
+.mvm-ov{position:fixed;inset:0;z-index:10000;background:#07090c;color:#f4f6f8;overflow-y:auto;font-family:inherit;
+ opacity:0;transform:translateY(12px);transition:opacity .2s,transform .2s}
+.mvm-ov.on{opacity:1;transform:none}
+.mvm-wrap{max-width:520px;margin:0 auto;padding:calc(18px + env(safe-area-inset-top,0px)) 18px 40px}
+.mvm-top{display:flex;align-items:center;gap:12px;margin-bottom:8px}
+.mvm-back{width:42px;height:42px;border-radius:14px;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.04);color:#fff;font-size:22px;cursor:pointer}
+.mvm-top h2{font-size:20px;font-weight:800;letter-spacing:-.02em;margin:0}
+.mvm-hero{position:relative;margin-top:10px;padding:22px 20px 20px;border-radius:26px;overflow:hidden;
+ background:radial-gradient(120% 90% at 85% 0%,rgba(250,204,21,.16),transparent 55%),linear-gradient(160deg,#10151b,#0b0f14);
+ border:1px solid rgba(250,204,21,.22)}
+.mvm-coin{position:absolute;right:8px;top:6px;width:132px;height:160px;pointer-events:none}
+.mvm-coin img{width:100%;height:100%;object-fit:contain;display:block;filter:drop-shadow(0 10px 24px rgba(0,0,0,.55)) drop-shadow(0 0 22px rgba(250,204,21,.18));
+ animation:mvmIn 1.1s cubic-bezier(.2,.8,.2,1) .1s both,mvmFloat 3.2s ease-in-out 1.2s 3}
+@keyframes mvmIn{from{transform:translateY(-14px) scale(.7) rotate(-8deg);opacity:0}to{transform:none;opacity:1}}
+@keyframes mvmFloat{0%,100%{transform:none}50%{transform:translateY(-5px)}}
+.mvm-lab,.mvm-bal{max-width:calc(100% - 118px)}
+@media (prefers-reduced-motion:reduce){.mvm-coin img{animation:none}}
+.mvm-lab{font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#facc15}
+.mvm-bal{font-size:54px;font-weight:800;letter-spacing:-.04em;line-height:1;margin-top:8px}
+.mvm-bal small{font-size:17px;font-weight:600;color:#a3abb7;letter-spacing:0;margin-left:6px}
+.mvm-lvl{display:inline-flex;align-items:center;gap:6px;margin-top:12px;padding:6px 12px;border-radius:99px;background:rgba(34,197,94,.12);
+ border:1px solid rgba(34,197,94,.3);color:#86efac;font-size:13px;font-weight:700}
+.mvm-bar{margin-top:18px;height:12px;border-radius:99px;background:rgba(255,255,255,.07);overflow:hidden}
+.mvm-bar i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#16a34a,#4ade80 60%,#facc15);
+ box-shadow:0 0 16px rgba(74,222,128,.5);width:0;transition:width .9s cubic-bezier(.2,.8,.2,1)}
+.mvm-barlab{display:flex;justify-content:space-between;margin-top:8px;font-size:12.5px;color:#9aa3af;font-weight:600}
+.mvm-card{margin-top:14px;padding:16px 18px;border-radius:20px;background:#0f1318;border:1px solid rgba(255,255,255,.07)}
+.mvm-card h3{font-size:14px;font-weight:800;margin:0 0 10px;letter-spacing:-.01em}
+.mvm-how{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.mvm-how div{padding:12px;border-radius:14px;background:rgba(255,255,255,.035);text-align:center}
+.mvm-how b{display:block;font-size:24px;font-weight:800;color:#facc15}
+.mvm-how span{font-size:12.5px;color:#a3abb7;font-weight:600}
+.mvm-note{font-size:12.5px;color:#8b93a0;line-height:1.5;margin-top:10px}
+.mvm-mv{display:flex;align-items:center;gap:12px;padding:11px 0;border-bottom:1px solid rgba(255,255,255,.06)}
+.mvm-mv:last-child{border-bottom:0}
+.mvm-mv .ic{width:36px;height:36px;border-radius:12px;display:grid;place-items:center;background:rgba(250,204,21,.1);color:#facc15;font-size:16px;flex-shrink:0}
+.mvm-mv .ic img{width:36px;height:36px;border-radius:50%;display:block}
+.mvm-mv .t{flex:1;min-width:0}.mvm-mv .t b{display:block;font-size:14.5px;font-weight:700}
+.mvm-mv .t span{font-size:12.5px;color:#8b93a0}
+.mvm-mv .a{font-weight:800;font-size:15px;color:#4ade80}
+.mvm-mv .a.neg{color:#f87171}
+.mvm-soon{display:flex;align-items:center;gap:10px;font-size:13px;color:#c9ced6;font-weight:600}
+.mvm-soon i{font-style:normal;padding:4px 9px;border-radius:99px;background:rgba(250,204,21,.12);color:#facc15;font-size:11px;font-weight:800;letter-spacing:.06em}
+.mvm-empty{color:#8b93a0;text-align:center;padding:14px 0;font-size:14px}
+.mvm-chain{border-color:rgba(74,222,128,.22);background:linear-gradient(160deg,rgba(22,163,74,.08),#0f1318 60%)}
+.mvm-chain .hd{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+.mvm-chain .hd b{font-size:15px;font-weight:800}
+.mvm-chain .sh{width:36px;height:36px;border-radius:12px;display:grid;place-items:center;background:rgba(34,197,94,.14);color:#4ade80;flex-shrink:0}
+.mvm-ok{display:flex;align-items:center;gap:10px;margin-top:12px;padding:11px 12px;border-radius:12px;background:rgba(34,197,94,.07);font-size:13.5px;color:#c9ced6}
+.mvm-ok b{color:#f4f6f8}
+.mvm-ok i{font-style:normal;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:#16a34a;color:#fff;font-size:12px;font-weight:800;flex-shrink:0}
+.mvm-comp{display:inline-block;margin-top:10px;font-size:12.5px;color:#8b93a0;text-decoration:underline;text-underline-offset:3px}
+.mvm-pz{display:flex;gap:12px;align-items:flex-start;padding:13px 0;border-bottom:1px solid rgba(255,255,255,.06)}
+.mvm-pz:last-of-type{border-bottom:0}
+.mvm-pz .ic{width:42px;height:42px;border-radius:14px;display:grid;place-items:center;background:rgba(250,204,21,.1);font-size:20px;flex-shrink:0}
+.mvm-pz .t{flex:1;min-width:0}.mvm-pz .t b{display:block;font-size:15px;font-weight:800}
+.mvm-pz .t span{display:block;font-size:12.5px;color:#9aa3af;line-height:1.45;margin-top:2px}
+.mvm-pz .t em{font-style:normal;display:inline-block;margin-top:6px;font-size:11.5px;font-weight:700;color:#93c5fd}
+.mvm-pz .r{text-align:right;flex-shrink:0}
+.mvm-pz .cost{display:flex;align-items:center;gap:5px;justify-content:flex-end;font-weight:800;font-size:15px;color:#facc15}
+.mvm-pz .cost img{width:18px;height:18px;border-radius:50%}
+.mvm-btn{margin-top:8px;padding:9px 14px;border-radius:12px;border:0;background:#facc15;color:#111;font-weight:800;font-size:13.5px;cursor:pointer;font-family:inherit}
+.mvm-btn[disabled]{background:rgba(255,255,255,.07);color:#8b93a0;cursor:default}
+.mvm-why{display:block;margin-top:8px;font-size:11.5px;color:#8b93a0;font-weight:600;max-width:110px}
+.mvm-code{margin-top:14px;padding:16px;border-radius:20px;text-align:center;background:linear-gradient(160deg,rgba(250,204,21,.14),#0f1318 70%);border:1px solid rgba(250,204,21,.35)}
+.mvm-code .big{display:block;font-size:38px;font-weight:800;letter-spacing:.18em;text-indent:.18em;margin:6px 0;font-variant-numeric:tabular-nums}
+.mvm-code span{font-size:13px;color:#c9ced6}
+.mvm-code small{display:block;margin-top:6px;font-size:12px;color:#9aa3af}
+.mvm-sheet{position:fixed;inset:0;z-index:10002;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;justify-content:center}
+.mvm-sheet>div{width:100%;max-width:520px;background:#11161c;border-radius:24px 24px 0 0;padding:22px 20px calc(22px + env(safe-area-inset-bottom,0px));border-top:1px solid rgba(255,255,255,.08);color:#f4f6f8}
+.mvm-sheet h3{margin:0 0 6px;font-size:18px;font-weight:800}
+.mvm-sheet p{margin:0 0 16px;color:#a3abb7;font-size:14px;line-height:1.5}
+.mvm-sheet .row{display:flex;gap:10px}
+.mvm-sheet button{flex:1;padding:14px;border-radius:14px;border:0;font-weight:800;font-size:15px;cursor:pointer;font-family:inherit}
+.mvm-sheet .no{background:rgba(255,255,255,.07);color:#fff}
+.mvm-sheet .si{background:#facc15;color:#111}
+.mvm-toast{position:fixed;left:50%;top:calc(18px + env(safe-area-inset-top,0px));z-index:10001;transform:translate(-50%,-30px);opacity:0;transition:all .35s cubic-bezier(.2,.8,.2,1);
+ display:flex;align-items:center;gap:10px;padding:10px 18px 10px 10px;border-radius:99px;background:#0f1318;border:1px solid rgba(250,204,21,.4);
+ color:#fff;font-weight:800;font-size:15px;white-space:nowrap;box-shadow:0 10px 30px rgba(0,0,0,.5)}
+.mvm-toast.on{transform:translate(-50%,0);opacity:1}
+.mvm-toast img{width:36px;height:36px;border-radius:50%}
+`;
+
+  let styled = false;
+  function style() {
+    if (styled) return;
+    styled = true;
+    const s = document.createElement("style");
+    s.textContent = CSS;
+    document.head.appendChild(s);
+  }
+
+  async function fetchSummary(who) {
+    if (!who || !who.phone || !who.pin) return null;
+    try {
+      const r = await fetch(`${API}/api/puntos/${who.type === "driver" ? "driver" : "rider"}`, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ phone: who.phone, pin: who.pin }),
+      });
+      if (!r.ok) return null;
+      return await r.json();
+    } catch { return null; }
+  }
+
+  const fmtN = (n) => Number(n || 0).toLocaleString("es-MX");
+  function fmtDate(s) {
+    const d = new Date(String(s).replace(" ", "T") + "Z");
+    if (isNaN(d)) return "";
+    return d.toLocaleDateString("es-MX", { timeZone: "America/Merida", day: "numeric", month: "short" }).replace(".", "") + " · " +
+      d.toLocaleTimeString("es-MX", { timeZone: "America/Merida", hour: "numeric", minute: "2-digit" });
+  }
+
+  // Parte 2: las monedas quedan guardadas en la blockchain. A la vista NO se
+  // dice "blockchain" ni se muestra la dirección (a la gente le suena a estafa
+  // cripto, 11-nov): solo "protegidas" + un comprobante en letra chica.
+  function chainCard(d) {
+    const w = d.wallet;
+    if (!w || !w.address) return "";
+    const pend = d.balance - w.onchain; // < 0 = canje que se guarda esta noche
+    const estado = d.balance === 0 ? "Cuando ganes monedas, aquí quedan guardadas."
+      : pend > 0 ? `<b>${fmtN(w.onchain)} guardadas</b> · ${fmtN(pend)} se guardan esta noche`
+      : `<b>Todas tus ${fmtN(d.balance)} monedas están guardadas</b>`;
+    return `<div class="mvm-card mvm-chain">
+  <div class="hd"><span class="sh"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg></span><b>Tus monedas están protegidas</b></div>
+  <div class="mvm-note" style="margin-top:0">Quedan guardadas en un registro seguro que nadie puede borrar ni cambiar, ni siquiera nosotros.</div>
+  <div class="mvm-ok"><i>✓</i><span>${estado}</span></div>
+  ${w.explorerUrl ? `<a class="mvm-comp" href="${esc(w.explorerUrl)}" target="_blank" rel="noopener">Ver comprobante</a>` : ""}
+</div>`;
+  }
+
+  const WHY = {
+    nivel: (p) => `Desde nivel ${esc(p.minLevel)}`,
+    codigo: () => "Tu código está arriba",
+    mes: () => "Ya lo usaste este mes",
+    agotado: () => "Se acabaron los de este mes",
+    monedas: (p) => `Te faltan ${fmtN(p.faltan)}`,
+  };
+  function premiosHtml(c) {
+    const note = `<div class="mvm-note">Las monedas son un premio por usar MotoVecino: no se venden ni se cambian por dinero.</div>`;
+    if (!c || !c.premios || !c.premios.length) {
+      return `<div class="mvm-card"><div class="mvm-soon"><i>MUY PRONTO</i> Canjea tus monedas por premios</div>${note}</div>`;
+    }
+    const rows = c.premios.map((p) => `<div class="mvm-pz">
+  <div class="ic">${p.kind === "cuota" ? "🛵" : "🎁"}</div>
+  <div class="t"><b>${esc(p.title)}</b>${p.detail ? `<span>${esc(p.detail)}</span>` : ""}${p.business ? `<em>En ${esc(p.business)}</em>` : ""}</div>
+  <div class="r"><div class="cost"><img src="icons/moneda-mv-chica.webp?v=1" alt="" width="18" height="18">${fmtN(p.cost)}</div>
+  ${p.blocked ? `<button class="mvm-btn" disabled>Canjear</button><span class="mvm-why">${WHY[p.blocked](p)}</span>`
+    : `<button class="mvm-btn" data-canje="${p.id}">Canjear</button>`}</div>
+</div>`).join("");
+    return `<div class="mvm-card"><h3>Canjea tus monedas</h3>${rows}${note}</div>`;
+  }
+  function codesHtml(c) {
+    if (!c || !c.codes || !c.codes.length) return "";
+    return c.codes.map((k) => `<div class="mvm-code"><span>Tu código para <b>${esc(k.title)}</b></span>
+  <span class="big">${esc(k.code)}</span><span>Muéstralo en ${esc(k.business || "el negocio")}</span>
+  <small data-exp="${esc(k.expiresAt)}">Vence en ${minsLeft(k.expiresAt)} min · si no lo usas, no pierdes tus monedas</small></div>`).join("");
+  }
+  function minsLeft(s) {
+    const t = new Date(String(s).replace(" ", "T") + "Z").getTime();
+    return Math.max(0, Math.ceil((t - Date.now()) / 60000));
+  }
+
+  function sheet(html) {
+    return new Promise((resolve) => {
+      const el = document.createElement("div");
+      el.className = "mvm-sheet";
+      el.innerHTML = `<div>${html}</div>`;
+      el.addEventListener("click", (e) => {
+        if (e.target === el || e.target.closest(".no")) { el.remove(); resolve(false); }
+        else if (e.target.closest(".si")) { el.remove(); resolve(true); }
+      });
+      document.body.appendChild(el);
+    });
+  }
+
+  async function doCanje(ov, who, d, id) {
+    const p = d.canje.premios.find((x) => String(x.id) === String(id));
+    if (!p) return;
+    const msg = p.kind === "cuota"
+      ? `Se descuentan ${fmtN(p.cost)} monedas y se aplica en tu siguiente pago de cuotas.`
+      : `Te damos un código que dura 15 minutos. Muéstralo en ${esc(p.business || "el negocio")}. Tus monedas se descuentan hasta que el negocio lo confirme.`;
+    const ok = await sheet(`<h3>${esc(p.title)}</h3><p>${msg}</p><div class="row"><button class="no">Cancelar</button><button class="si">Canjear ${fmtN(p.cost)}</button></div>`);
+    if (!ok) return;
+    let r, data;
+    try {
+      r = await fetch(`${API}/api/puntos/${who.type === "driver" ? "driver" : "rider"}/canjear`, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ phone: who.phone, pin: who.pin, premioId: p.id }),
+      });
+      data = await r.json();
+    } catch { data = { error: "Sin conexión. Intenta otra vez." }; }
+    if (!r || !r.ok) {
+      await sheet(`<h3>No se pudo</h3><p>${esc(data.error || "Intenta otra vez.")}</p><div class="row"><button class="si">Entendido</button></div>`);
+    } else if (data.kind === "cuota") {
+      await sheet(`<h3>¡Listo! 🎉</h3><p>${esc(data.title)}. Ya quedó como saldo a favor y se descuenta solo cuando pagues tus cuotas.</p><div class="row"><button class="si">Perfecto</button></div>`);
+    }
+    await refresh(ov, who);
+  }
+
+  async function refresh(ov, who) {
+    const d = await fetchSummary(who);
+    if (!d || !d.active) return;
+    const y = ov.scrollTop;
+    ov.innerHTML = render(d, who);
+    ov._d = d;
+    ov.scrollTop = y;
+    remember(who, d.earned ?? d.balance);
+    const bar = ov.querySelector(".mvm-bar i");
+    if (bar) { bar.style.transition = "none"; bar.style.width = bar.dataset.pct + "%"; }
+  }
+
+  function render(d, who) {
+    // El nivel va por lo ganado en total (canjear premios no te baja de nivel).
+    const toNext = d.nextAt != null ? d.nextAt - (d.earned ?? d.balance) : 0;
+    const moves = (d.moves || []).map((m) => {
+      const neg = m.amount < 0;
+      const title = neg ? `Canje: ${esc(m.premio || "premio")}` : m.rideType === "taxi" ? "Viaje en taxi" : "Viaje en mototaxi";
+      return `<div class="mvm-mv"><div class="ic">${neg ? "🎁" : `<img src="icons/moneda-mv-chica.webp?v=1" alt="" width="36" height="36">`}</div><div class="t"><b>${title}</b><span>${esc(fmtDate(m.createdAt))}</span></div>
+<div class="a${neg ? " neg" : ""}">${neg ? "" : "+"}${fmtN(m.amount)}</div></div>`;
+    }).join("");
+    const role = who.type === "driver" ? "por cada viaje que terminas" : "por cada viaje que haces";
+    return `<div class="mvm-wrap">
+<div class="mvm-top"><button class="mvm-back" data-close aria-label="Regresar">‹</button><h2>Mis monedas</h2></div>
+<div class="mvm-hero">
+  <div class="mvm-coin"><img src="icons/monedas-mv-par.webp?v=1" alt="Monedas MotoVecino: frente y reverso" width="132" height="160"></div>
+  <div class="mvm-lab">Monedas MotoVecino</div>
+  <div class="mvm-bal">${fmtN(d.balance)}<small>monedas</small></div>
+  <div class="mvm-lvl">★ Nivel ${esc(d.level)}</div>
+  <div class="mvm-bar"><i data-pct="${Math.max(0, Math.min(100, d.pct))}"></i></div>
+  <div class="mvm-barlab"><span>${d.nextAt != null ? `Te faltan ${fmtN(toNext)} para ${esc(d.nextLevel)}` : "¡Llegaste al nivel más alto!"}</span><span>${d.pct}%</span></div>
+</div>
+<div class="mvm-card"><h3>Cómo ganas monedas</h3>
+  <div class="mvm-how"><div><b>+${d.perTrip.moto}</b><span>Mototaxi</span></div><div><b>+${d.perTrip.taxi}</b><span>Taxi</span></div></div>
+  <div class="mvm-note">Ganas monedas ${role}. Cuentan hasta ${d.dailyCap} viajes al día (hoy llevas ${d.todayTrips}).</div>
+</div>
+${chainCard(d)}
+${codesHtml(d.canje)}
+${premiosHtml(d.canje)}
+<div class="mvm-card"><h3>Tus movimientos</h3>${moves || `<div class="mvm-empty">Termina tu primer viaje y aquí verás tus monedas.</div>`}</div>
+</div>`;
+  }
+
+  function close(ov) {
+    ov.classList.remove("on");
+    setTimeout(() => ov.remove(), 200);
+  }
+
+  async function open(who) {
+    style();
+    const ov = document.createElement("div");
+    ov.className = "mvm-ov";
+    ov.innerHTML = `<div class="mvm-wrap"><div class="mvm-top"><button class="mvm-back" data-close aria-label="Regresar">‹</button><h2>Mis monedas</h2></div><div class="mvm-empty">Cargando…</div></div>`;
+    ov.addEventListener("click", (e) => {
+      if (e.target.closest("[data-close]")) { clearInterval(ov._t); return close(ov); }
+      const b = e.target.closest("[data-canje]");
+      if (b && ov._d) { b.disabled = true; doCanje(ov, who, ov._d, b.dataset.canje).finally(() => { b.disabled = false; }); }
+    });
+    // Cuenta regresiva de los códigos; cuando uno se vence (o el negocio lo usa) se refresca.
+    ov._t = setInterval(() => {
+      if (!document.body.contains(ov)) return clearInterval(ov._t);
+      let vencido = false;
+      ov.querySelectorAll("[data-exp]").forEach((el) => {
+        const m = minsLeft(el.dataset.exp);
+        if (m <= 0) vencido = true;
+        else el.textContent = `Vence en ${m} min · si no lo usas, no pierdes tus monedas`;
+      });
+      if (vencido || ov.querySelector("[data-exp]")) refresh(ov, who);
+    }, 20000);
+    document.body.appendChild(ov);
+    requestAnimationFrame(() => ov.classList.add("on"));
+    const d = await fetchSummary(who);
+    if (!d || !d.active) {
+      ov.querySelector(".mvm-empty").textContent = d ? "Las monedas todavía no están disponibles." : "Sin conexión. Intenta otra vez.";
+      return;
+    }
+    ov.innerHTML = render(d, who);
+    ov._d = d;
+    remember(who, d.earned ?? d.balance);
+    requestAnimationFrame(() => setTimeout(() => {
+      const bar = ov.querySelector(".mvm-bar i");
+      if (bar) bar.style.width = bar.dataset.pct + "%";
+    }, 60));
+  }
+
+  // Muestra la fila del menú solo si el servidor tiene las monedas prendidas.
+  async function check(who, onActive) {
+    const d = await fetchSummary(who);
+    if (d && d.active) {
+      remember(who, d.earned ?? d.balance, true);
+      // Se baja de una vez la moneda chica (5 KB) para que el aviso salga al instante.
+      try { new Image().src = "icons/moneda-mv-chica.webp?v=1"; } catch {}
+      onActive && onActive(d);
+    }
+    return d;
+  }
+
+  // Se guarda lo GANADO en total (solo sube; canjear no lo baja) para saber
+  // cuánto ganó en el último viaje.
+  const key = (who) => `mv_monedas_ganadas_${who.type}`;
+  function remember(who, bal, onlyIfEmpty) {
+    try {
+      if (onlyIfEmpty && localStorage.getItem(key(who)) != null) return;
+      localStorage.setItem(key(who), String(bal));
+    } catch {}
+  }
+
+  function celebrate(n) {
+    n = Number(n) || 0;
+    if (n <= 0) return;
+    style();
+    const t = document.createElement("div");
+    t.className = "mvm-toast";
+    t.innerHTML = `<img src="icons/moneda-mv-chica.webp?v=1" alt="" width="36" height="36"><span>+${fmtN(n)} monedas MotoVecino</span>`;
+    document.body.appendChild(t);
+    requestAnimationFrame(() => t.classList.add("on"));
+    setTimeout(() => { t.classList.remove("on"); setTimeout(() => t.remove(), 400); }, 3200);
+  }
+
+  // Pasajero: el aviso del viaje terminado no trae cuánto ganó; se compara el
+  // saldo de antes con el de ahora.
+  async function celebrateIfNew(who) {
+    let before = null;
+    try { before = localStorage.getItem(key(who)); } catch {}
+    const d = await fetchSummary(who);
+    if (!d || !d.active) return;
+    const now = d.earned ?? d.balance;
+    remember(who, now);
+    if (before != null && now > Number(before)) celebrate(now - Number(before));
+  }
+
+  // Solo actualiza lo guardado (después de un aviso que ya trajo el número exacto).
+  async function sync(who) {
+    const d = await fetchSummary(who);
+    if (d && d.active) remember(who, d.earned ?? d.balance);
+  }
+
+  window.MVMonedas = { check, open, celebrate, celebrateIfNew, sync };
+})();

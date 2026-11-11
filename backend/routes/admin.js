@@ -689,6 +689,8 @@ router.post("/admin/riders/:id/delete", checkAdminPin, async (req, res) => {
     if (trips > 0) {
       await db.prepare("DELETE FROM rides WHERE rider_id = ? AND status = 'completado'").run(req.params.id);
     }
+    // Sus monedas y canjes NO se borran: ya pueden estar en la blockchain y en
+    // la cuenta del negocio aliado; borrarlos descuadraría los dos.
     await db.prepare("DELETE FROM riders WHERE id = ?").run(req.params.id);
   });
   res.json({ ok: true, deletedTrips: trips });

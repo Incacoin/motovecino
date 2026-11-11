@@ -35,6 +35,10 @@ const TABLES = [
   "support_messages",
   "support_push_subs",
   "whatsapp_contacts",
+  "puntos_premios",
+  "puntos_canjes",
+  "puntos_movimientos",
+  "puntos_lotes",
 ];
 
 // Llave para ordenar (las tablas de ajustes no tienen id).
