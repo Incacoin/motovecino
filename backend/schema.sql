@@ -751,3 +751,6 @@ CREATE INDEX IF NOT EXISTS idx_rides_puntos_revisado ON rides(puntos_revisado) W
 ALTER TABLE puntos_premios ADD COLUMN IF NOT EXISTS estado TEXT NOT NULL DEFAULT 'aprobado';
 ALTER TABLE puntos_premios ADD COLUMN IF NOT EXISTS valor_pesos INTEGER;
 ALTER TABLE puntos_premios ADD COLUMN IF NOT EXISTS motivo_rechazo TEXT;
+-- pausado_por: quién lo apagó ('dueno' = MotoVecino, 'negocio' = el negocio).
+-- Si lo apagó MotoVecino, el negocio NO lo puede volver a prender.
+ALTER TABLE puntos_premios ADD COLUMN IF NOT EXISTS pausado_por TEXT;

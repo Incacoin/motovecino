@@ -368,8 +368,9 @@ ${premiosHtml(d.canje)}
   // El aviso ya trae cuántas ganó: pide el resumen (para decir cuánto falta para
   // el premio más cercano) y luego avisa. Si no contesta, avisa sin la meta.
   async function celebrateEarned(who, n) {
-    const d = await Promise.race([sync(who), new Promise((ok) => setTimeout(() => ok(null), 4000))]).catch(() => null);
+    const d = await Promise.race([sync(who), new Promise((ok) => setTimeout(() => ok(null), 2500))]).catch(() => null);
     celebrate(n, d && d.active ? d : null);
+    return d && d.active ? d : null;
   }
 
   window.MVMonedas = { check, open, celebrate, celebrateIfNew, celebrateEarned, sync };

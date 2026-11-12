@@ -108,6 +108,7 @@ router.post("/business/puntos/confirmar", async (req, res) => {
   }
 });
 
+const propuestaAviso = new Map(); // businessId -> último aviso al dueño (ms)
 // El negocio propone su premio (12-nov-2026). No sale en la app hasta que el
 // dueño lo aprueba y le pone el precio en monedas.
 router.post("/business/puntos/proponer", async (req, res) => {
@@ -117,10 +118,16 @@ router.post("/business/puntos/proponer", async (req, res) => {
   if (!a.business) return res.status(403).json({ error: "Esta cuenta no es negocio" });
   try {
     const r = await proponer(db, a.business, req.body);
-    push.notifySupport("admin", 0, {
+    // Máximo 1 aviso cada 10 min por negocio (proponer y quitar en ciclo no llena tu celular).
+    const last = propuestaAviso.get(a.business.id) || 0;
+    if (Date.now() - last > 10 * 60 * 1000) {
+      propuestaAviso.set(a.business.id, Date.now());
+      if (propuestaAviso.size > 5000) propuestaAviso.clear();
+      push.notifySupport("admin", 0, {
       kind: "admin", tag: `premio-${r.id}`, url: "/admin.html",
       title: "🪙 Premio propuesto por un negocio", body: `${a.business.name}: ${r.title}`,
-    }).catch((e) => console.warn("[monedas] aviso al dueño:", e.message));
+      }).catch((e) => console.warn("[monedas] aviso al dueño:", e.message));
+    }
     res.json(r);
   } catch (e) { sendCanjeError(res, e); }
 });
@@ -191,8 +198,8 @@ router.post("/admin/puntos/premios/save", checkAdminPin, soloDueno, async (req, 
     const cur = await db.prepare("SELECT id, kind FROM puntos_premios WHERE id = ?").get(int(b.id, 1, 1e9, 0));
     if (!cur) return res.status(404).json({ error: "No encontrado" });
     await db
-      .prepare("UPDATE puntos_premios SET title = ?, detail = ?, cost = ?, audience = ?, min_level = ?, monthly_per_person = ?, monthly_stock = ?, active = ?, city = ?, business_id = COALESCE(?, business_id), estado = 'aprobado', motivo_rechazo = NULL WHERE id = ?")
-      .run(...vals, cur.kind === "aliado" ? businessId : null, cur.id);
+      .prepare("UPDATE puntos_premios SET title = ?, detail = ?, cost = ?, audience = ?, min_level = ?, monthly_per_person = ?, monthly_stock = ?, active = ?, city = ?, business_id = COALESCE(?, business_id), estado = 'aprobado', motivo_rechazo = NULL, pausado_por = ? WHERE id = ?")
+      .run(...vals, cur.kind === "aliado" ? businessId : null, b.active === false ? "dueno" : null, cur.id);
     return res.json({ ok: true, id: cur.id });
   }
   if (!businessId) return res.status(400).json({ error: "Elige el negocio aliado" });

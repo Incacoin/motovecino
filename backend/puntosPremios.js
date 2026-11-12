@@ -92,7 +92,7 @@ async function catalog(db, ownerType, ownerId, pre) {
       `SELECT p.id, p.kind, p.title, p.detail, p.cost, p.min_level, p.monthly_per_person, p.monthly_stock, b.name AS business_name
        FROM puntos_premios p LEFT JOIN businesses b ON b.id = p.business_id
        WHERE p.active = 1 AND p.estado = 'aprobado' AND p.audience IN (?, 'all') AND (COALESCE(p.city, b.city) IS NULL OR COALESCE(p.city, b.city) = ?)
-         AND (p.business_id IS NULL OR b.active = 1)
+         AND (p.business_id IS NULL OR (b.active = 1 AND b.status = 'aprobado'))
        ORDER BY p.cost, p.id`
     )
     .all(ownerType, city || "");
@@ -157,10 +157,10 @@ async function canjear(db, ownerType, ownerId, premioId) {
     // Candado también sobre el premio: dos personas no se llevan a la vez el último del cupo.
     const p = await db.prepare("SELECT * FROM puntos_premios WHERE id = ? AND active = 1 AND estado = 'aprobado' FOR UPDATE").get(Number(premioId) || 0);
     if (!p || !(p.audience === ownerType || p.audience === "all")) throw new CanjeError("Ese premio ya no está disponible", 404);
-    const pBiz = p.business_id ? await db.prepare("SELECT city, active FROM businesses WHERE id = ?").get(p.business_id) : null;
+    const pBiz = p.business_id ? await db.prepare("SELECT city, active, status FROM businesses WHERE id = ?").get(p.business_id) : null;
     const pCity = p.city || (pBiz && pBiz.city) || null;
     if (pCity && pCity !== (await ownerCity(db, ownerType, ownerId))) throw new CanjeError("Ese premio no es de tu municipio", 404);
-    if (p.business_id && !(pBiz && pBiz.active === 1)) throw new CanjeError("Ese negocio está en pausa", 409);
+    if (p.business_id && !(pBiz && pBiz.active === 1 && pBiz.status === "aprobado")) throw new CanjeError("Ese negocio está en pausa", 409);
     const bal = await balances(db, ownerType, ownerId);
     if (levelIndex(bal.earned) < p.min_level) throw new CanjeError(`Este premio es desde nivel ${PUNTOS.LEVELS[p.min_level].name}`, 409);
     if (bal.available < p.cost) throw new CanjeError(`Te faltan ${p.cost - bal.available} monedas`, 409);
@@ -220,7 +220,7 @@ async function confirmar(db, businessId, code) {
 async function businessSummary(db, businessId) {
   const premios = await db
     .prepare(
-      `SELECT id, title, detail, cost, active, estado, audience, monthly_stock AS "monthlyStock", valor_pesos AS "valorPesos", motivo_rechazo AS "motivo"
+      `SELECT id, title, detail, cost, active, estado, audience, monthly_stock AS "monthlyStock", valor_pesos AS "valorPesos", motivo_rechazo AS "motivo", pausado_por AS "pausadoPor"
        FROM puntos_premios WHERE business_id = ? ORDER BY CASE estado WHEN 'aprobado' THEN 0 WHEN 'propuesto' THEN 1 ELSE 2 END, id DESC LIMIT 20`
     )
     .all(businessId);
@@ -238,6 +238,7 @@ async function businessSummary(db, businessId) {
 const MAX_PREMIOS_NEGOCIO = 3; // aprobados + propuestos, por negocio
 const cleanTxt = (v, n) => String(v ?? "").replace(/[<>]/g, "").replace(/\s+/g, " ").trim().slice(0, n);
 async function proponer(db, business, body) {
+  if (business.status !== "aprobado") throw new CanjeError("Tu negocio todavía está en revisión", 409);
   const b = body || {};
   const title = cleanTxt(b.title, 60);
   if (title.length < 3) throw new CanjeError("Escribe qué premio vas a dar");
@@ -264,7 +265,7 @@ async function proponer(db, business, body) {
         `INSERT INTO puntos_premios (kind, audience, title, detail, cost, business_id, city, monthly_per_person, monthly_stock, active, estado, valor_pesos)
          VALUES ('aliado', ?, ?, ?, 0, ?, ?, 1, ?, 0, 'propuesto', ?)`
       )
-      .run(audience, title, detail, business.id, business.city || null, stock, valor);
+      .run(audience, title, detail, business.id, null, stock, valor); // city NULL: vale el municipio del negocio
     return { ok: true, id: Number(r.lastInsertRowid), title };
   });
 }
@@ -273,28 +274,44 @@ async function proponer(db, business, body) {
 // Uno propuesto (sin revisar) o rechazado se quita: nunca tuvo canjes.
 async function pausar(db, business, premioId, active) {
   const p = await db
-    .prepare("SELECT id, estado FROM puntos_premios WHERE id = ? AND business_id = ?")
+    .prepare("SELECT id, estado, pausado_por FROM puntos_premios WHERE id = ? AND business_id = ?")
     .get(Number(premioId) || 0, business.id);
   if (!p) throw new CanjeError("No encontrado", 404);
   if (p.estado === "propuesto" || p.estado === "rechazado") {
-    await db.prepare("DELETE FROM puntos_premios WHERE id = ? AND estado IN ('propuesto', 'rechazado') AND active = 0").run(p.id);
+    const r = await db.prepare("DELETE FROM puntos_premios WHERE id = ? AND business_id = ? AND estado IN ('propuesto', 'rechazado') AND active = 0").run(p.id, business.id);
+    // Si justo lo aprobaron en ese momento, no se borró: que el negocio lo sepa.
+    if (!r.changes) throw new CanjeError("Ese premio ya cambió. Abre otra vez esta pantalla.", 409);
     return { ok: true, retirado: true };
   }
   if (p.estado !== "aprobado") throw new CanjeError("Ese premio no está aprobado", 409);
-  await db.prepare("UPDATE puntos_premios SET active = ? WHERE id = ?").run(active ? 1 : 0, p.id);
+  if (active && p.pausado_por === "dueno") {
+    throw new CanjeError("MotoVecino pausó este premio. Escríbenos al 997 973 9422 para volver a prenderlo.", 409);
+  }
+  // Candado: si MotoVecino lo pausa en este mismo momento, el negocio no lo prende.
+  const r = await db
+    .prepare(`UPDATE puntos_premios SET active = ?, pausado_por = ? WHERE id = ? AND estado = 'aprobado' ${active ? "AND COALESCE(pausado_por, '') <> 'dueno'" : ""}`)
+    .run(active ? 1 : 0, active ? null : "negocio", p.id);
+  if (!r.changes) throw new CanjeError("Ese premio ya cambió. Abre otra vez esta pantalla.", 409);
   return { ok: true, active: !!active };
 }
 
-// "Apareces primero": qué negocios de este municipio tienen premio activo hoy.
+// "Apareces primero": qué negocios de este municipio tienen premio que un
+// PASAJERO puede canjear hoy (la lista de negocios es de pasajeros): activo,
+// aprobado, para pasajeros o todos, de un negocio de ese municipio y sin agotar
+// el cupo del mes. Con businessId, solo ese negocio (pantalla del negocio).
 // Regresa Map businessId -> { title, cost } (el más barato).
-async function aliadosDe(db, city) {
+async function aliadosDe(db, city, businessId) {
   const rows = await db
     .prepare(
-      `SELECT business_id, title, cost FROM puntos_premios
-       WHERE kind = 'aliado' AND active = 1 AND estado = 'aprobado' AND business_id IS NOT NULL
-         AND (city IS NULL OR city = ?) ORDER BY cost, id`  /* la lista ya es de un municipio: solo negocios de ahí */
+      `SELECT p.business_id, p.title, p.cost FROM puntos_premios p JOIN businesses b ON b.id = p.business_id
+       WHERE p.kind = 'aliado' AND p.active = 1 AND p.estado = 'aprobado' AND p.audience IN ('rider', 'all')
+         AND COALESCE(p.city, b.city) = ? ${businessId ? "AND p.business_id = ?" : ""}
+         AND (p.monthly_stock IS NULL OR p.monthly_stock > (SELECT COUNT(*) FROM puntos_canjes c WHERE c.premio_id = p.id
+           AND (c.status = 'usado' OR (c.status = 'pendiente' AND c.expires_at >= datetime('now')))
+           AND date(c.created_at, '${LOCAL_OFFSET}') >= ${MONTH}))
+       ORDER BY p.cost, p.id`
     )
-    .all(city || "");
+    .all(...(businessId ? [city || "", businessId] : [city || ""]));
   const out = new Map();
   for (const r of rows) if (!out.has(r.business_id)) out.set(r.business_id, { title: r.title, cost: r.cost });
   return out;

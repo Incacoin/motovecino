@@ -57,7 +57,7 @@ function setDriverTheme(pref) {
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="vehiculos-mapa.js?v=3"></script>
 <script src="huella.js?v=2"></script>
-<script src="monedas.js?v=2"></script>
+<script src="monedas.js?v=3"></script>
 <style>
   #login {
     display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; overflow-y: auto; gap: 16px; padding: 24px 24px 90px; text-align: center;
@@ -1734,13 +1734,14 @@ function goPasajero() {
 function driverWho() {
   return driver && driver.phone && driver.pin ? { type: "driver", phone: driver.phone, pin: driver.pin } : null;
 }
+function showMonedasCard(d) {
+  document.getElementById("monedasCard").style.display = "";
+  document.getElementById("pfMonedasSub").textContent = `${Number(d.balance).toLocaleString("es-MX")} monedas · Nivel ${d.level}`;
+}
 function checkMonedas() {
   const who = driverWho();
   if (!who || !window.MVMonedas) return;
-  MVMonedas.check(who, (d) => {
-    document.getElementById("monedasCard").style.display = "";
-    document.getElementById("pfMonedasSub").textContent = `${Number(d.balance).toLocaleString("es-MX")} monedas · Nivel ${d.level}`;
-  });
+  MVMonedas.check(who, showMonedasCard);
 }
 function openMonedas() {
   const who = driverWho();
@@ -3284,7 +3285,8 @@ async function completeRide(extra) {
     setEarnPill(data.todayEarned);
     if (gained > 0) { showEarnPlus(gained); showTripDone(gained, data.todayEarned, data.todayCount); }
   }
-  if (data.coinsEarned > 0 && window.MVMonedas) { setTimeout(() => MVMonedas.celebrateEarned(driverWho(), data.coinsEarned), 900); checkMonedas(); }
+  // Una sola consulta: el mismo resumen sirve para el aviso (y lo que falta para el premio) y para la tarjeta del perfil.
+  if (data.coinsEarned > 0 && window.MVMonedas) setTimeout(() => MVMonedas.celebrateEarned(driverWho(), data.coinsEarned).then((d) => { if (d) showMonedasCard(d); }), 900);
   localStorage.setItem("motoya_driver", JSON.stringify(driver));
   renderTodayCount();
   stopWaitTicker();

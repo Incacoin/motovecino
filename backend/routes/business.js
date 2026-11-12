@@ -409,7 +409,7 @@ router.get("/food/businesses", async (req, res) => {
 router.get("/food/business/:id", async (req, res) => {
   const b = await db.prepare("SELECT * FROM businesses b WHERE b.id = ? AND " + LISTED).get(Number(req.params.id));
   if (!b || !await foodEnabled(b.city)) return res.status(404).json({ error: "Negocio no encontrado" });
-  const premio = puntosOn() ? (await aliadosDe(db, b.city)).get(b.id) || null : null;
+  const premio = puntosOn() ? (await aliadosDe(db, b.city, b.id)).get(b.id) || null : null;
   res.json({ business: { ...publicBusiness(b), ...payInfo(b), premio }, menu: await menuOf(b.id, true) });
 });
 

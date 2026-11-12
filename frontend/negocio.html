@@ -548,8 +548,11 @@ async function loadMonedasBiz() {
   const enUso = all.filter((p) => p.estado !== "rechazado").length;
   const estado = (p) => p.estado === "propuesto" ? `<span style="color:var(--gold)">En revisión</span>`
     : p.estado === "rechazado" ? `<span style="color:#dc2626">No aprobado${p.motivo ? ": " + escapeHtml(p.motivo) : ""}</span>`
-    : p.active ? `<span style="color:var(--green)">● Activo · ${Number(p.cost)} monedas</span>` : `<span style="color:var(--dim)">En pausa · ${Number(p.cost)} monedas</span>`;
-  const boton = (p) => p.estado === "aprobado"
+    : p.active ? `<span style="color:var(--green)">● Activo · ${Number(p.cost)} monedas</span>`
+    : p.pausadoPor === "dueno" ? `<span style="color:var(--dim)">Pausado por MotoVecino · escríbenos al 997 973 9422</span>`
+    : `<span style="color:var(--dim)">En pausa · ${Number(p.cost)} monedas</span>`;
+  const boton = (p) => p.estado === "aprobado" && !p.active && p.pausadoPor === "dueno" ? ""
+    : p.estado === "aprobado"
     ? `<button data-pz="${Number(p.id)}" data-on="${p.active ? "0" : "1"}" onclick="pausarPremio(this)" style="padding:6px 10px;border-radius:10px;border:1px solid var(--border);background:transparent;color:var(--text);font-size:13px">${p.active ? "Pausar" : "Prender"}</button>`
     : `<button data-pz="${Number(p.id)}" data-on="0" onclick="pausarPremio(this)" style="padding:6px 10px;border-radius:10px;border:1px solid var(--border);background:transparent;color:var(--dim);font-size:13px">Quitar</button>`;
   const lista = all.map((p) => `<div style="display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--border)">

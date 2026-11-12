@@ -198,6 +198,57 @@ async function main() {
   check("ni lo puede canjear", cT.status === 404, cT);
   check("el de Tekax sí lo ve", (await post("/puntos/rider", biz(pas))).data.canje.premios.some((p) => p.id === sinCity.data.id));
 
+  // --- Arreglos de la revisión de código (12-nov) ---
+  // 1) Si MotoVecino lo pausa, el negocio NO lo puede volver a prender
+  const a1b = (await post("/admin/puntos/premios/list", { adminPin: ADMIN })).data.premios.find((p) => p.id === p1.data.id);
+  await post("/admin/puntos/premios/save", { adminPin: ADMIN, id: a1b.id, title: a1b.title, detail: a1b.detail, audience: a1b.audience, minLevel: 0, monthlyPerPerson: 1, monthlyStock: a1b.monthly_stock, city: a1b.city, cost: 200, active: false });
+  const reprende = await post("/business/puntos/pausar", { ...biz(aliado), premioId: p1.data.id, active: true });
+  check("pausado por MotoVecino: el negocio no lo prende (409)", reprende.status === 409 && /MotoVecino/.test(reprende.data.error), reprende);
+  const mbD = (await post("/business/puntos", biz(aliado))).data.premios.find((p) => p.id === p1.data.id);
+  check("Mi negocio sabe que lo pausó MotoVecino", mbD && mbD.pausadoPor === "dueno" && !mbD.active, mbD);
+  await post("/admin/puntos/premios/save", { adminPin: ADMIN, id: a1b.id, title: a1b.title, detail: a1b.detail, audience: a1b.audience, minLevel: 0, monthlyPerPerson: 1, monthlyStock: a1b.monthly_stock, city: a1b.city, cost: 200, active: true });
+  const mbOn = (await post("/business/puntos", biz(aliado))).data.premios.find((p) => p.id === p1.data.id);
+  check("MotoVecino lo prende otra vez: queda activo y sin marca", mbOn && mbOn.active === 1 && !mbOn.pausadoPor, mbOn);
+  const pN = await post("/business/puntos/pausar", { ...biz(aliado), premioId: p1.data.id, active: false });
+  const pN2 = await post("/business/puntos/pausar", { ...biz(aliado), premioId: p1.data.id, active: true });
+  check("pausado por el negocio: el negocio sí lo prende", pN.status === 200 && pN2.status === 200 && pN2.data.active === true, [pN, pN2]);
+
+  // 2) Premio solo para choferes: no da etiqueta ni "Apareces primero" en la lista de pasajeros
+  const soloChof = await mkBusiness("7709", "AAC Solo choferes");
+  const pD = await post("/business/puntos/proponer", { ...biz(soloChof), title: "Lavado de moto", valorPesos: 40, audience: "driver" });
+  const pDa = (await post("/admin/puntos/premios/list", { adminPin: ADMIN })).data.premios.find((p) => p.id === pD.data.id);
+  await post("/admin/puntos/premios/save", { adminPin: ADMIN, id: pDa.id, title: pDa.title, audience: "driver", monthlyPerPerson: 1, city: pDa.city, cost: 100, active: true });
+  L = await lista();
+  check("premio solo de choferes: sin etiqueta en la lista de pasajeros", !L.find((b) => b.id === soloChof.businessId).premio);
+  // 3) Cupo del mes agotado: pierde la etiqueta
+  const agot = await mkBusiness("7710", "AAD Agotado");
+  const pG = await post("/business/puntos/proponer", { ...biz(agot), title: "Café", valorPesos: 15, monthlyStock: 1 });
+  const pGa = (await post("/admin/puntos/premios/list", { adminPin: ADMIN })).data.premios.find((p) => p.id === pG.data.id);
+  await post("/admin/puntos/premios/save", { adminPin: ADMIN, id: pGa.id, title: pGa.title, audience: "all", monthlyPerPerson: 1, monthlyStock: 1, city: pGa.city, cost: 50, active: true });
+  check("con cupo: trae etiqueta", !!(await lista()).find((b) => b.id === agot.businessId).premio);
+  const quien = await mkRider("7711", "Pasajero agota");
+  await db.prepare("INSERT INTO puntos_movimientos (owner_type, owner_id, kind, amount) VALUES ('rider', ?, 'prueba', 50)").run(quien.id);
+  const cg = await post("/puntos/rider/canjear", { ...biz(quien), premioId: pG.data.id });
+  check("se canjea el último del cupo", cg.status === 200, cg);
+  check("cupo agotado: ya no trae etiqueta", !(await lista()).find((b) => b.id === agot.businessId).premio);
+  // 4) La propuesta guarda municipio vacío (vale el del negocio aunque se cambie)
+  check("propuesta sin municipio copiado", (await db.prepare("SELECT city FROM puntos_premios WHERE id = ?").get(pG.data.id)).city === null);
+  // 5) Negocio en revisión no propone
+  await db.prepare("UPDATE businesses SET status = 'pendiente' WHERE id = ?").run(otro.businessId);
+  const enRev = await post("/business/puntos/proponer", { ...biz(otro), title: "Algo", valorPesos: 10 });
+  check("negocio en revisión no propone", enRev.status === 409, enRev);
+  // 6) Premio de un negocio en revisión no se ve ni se canjea
+  const stOtro = (await post("/puntos/rider", biz(pas))).data;
+  check("premio de negocio en revisión no sale en Mis monedas", !stOtro.canje.premios.some((p) => p.id === sinCity.data.id));
+  const cOtro = await post("/puntos/rider/canjear", { ...biz(pas), premioId: sinCity.data.id });
+  check("ni se canjea", cOtro.status === 409, cOtro);
+  await db.prepare("UPDATE businesses SET status = 'aprobado' WHERE id = ?").run(otro.businessId);
+  // 7) "Quitar" de algo que ya aprobaron: avisa en vez de decir que se quitó
+  const pQ = await post("/business/puntos/proponer", { ...biz(soloChof), title: "Otro premio", valorPesos: 10 });
+  await db.prepare("UPDATE puntos_premios SET estado = 'aprobado', cost = 50, active = 1 WHERE id = ?").run(pQ.data.id);
+  const qQ = await post("/business/puntos/pausar", { ...biz(soloChof), premioId: pQ.data.id });
+  check("'Quitar' de uno ya aprobado no lo borra (solo pausa)", qQ.status === 200 && !qQ.data.retirado && !!(await db.prepare("SELECT id FROM puntos_premios WHERE id = ?").get(pQ.data.id)), qQ);
+
   // Nada público trae teléfonos ni PIN
   const txt = JSON.stringify([L, det.data, sp]);
   check("no se filtran teléfonos/PIN", !txt.includes(aliado.phone) && !txt.includes(aliado.pin) && !txt.includes(pas.phone));
