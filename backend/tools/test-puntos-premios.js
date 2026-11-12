@@ -81,8 +81,8 @@ async function main() {
   // --- Premio de MotoVecino: cuota ---
   let s = await summ("driver", chofer);
   const cuota = s.canje?.premios?.find((p) => p.kind === "cuota");
-  check("chofer ve '10 viajes sin cuota'", cuota && cuota.cost === 300, s.canje);
-  check("sin monedas: bloqueado 'monedas'", cuota?.blocked === "monedas" && cuota.faltan === 300, cuota);
+  check("chofer ve '10 viajes sin cuota'", cuota && cuota.cost === 500, s.canje);
+  check("sin monedas: bloqueado 'monedas'", cuota?.blocked === "monedas" && cuota.faltan === 500, cuota);
   const sp = await summ("rider", pasajero);
   check("pasajero NO ve el premio de cuota", !sp.canje.premios.some((p) => p.kind === "cuota"), sp.canje.premios);
   const r0 = await canje("driver", chofer, cuota.id);
@@ -92,17 +92,17 @@ async function main() {
   const rPin = await post("/puntos/driver/canjear", { phone: chofer.phone, pin: "0000", premioId: cuota.id });
   check("PIN malo = no", rPin.status === 404 || rPin.status === 429, rPin);
 
-  await give("driver", chofer.id, 650);
+  await give("driver", chofer.id, 1050);
   const credAntes = await creditBalance(db, chofer.id);
   // Dos toques al mismo tiempo: solo debe pasar uno a la vez y el saldo cuadrar.
   const [a, b] = await Promise.all([canje("driver", chofer, cuota.id), canje("driver", chofer, cuota.id)]);
   check("dos toques a la vez: los dos ok (le alcanza para 2 y el tope es 2 al mes)", a.status === 200 && b.status === 200, [a, b]);
   s = await summ("driver", chofer);
-  check("saldo: 650 − 600 = 50", s.balance === 50, s.balance);
-  check("nivel NO baja al canjear (ganó 650 → frecuente)", s.level === "Vecino frecuente" && s.earned === 650, [s.level, s.earned]);
+  check("saldo: 1050 − 1000 = 50", s.balance === 50, s.balance);
+  check("nivel NO baja al canjear (ganó 1050 → de oro)", s.level === "Vecino de oro" && s.earned === 1050, [s.level, s.earned]);
   check("saldo a favor: +$40 (2 × $20)", (await creditBalance(db, chofer.id)) - credAntes === 40, await creditBalance(db, chofer.id));
-  check("movimiento dice el premio", s.moves[0].amount === -300 && /sin cuota/.test(s.moves[0].premio || ""), s.moves[0]);
-  await give("driver", chofer.id, 300);
+  check("movimiento dice el premio", s.moves[0].amount === -500 && /sin cuota/.test(s.moves[0].premio || ""), s.moves[0]);
+  await give("driver", chofer.id, 500);
   const r3 = await canje("driver", chofer, cuota.id);
   check("tope del mes (2) = no", r3.status === 409 && /mes/.test(r3.data.error), r3);
   s = await summ("driver", chofer);

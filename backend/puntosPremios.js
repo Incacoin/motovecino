@@ -227,13 +227,13 @@ async function businessSummary(db, businessId) {
   return { premios, canjesMes: mes };
 }
 
-// El premio de MotoVecino para choferes: 300 monedas = 10 viajes sin cuota
+// El premio de MotoVecino para choferes: 500 monedas = 10 viajes sin cuota
 // ($20 de saldo a favor). Se crea al arrancar si no existe.
 async function seedPremios(db) {
   await db
     .prepare(
       `INSERT INTO puntos_premios (kind, audience, title, detail, cost, credit_amount, monthly_per_person)
-       SELECT 'cuota', 'driver', '10 viajes sin cuota', 'Tus siguientes 10 viajes no pagan la cuota de $2 (en taxi: $20 menos de comisión).', 300, 20, 2
+       SELECT 'cuota', 'driver', '10 viajes sin cuota', 'Tus siguientes 10 viajes no pagan la cuota de $2 (en taxi: $20 menos de comisión).', 500, 20, 2
        WHERE NOT EXISTS (SELECT 1 FROM puntos_premios WHERE kind = 'cuota')`
     )
     .run();

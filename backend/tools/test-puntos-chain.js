@@ -101,11 +101,11 @@ async function main() {
   // Lo de la blockchain = lo de la base
   const s1 = (await post("/puntos/rider", { phone: rider.phone, pin: rider.pin })).data;
   const onR = await coin.balanceOf(s1.wallet.address);
-  check("pasajero: blockchain = app (40)", s1.balance === 40 && onR === 40n && s1.wallet.onchain === 40, { app: s1.balance, chain: onR, onchain: s1.wallet.onchain });
+  check("pasajero: blockchain = app (30)", s1.balance === 30 && onR === 30n && s1.wallet.onchain === 30, { app: s1.balance, chain: onR, onchain: s1.wallet.onchain });
   const d1 = (await post("/puntos/driver", { phone: moto.phone, pin: moto.pin })).data;
   check("mototaxista: blockchain = app (20)", (await coin.balanceOf(d1.wallet.address)) === 20n && d1.balance === 20);
   const t1 = (await post("/puntos/driver", { phone: taxi.phone, pin: taxi.pin })).data;
-  check("taxista: blockchain = app (30)", (await coin.balanceOf(t1.wallet.address)) === 30n);
+  check("taxista: blockchain = app (20)", (await coin.balanceOf(t1.wallet.address)) === 20n);
   const sumDb = st2.lotes.filter((l) => l.status === "ok").reduce((s, l) => s + (l.kind === "burn" ? -l.total : l.total), 0);
   check("total de la moneda = suma de lotes", Number(await coin.totalSupply()) >= sumDb && st2.totalSupply === Number(await coin.totalSupply()), { sumDb, ts: st2.totalSupply });
 
@@ -116,19 +116,19 @@ async function main() {
   // Viaje nuevo: queda pendiente y luego se anota
   await fullRide(rider, taxi, "taxi");
   const s2 = (await post("/puntos/rider", { phone: rider.phone, pin: rider.pin })).data;
-  check("viaje nuevo: app 70, blockchain sigue en 40", s2.balance === 70 && s2.wallet.onchain === 40, [s2.balance, s2.wallet.onchain]);
+  check("viaje nuevo: app 50, blockchain sigue en 30", s2.balance === 50 && s2.wallet.onchain === 30, [s2.balance, s2.wallet.onchain]);
   await post("/admin/puntos/anotar-ahora", { adminPin: ADMIN });
-  check("después de anotar: blockchain 70", (await coin.balanceOf(s1.wallet.address)) === 70n);
+  check("después de anotar: blockchain 50", (await coin.balanceOf(s1.wallet.address)) === 50n);
 
   // Canje: las monedas canjeadas se quitan (queman) también en la blockchain.
   const db = require("../db");
-  await db.prepare("INSERT INTO puntos_movimientos (owner_type, owner_id, kind, amount) VALUES ('driver', ?, 'prueba', 300)").run(moto.id);
+  await db.prepare("INSERT INTO puntos_movimientos (owner_type, owner_id, kind, amount) VALUES ('driver', ?, 'prueba', 500)").run(moto.id);
   const cat = (await post("/puntos/driver", { phone: moto.phone, pin: moto.pin })).data;
   const cuota = cat.canje.premios.find((p) => p.kind === "cuota");
   const cj = await post("/puntos/driver/canjear", { phone: moto.phone, pin: moto.pin, premioId: cuota.id });
   check("canje de cuota ok", cj.status === 200, cj);
   const st3 = (await post("/admin/puntos/status", { adminPin: ADMIN })).data;
-  check("estado: 300 por quemar", st3.porQuemar?.monedas === 300, st3.porQuemar);
+  check("estado: 500 por quemar", st3.porQuemar?.monedas === 500, st3.porQuemar);
   const a3 = await post("/admin/puntos/anotar-ahora", { adminPin: ADMIN });
   const kinds = (a3.data.results || []).map((r) => r.kind + ":" + r.status);
   check("primero anota y luego quema", kinds.join(",") === "mint:ok,burn:ok", a3.data);

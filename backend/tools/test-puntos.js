@@ -90,11 +90,11 @@ async function main() {
   check("re-completar = rechazado", again.status !== 200, again);
   check("sigue en 10", (await riderCoins(rider)).data.balance === 10);
 
-  // Taxi: +30 cada uno
+  // Taxi: +20 cada uno
   const c2 = await fullRide(rider, taxi, "taxi");
-  check("completar taxi", c2.status === 200 && c2.data.coinsEarned === 30, c2);
-  check("pasajero tiene 40", (await riderCoins(rider)).data.balance === 40);
-  check("taxista tiene 30", (await driverCoins(taxi)).data.balance === 30);
+  check("completar taxi", c2.status === 200 && c2.data.coinsEarned === 20, c2);
+  check("pasajero tiene 30", (await riderCoins(rider)).data.balance === 30);
+  check("taxista tiene 20", (await driverCoins(taxi)).data.balance === 20);
 
   // PIN malo
   const bad = await post("/puntos/rider", { phone: rider.phone, pin: "000000" });
@@ -107,7 +107,7 @@ async function main() {
   await fullRide(rider, moto);
   const c5 = await fullRide(rider, moto);
   check("4o viaje con el mismo chofer: completa pero sin monedas", c5.status === 200 && c5.data.coinsEarned === 0, c5.data);
-  check("pasajero 60 (tope pareja)", (await riderCoins(rider)).data.balance === 60);
+  check("pasajero 50 (tope pareja)", (await riderCoins(rider)).data.balance === 50);
 
   // Tope por persona: 10 viajes con monedas al día (ya lleva 4: 3 moto + 1 taxi)
   const extras = [];
@@ -118,8 +118,8 @@ async function main() {
   const sCap = await riderCoins(rider);
   check("9 viajes más completados", n === 9, n);
   check("pasajero llegó a 10 viajes con monedas", sCap.data.todayTrips === 10, sCap.data);
-  // 60 + 6 motos nuevas (+60); los 3 taxis ya pasan del tope → 0
-  check("tope diario respetado: 120", sCap.data.balance === 120, sCap.data);
+  // 50 + 6 motos nuevas (+60); los 3 taxis ya pasan del tope → 0
+  check("tope diario respetado: 110", sCap.data.balance === 110, sCap.data);
 
   // Cuenta de prueba: no gana
   const testRider = await mkRider("966");

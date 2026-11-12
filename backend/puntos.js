@@ -1,6 +1,6 @@
 // Monedas MotoVecino, parte 1 (nov-2026): las monedas viven en la base.
 // Al completar un viaje, el pasajero y el chofer ganan monedas:
-//   moto +10, taxi +30 (cada uno).
+//   moto +10, taxi +20 (cada uno).
 // Cuidados para que nadie se invente viajes:
 //  - Solo viajes completados de pasaje (los envíos de negocios todavía no).
 //  - No ganan cuentas de prueba, ni un viaje donde el pasajero usa el mismo
@@ -20,7 +20,7 @@ const { walletInfo } = require("./puntosChain");
 
 const PUNTOS = {
   MOTO: 10,
-  TAXI: 30,
+  TAXI: 20, // 11-nov: el dueño lo bajó de 30 a 20
   DAILY_CAP: 10,
   PAIR_CAP: 3,
   // Metas de la barra de avance ("Nivel"): al llegar a la siguiente, sube.
