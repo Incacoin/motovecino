@@ -95,7 +95,8 @@ async function pairToday(db, rider, driverId) {
     .prepare(
       `SELECT COUNT(DISTINCT p.ride_id) AS n FROM puntos_movimientos p
        JOIN rides r ON r.id = p.ride_id
-       WHERE p.kind = 'viaje' AND r.driver_id = ? AND (r.rider_id = ? OR r.rider_phone = ?)
+       WHERE p.kind = 'viaje' AND r.driver_id = ?
+         AND ((p.owner_type = 'rider' AND p.owner_id = ?) OR (r.business_id IS NULL AND r.rider_phone = ?))
          AND date(p.created_at, '${LOCAL_OFFSET}') = ${LOCAL_TODAY}`
     )
     .get(driverId, rider.id, rider.phone);
@@ -184,7 +185,7 @@ async function awardEnvio(db, ride, driver) {
        FROM businesses b JOIN riders r ON r.id = b.rider_id WHERE b.id = ?`
     )
     .get(ride.business_id);
-  if (!biz || biz.status !== "aprobado" || biz.owner_prueba || biz.owner_phone === driver.phone) return none;
+  if (!biz || biz.status !== "aprobado" || Number(biz.active) !== 1 || biz.owner_prueba || biz.owner_phone === driver.phone) return none;
   let client = null;
   if (ride.order_id) {
     const o = await db.prepare("SELECT rider_id FROM business_orders WHERE id = ? AND business_id = ?").get(ride.order_id, biz.id);
@@ -226,16 +227,22 @@ function venceInfo(lastAt, balance) {
 }
 
 const OWNER_PUSH = { rider: "/pasajero.html", driver: "/chofer.html" };
+const OWNER_LOCK = { rider: "riders", driver: "drivers", business: "businesses" };
 // Corre cada hora: avisa (una vez) a quien le faltan AVISO_DIAS o menos, y vence
 // a quien ya pasó VENCE_DIAS. No vence si tiene un código de canje vivo.
 async function vencerMonedas(db, push) {
   if (!isOn()) return { avisos: 0, vencidas: 0 };
   const owners = await db
     .prepare(
-      `SELECT owner_type, owner_id, SUM(amount) AS balance,
-         MAX(CASE WHEN kind <> 'vencidas' THEN created_at END) AS last_at
-       FROM puntos_movimientos GROUP BY owner_type, owner_id
-       HAVING SUM(amount) > 0 AND MAX(CASE WHEN kind <> 'vencidas' THEN created_at END) < datetime('now', '-${Number(PUNTOS.VENCE_DIAS - PUNTOS.AVISO_DIAS)} days')
+      `SELECT o.* FROM (
+         SELECT owner_type, owner_id, SUM(amount) AS balance,
+           MAX(CASE WHEN kind <> 'vencidas' THEN created_at END) AS last_at
+         FROM puntos_movimientos GROUP BY owner_type, owner_id
+         HAVING SUM(amount) > 0 AND MAX(CASE WHEN kind <> 'vencidas' THEN created_at END) < datetime('now', '-${Number(PUNTOS.VENCE_DIAS - PUNTOS.AVISO_DIAS)} days')
+       ) o
+       WHERE o.last_at < datetime('now', '-${Number(PUNTOS.VENCE_DIAS)} days')
+          OR NOT EXISTS (SELECT 1 FROM puntos_avisos_vence a WHERE a.owner_type = o.owner_type AND a.owner_id = o.owner_id AND a.created_at > o.last_at)
+       ORDER BY o.last_at
        LIMIT 2000`
     )
     .all();
@@ -250,6 +257,7 @@ async function vencerMonedas(db, push) {
       if (vivo) continue;
       // Dentro de una transacción y revisando de nuevo: si justo ganó monedas, no se vence.
       const done = await db.tx(async () => {
+        await db.prepare(`SELECT id FROM ${OWNER_LOCK[o.owner_type]} WHERE id = ? FOR UPDATE`).get(o.owner_id);
         const last = await lastActivity(db, o.owner_type, o.owner_id);
         const { bal } = await db.prepare("SELECT COALESCE(SUM(amount), 0) AS bal FROM puntos_movimientos WHERE owner_type = ? AND owner_id = ?").get(o.owner_type, o.owner_id);
         const again = venceInfo(last, Number(bal));
@@ -260,11 +268,17 @@ async function vencerMonedas(db, push) {
       if (done) vencidas++;
       continue;
     }
-    // Aviso: una sola vez por cada fecha de vencimiento.
+    // Aviso: una sola vez por cada fecha de vencimiento, y solo si hay un celular
+    // a dónde mandarlo (si no, lo ve dentro de la app al abrir "Mis monedas").
+    if (!push) continue;
+    const subs = o.owner_type === "business"
+      ? await db.prepare("SELECT COUNT(*) AS n FROM business_push_subs WHERE business_id = ?").get(o.owner_id)
+      : await db.prepare("SELECT COUNT(*) AS n FROM support_push_subs WHERE user_type = ? AND user_id = ?").get(o.owner_type, o.owner_id);
+    if (!(Number(subs && subs.n) > 0)) continue;
     const r = await db
       .prepare("INSERT OR IGNORE INTO puntos_avisos_vence (owner_type, owner_id, vence_el) VALUES (?, ?, ?)")
       .run(o.owner_type, o.owner_id, v.at);
-    if (!r.changes || !push) continue;
+    if (!r.changes) continue;
     avisos++;
     const [y, m, d] = v.at.split("-").map(Number);
     const fecha = new Date(Date.UTC(y, m - 1, d, 12)).toLocaleDateString("es-MX", { day: "numeric", month: "long", timeZone: "UTC" });

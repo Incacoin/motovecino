@@ -195,9 +195,13 @@ async function main() {
 
   // --- El negocio canjea premios de OTROS aliados, no los suyos ---
   const taller = await mkBusiness("73", "Taller aliado");
-  const pT = await post("/admin/puntos/premios/save", { adminPin: ADMIN, businessId: taller.businessId, title: "Revisión de moto de reparto", cost: 50, audience: "all" });
-  const pPropio = await post("/admin/puntos/premios/save", { adminPin: ADMIN, businessId: taq.businessId, title: "Taco gratis", cost: 20, audience: "all" });
+  const pT = await post("/admin/puntos/premios/save", { adminPin: ADMIN, businessId: taller.businessId, title: "Revisión de moto de reparto", cost: 50, audience: "business" });
+  const pPropio = await post("/admin/puntos/premios/save", { adminPin: ADMIN, businessId: taq.businessId, title: "Taco gratis", cost: 20, audience: "business" });
+  const pGente = await post("/admin/puntos/premios/save", { adminPin: ADMIN, businessId: taller.businessId, title: "Lavado para pasajeros y choferes", cost: 30, audience: "all" });
   m = await post("/puntos/business", biz(taq));
+  check("premio 'pasajeros y choferes' NO le sale al negocio", !m.data.canje.premios.some((p) => p.id === pGente.data.id));
+  const cg = await post("/puntos/business/canjear", { ...biz(taq), premioId: pGente.data.id });
+  check("ni lo puede canjear", cg.status === 404, cg);
   check("negocio ve el premio del taller", m.data.canje.premios.some((p) => p.id === pT.data.id));
   check("negocio NO ve su propio premio", !m.data.canje.premios.some((p) => p.id === pPropio.data.id));
   const propio = await post("/puntos/business/canjear", { ...biz(taq), premioId: pPropio.data.id });
@@ -212,11 +216,16 @@ async function main() {
   const viejo = await mkRider("74", "Pasajero viejo");
   await db.prepare("INSERT INTO puntos_movimientos (owner_type, owner_id, kind, amount, created_at) VALUES ('rider', ?, 'prueba', 70, datetime('now', '-80 days'))").run(viejo.id);
   const avisos = [];
+  const sinCel = await mkRider("77", "Pasajero sin avisos");
+  await db.prepare("INSERT INTO puntos_movimientos (owner_type, owner_id, kind, amount, created_at) VALUES ('rider', ?, 'prueba', 40, datetime('now', '-80 days'))").run(sinCel.id);
+  await db.prepare("INSERT INTO support_push_subs (user_type, user_id, endpoint, p256dh, auth) VALUES ('rider', ?, 'https://fcm.googleapis.com/fcm/send/prueba-vence', 'x', 'y')").run(viejo.id);
   const fakePush = { notifySupport: async (t, id, msg) => avisos.push([t, id, msg]), notifyBusiness: async (id, msg) => avisos.push(["business", id, msg]) };
   await vencerMonedas(db, fakePush);
   const mioAviso = avisos.filter((a) => a[0] === "rider" && a[1] === viejo.id);
   check("a los 80 días: 1 aviso con fecha", mioAviso.length === 1 && /Se vencen el/.test(mioAviso[0][2].body) && /70 monedas/.test(mioAviso[0][2].body), mioAviso);
   check("el aviso abre la app del pasajero", mioAviso[0] && mioAviso[0][2].url === "/pasajero.html");
+  check("sin celular para avisar: no se marca como avisado (lo ve en la app)",
+    !avisos.some((a) => a[1] === sinCel.id) && !(await db.prepare("SELECT 1 AS x FROM puntos_avisos_vence WHERE owner_type = 'rider' AND owner_id = ?").get(sinCel.id)));
   avisos.length = 0;
   await vencerMonedas(db, fakePush);
   check("no avisa dos veces", !avisos.some((a) => a[0] === "rider" && a[1] === viejo.id));
@@ -240,12 +249,13 @@ async function main() {
   // con código de canje vivo no se vence
   const conCod = await mkRider("76", "Pasajero con código");
   await db.prepare("INSERT INTO puntos_movimientos (owner_type, owner_id, kind, amount, created_at) VALUES ('rider', ?, 'prueba', 60, datetime('now', '-95 days'))").run(conCod.id);
-  const cod = await post("/puntos/rider/canjear", { ...biz(conCod), premioId: pT.data.id });
+  const cod = await post("/puntos/rider/canjear", { ...biz(conCod), premioId: pGente.data.id });
   check("saca código con monedas viejas", cod.status === 200, cod);
   await vencerMonedas(db, fakePush);
   check("con código vivo no se vencen", (await saldo("rider", conCod.id)) === 60);
   // negocio: el aviso va por el aviso de negocio
   await db.prepare("INSERT INTO puntos_movimientos (owner_type, owner_id, kind, amount, created_at) VALUES ('business', ?, 'prueba', 40, datetime('now', '-80 days'))").run(otroBiz.businessId);
+  await db.prepare("INSERT INTO business_push_subs (business_id, endpoint, p256dh, auth) VALUES (?, 'https://fcm.googleapis.com/fcm/send/prueba-biz', 'x', 'y')").run(otroBiz.businessId);
   avisos.length = 0;
   await vencerMonedas(db, fakePush);
   const avBiz = avisos.find((a) => a[0] === "business" && a[1] === otroBiz.businessId);

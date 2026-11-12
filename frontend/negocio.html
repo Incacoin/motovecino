@@ -534,7 +534,7 @@ async function start() {
 // lo revisa y le pone el precio en monedas. Cuando ya tiene uno aprobado y
 // prendido, aquí escribe el código de 6 números que le enseña el cliente.
 // Si las monedas están apagadas, no se ve nada.
-const PZ_AUD = { all: "pasajeros, choferes y negocios", rider: "pasajeros", driver: "choferes", business: "negocios" };
+const PZ_AUD = { all: "pasajeros y choferes", rider: "pasajeros", driver: "choferes", business: "negocios" };
 const pzInput = "width:100%;box-sizing:border-box;font-size:15px;padding:10px;border-radius:10px;border:1px solid var(--border);background:var(--bg);color:var(--text);margin-top:4px";
 let monedasBizData = null;
 // La tarjeta de las monedas DEL negocio (gana +5 por envío entregado). Abre la
@@ -606,7 +606,7 @@ async function loadMonedasBiz() {
     <label style="display:block;font-size:13px;margin-top:10px">¿Cuánto vale más o menos? (pesos)
       <input id="pzV" type="number" inputmode="numeric" min="1" max="5000" placeholder="Ej. 25" style="${pzInput}"></label>
     <label style="display:block;font-size:13px;margin-top:10px">¿Para quién?
-      <select id="pzA" style="${pzInput}"><option value="all">Todos: pasajeros, choferes y negocios</option><option value="rider">Solo pasajeros</option><option value="driver">Solo choferes</option><option value="business">Solo otros negocios</option></select></label>
+      <select id="pzA" style="${pzInput}"><option value="all">Pasajeros y choferes</option><option value="rider">Solo pasajeros</option><option value="driver">Solo choferes</option><option value="business">Solo otros negocios</option></select></label>
     <label style="display:block;font-size:13px;margin-top:10px">¿Cuántos puedes dar al mes? (opcional)
       <input id="pzS" type="number" inputmode="numeric" min="1" max="1000" placeholder="Vacío = los que pidan" style="${pzInput}"></label>
     <button id="pzBtn" onclick="proponerPremio()" style="width:100%;margin-top:12px;padding:12px;border-radius:12px;border:0;background:var(--gold);color:#111;font-weight:800;font-size:15px">Enviar mi premio</button>

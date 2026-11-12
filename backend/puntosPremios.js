@@ -96,12 +96,12 @@ async function catalog(db, ownerType, ownerId, pre) {
     .prepare(
       `SELECT p.id, p.kind, p.title, p.detail, p.cost, p.min_level, p.monthly_per_person, p.monthly_stock, b.name AS business_name
        FROM puntos_premios p LEFT JOIN businesses b ON b.id = p.business_id
-       WHERE p.active = 1 AND p.estado = 'aprobado' AND p.audience IN (?, 'all') AND (COALESCE(p.city, b.city) IS NULL OR COALESCE(p.city, b.city) = ?)
+       WHERE p.active = 1 AND p.estado = 'aprobado' AND p.audience IN (?, ?) AND (COALESCE(p.city, b.city) IS NULL OR COALESCE(p.city, b.city) = ?)
          AND (p.business_id IS NULL OR (b.active = 1 AND b.status = 'aprobado'))
          AND (p.business_id IS NULL OR p.business_id <> ?)
        ORDER BY p.cost, p.id`
     )
-    .all(ownerType, city || "", ownerType === "business" ? ownerId : 0);
+    .all(ownerType, ownerType === "business" ? "business" : "all", city || "", ownerType === "business" ? ownerId : 0);
   const codes = await db
     .prepare(
       `SELECT c.id, c.premio_id AS premioId, c.code, c.cost, c.expires_at AS expiresAt, p.title, b.name AS business
@@ -130,7 +130,7 @@ async function catalog(db, ownerType, ownerId, pre) {
     const uso = usos.get(p.id) || { total: 0, mio: 0 };
     const used = uso.mio;
     const stockLeft = p.monthly_stock == null ? null : Math.max(0, p.monthly_stock - uso.total);
-    const blocked = conCodigo.has(p.id) ? "codigo" : lvl < p.min_level ? "nivel" : used >= p.monthly_per_person ? "mes" : stockLeft === 0 ? "agotado" : bal.available < p.cost ? "monedas" : null;
+    const blocked = conCodigo.has(p.id) ? "codigo" : ownerType !== "business" && lvl < p.min_level ? "nivel" : used >= p.monthly_per_person ? "mes" : stockLeft === 0 ? "agotado" : bal.available < p.cost ? "monedas" : null;
     out.push({
       id: p.id, kind: p.kind, title: p.title, detail: p.detail, cost: p.cost,
       business: p.business_name || null,
@@ -162,14 +162,14 @@ async function canjear(db, ownerType, ownerId, premioId) {
     await db.prepare(`SELECT id FROM ${OWNER_TABLE[ownerType]} WHERE id = ? FOR UPDATE`).get(ownerId);
     // Candado también sobre el premio: dos personas no se llevan a la vez el último del cupo.
     const p = await db.prepare("SELECT * FROM puntos_premios WHERE id = ? AND active = 1 AND estado = 'aprobado' FOR UPDATE").get(Number(premioId) || 0);
-    if (!p || !(p.audience === ownerType || p.audience === "all")) throw new CanjeError("Ese premio ya no está disponible", 404);
+    if (!p || !(p.audience === ownerType || (p.audience === "all" && ownerType !== "business"))) throw new CanjeError("Ese premio ya no está disponible", 404);
     if (ownerType === "business" && p.business_id === ownerId) throw new CanjeError("Ese premio es de tu negocio", 409);
     const pBiz = p.business_id ? await db.prepare("SELECT city, active, status FROM businesses WHERE id = ?").get(p.business_id) : null;
     const pCity = p.city || (pBiz && pBiz.city) || null;
     if (pCity && pCity !== (await ownerCity(db, ownerType, ownerId))) throw new CanjeError("Ese premio no es de tu municipio", 404);
     if (p.business_id && !(pBiz && pBiz.active === 1 && pBiz.status === "aprobado")) throw new CanjeError("Ese negocio está en pausa", 409);
     const bal = await balances(db, ownerType, ownerId);
-    if (levelIndex(bal.earned) < p.min_level) throw new CanjeError(`Este premio es desde nivel ${PUNTOS.LEVELS[p.min_level].name}`, 409);
+    if (ownerType !== "business" && levelIndex(bal.earned) < p.min_level) throw new CanjeError(`Este premio es desde nivel ${PUNTOS.LEVELS[p.min_level].name}`, 409);
     if (bal.available < p.cost) throw new CanjeError(`Te faltan ${p.cost - bal.available} monedas`, 409);
     if ((await usedThisMonth(db, p.id, ownerType, ownerId)) >= p.monthly_per_person) throw new CanjeError("Ya usaste este premio este mes", 409);
     if (p.monthly_stock != null && (await stockUsedThisMonth(db, p.id)) >= p.monthly_stock) throw new CanjeError("Se acabaron los de este mes", 409);
