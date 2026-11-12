@@ -744,3 +744,10 @@ ALTER TABLE rides ADD COLUMN IF NOT EXISTS puntos_revisado INTEGER;
 CREATE INDEX IF NOT EXISTS idx_rides_puntos_revisado ON rides(puntos_revisado) WHERE puntos_revisado = 0;
 -- El premio "10 viajes sin cuota" lo crea puntosPremios.seedPremios() al arrancar
 -- (no aquí: restaurar un respaldo necesita las tablas vacías).
+-- Monedas (12-nov-2026): el NEGOCIO propone su premio desde "Mi negocio" y el
+-- dueño de MotoVecino lo aprueba y le pone el precio en monedas.
+-- estado: 'propuesto' (esperando al dueño, active = 0) | 'aprobado' | 'rechazado'.
+-- valor_pesos: cuánto vale el premio más o menos, según el negocio (ayuda a poner el precio).
+ALTER TABLE puntos_premios ADD COLUMN IF NOT EXISTS estado TEXT NOT NULL DEFAULT 'aprobado';
+ALTER TABLE puntos_premios ADD COLUMN IF NOT EXISTS valor_pesos INTEGER;
+ALTER TABLE puntos_premios ADD COLUMN IF NOT EXISTS motivo_rechazo TEXT;

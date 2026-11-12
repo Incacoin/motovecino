@@ -529,24 +529,89 @@ async function start() {
   }
 }
 
-// Monedas MotoVecino: si este negocio es aliado (tiene premios), aquí escribe el
-// código de 6 números que le enseña el cliente. Si no tiene premios, no se ve nada.
+// Monedas MotoVecino (12-nov-2026): el negocio PROPONE su premio aquí; MotoVecino
+// lo revisa y le pone el precio en monedas. Cuando ya tiene uno aprobado y
+// prendido, aquí escribe el código de 6 números que le enseña el cliente.
+// Si las monedas están apagadas, no se ve nada.
+const PZ_AUD = { all: "pasajeros y choferes", rider: "pasajeros", driver: "choferes" };
+const pzInput = "width:100%;box-sizing:border-box;font-size:15px;padding:10px;border-radius:10px;border:1px solid var(--border);background:var(--bg);color:var(--text);margin-top:4px";
+let monedasBizData = null;
 async function loadMonedasBiz() {
   let d;
   try { d = await post("/business/puntos", {}); } catch { return; }
   const el = document.getElementById("monedasBiz");
-  const premios = (d && d.active && d.premios || []).filter((p) => p.active);
-  if (!premios.length) { el.style.display = "none"; return; }
+  if (!d || !d.active) { el.style.display = "none"; return; }
+  monedasBizData = d;
   el.style.display = "";
-  el.innerHTML = `<div style="font-weight:800;font-size:15px">🪙 Canje de monedas MotoVecino</div>
-  <div style="font-size:13px;color:var(--dim);margin:4px 0 10px">El cliente te enseña un código de 6 números en su app. Escríbelo aquí y dale su premio: ${premios.map((p) => escapeHtml(p.title)).join(", ")}.</div>
+  const all = d.premios || [];
+  const activos = all.filter((p) => p.estado === "aprobado" && p.active);
+  const enUso = all.filter((p) => p.estado !== "rechazado").length;
+  const estado = (p) => p.estado === "propuesto" ? `<span style="color:var(--gold)">En revisión</span>`
+    : p.estado === "rechazado" ? `<span style="color:#dc2626">No aprobado${p.motivo ? ": " + escapeHtml(p.motivo) : ""}</span>`
+    : p.active ? `<span style="color:var(--green)">● Activo · ${Number(p.cost)} monedas</span>` : `<span style="color:var(--dim)">En pausa · ${Number(p.cost)} monedas</span>`;
+  const boton = (p) => p.estado === "aprobado"
+    ? `<button data-pz="${Number(p.id)}" data-on="${p.active ? "0" : "1"}" onclick="pausarPremio(this)" style="padding:6px 10px;border-radius:10px;border:1px solid var(--border);background:transparent;color:var(--text);font-size:13px">${p.active ? "Pausar" : "Prender"}</button>`
+    : `<button data-pz="${Number(p.id)}" data-on="0" onclick="pausarPremio(this)" style="padding:6px 10px;border-radius:10px;border:1px solid var(--border);background:transparent;color:var(--dim);font-size:13px">Quitar</button>`;
+  const lista = all.map((p) => `<div style="display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--border)">
+    <div style="flex:1;min-width:0"><b style="font-size:14px">🎁 ${escapeHtml(p.title)}</b>
+      <div style="font-size:12.5px;color:var(--dim)">${estado(p)} · para ${PZ_AUD[p.audience] || "todos"}${p.monthlyStock ? ` · ${Number(p.monthlyStock)} al mes` : ""}</div></div>
+    ${boton(p)}</div>`).join("");
+  const codigo = activos.length ? `<div style="font-size:13px;color:var(--dim);margin:4px 0 10px">El cliente te enseña un código de 6 números en su app. Escríbelo aquí y dale su premio.</div>
   <div style="display:flex;gap:8px">
     <input id="monedasCode" inputmode="numeric" maxlength="6" placeholder="000000" autocomplete="off"
       style="flex:1;min-width:0;font-size:22px;font-weight:800;letter-spacing:.2em;text-align:center;padding:10px;border-radius:12px;border:1px solid var(--border);background:var(--bg);color:var(--text)">
     <button id="monedasBtn" onclick="confirmarMonedas()" style="padding:0 16px;border-radius:12px;border:0;background:var(--gold);color:#111;font-weight:800;font-size:15px">Confirmar</button>
   </div>
   <div id="monedasMsg" style="font-size:13px;margin-top:8px;min-height:18px"></div>
-  <div style="font-size:12px;color:var(--faint)">Canjes este mes: ${Number(d.canjesMes) || 0}</div>`;
+  <div style="font-size:12px;color:var(--faint);margin-bottom:6px">Canjes este mes: ${Number(d.canjesMes) || 0}</div>`
+    : `<div style="font-size:13px;color:var(--dim);margin:4px 0 10px">Ofrece un premio a quien viaja con MotoVecino. Tu negocio sale <b>primero</b> en la lista de tu municipio y la gente viene a canjear sus monedas contigo.</div>`;
+  const puede = enUso < (d.maxPremios || 3);
+  const form = puede ? `<details id="pzForm" style="margin-top:10px" ${all.length ? "" : "open"}>
+    <summary style="font-weight:800;font-size:14px;cursor:pointer;color:var(--gold)">+ Propón tu premio</summary>
+    <label style="display:block;font-size:13px;margin-top:10px">¿Qué premio das?
+      <input id="pzT" maxlength="60" placeholder="Ej. Un refresco gratis con tu comida" style="${pzInput}"></label>
+    <label style="display:block;font-size:13px;margin-top:10px">Detalles (opcional)
+      <input id="pzD" maxlength="160" placeholder="Ej. Solo de lunes a viernes" style="${pzInput}"></label>
+    <label style="display:block;font-size:13px;margin-top:10px">¿Cuánto vale más o menos? (pesos)
+      <input id="pzV" type="number" inputmode="numeric" min="1" max="5000" placeholder="Ej. 25" style="${pzInput}"></label>
+    <label style="display:block;font-size:13px;margin-top:10px">¿Para quién?
+      <select id="pzA" style="${pzInput}"><option value="all">Pasajeros y choferes</option><option value="rider">Solo pasajeros</option><option value="driver">Solo choferes</option></select></label>
+    <label style="display:block;font-size:13px;margin-top:10px">¿Cuántos puedes dar al mes? (opcional)
+      <input id="pzS" type="number" inputmode="numeric" min="1" max="1000" placeholder="Vacío = los que pidan" style="${pzInput}"></label>
+    <button id="pzBtn" onclick="proponerPremio()" style="width:100%;margin-top:12px;padding:12px;border-radius:12px;border:0;background:var(--gold);color:#111;font-weight:800;font-size:15px">Enviar mi premio</button>
+    <div style="font-size:12px;color:var(--faint);margin-top:6px">MotoVecino lo revisa y le pone el precio en monedas. Tú lo puedes pausar cuando quieras.</div>
+  </details>` : "";
+  el.innerHTML = `<div style="font-weight:800;font-size:15px">🪙 Premios con monedas MotoVecino</div>
+  ${codigo}${lista}${form}
+  <div id="pzMsg" style="font-size:13px;margin-top:8px;min-height:18px"></div>`;
+}
+async function proponerPremio() {
+  const msg = document.getElementById("pzMsg"), btn = document.getElementById("pzBtn");
+  const v = (id) => document.getElementById(id).value;
+  btn.disabled = true;
+  try {
+    await post("/business/puntos/proponer", { title: v("pzT"), detail: v("pzD"), valorPesos: v("pzV"), audience: v("pzA"), monthlyStock: v("pzS") });
+    await loadMonedasBiz();
+    const m = document.getElementById("pzMsg");
+    m.style.color = "var(--green)";
+    m.textContent = "✓ Listo. Lo revisamos y te avisamos aquí cuando esté activo.";
+  } catch (e) {
+    msg.style.color = "#dc2626";
+    msg.textContent = e.message;
+    btn.disabled = false;
+  }
+}
+async function pausarPremio(btn) {
+  btn.disabled = true;
+  try {
+    await post("/business/puntos/pausar", { premioId: Number(btn.dataset.pz), active: btn.dataset.on === "1" });
+    await loadMonedasBiz();
+  } catch (e) {
+    const m = document.getElementById("pzMsg");
+    m.style.color = "#dc2626";
+    m.textContent = e.message;
+    btn.disabled = false;
+  }
 }
 async function confirmarMonedas() {
   const inp = document.getElementById("monedasCode");

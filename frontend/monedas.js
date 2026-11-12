@@ -91,6 +91,10 @@
  color:#fff;font-weight:800;font-size:15px;white-space:nowrap;box-shadow:0 10px 30px rgba(0,0,0,.5)}
 .mvm-toast.on{transform:translate(-50%,0);opacity:1}
 .mvm-toast img{width:36px;height:36px;border-radius:50%}
+.mvm-toast small{display:block;font-weight:600;font-size:12.5px;color:#facc15;white-space:normal;max-width:240px}
+.mvm-toast.meta{border-radius:20px}
+.mvm-goal{margin-top:10px;padding:9px 12px;border-radius:12px;background:rgba(250,204,21,.1);border:1px solid rgba(250,204,21,.35);font-size:13.5px;line-height:1.35;color:#fff}
+.mvm-goal b{color:#facc15}
 `;
 
   let styled = false;
@@ -137,6 +141,19 @@
   <div class="mvm-ok"><i>✓</i><span>${estado}</span></div>
   ${w.explorerUrl ? `<a class="mvm-comp" href="${esc(w.explorerUrl)}" target="_blank" rel="noopener">Ver comprobante</a>` : ""}
 </div>`;
+  }
+
+  // "Te faltan X monedas para tu premio en Y": el premio más cercano que solo
+  // espera monedas (no nivel ni cupo).
+  function nextGoal(c) {
+    const ps = (c && c.premios || []).filter((p) => p.blocked === "monedas" && p.faltan > 0);
+    if (!ps.length) return null;
+    return ps.reduce((a, b) => (b.faltan < a.faltan ? b : a));
+  }
+  function goalText(g, html) {
+    const e = html ? esc : (x) => String(x);
+    const n = html ? `<b>${fmtN(g.faltan)} monedas</b>` : `${fmtN(g.faltan)} monedas`;
+    return `Te faltan ${n} para ${e(g.title)}${g.business ? ` en ${e(g.business)}` : ""}`;
   }
 
   const WHY = {
@@ -238,6 +255,7 @@
   <div class="mvm-lvl">★ Nivel ${esc(d.level)}</div>
   <div class="mvm-bar"><i data-pct="${Math.max(0, Math.min(100, d.pct))}"></i></div>
   <div class="mvm-barlab"><span>${d.nextAt != null ? `Te faltan ${fmtN(toNext)} para ${esc(d.nextLevel)}` : "¡Llegaste al nivel más alto!"}</span><span>${d.pct}%</span></div>
+  ${(() => { const g = nextGoal(d.canje); return g ? `<div class="mvm-goal">🎁 ${goalText(g, true)}</div>` : ""; })()}
 </div>
 <div class="mvm-card"><h3>Cómo ganas monedas</h3>
   <div class="mvm-how"><div><b>+${d.perTrip.moto}</b><span>Mototaxi</span></div><div><b>+${d.perTrip.taxi}</b><span>Taxi</span></div></div>
@@ -314,13 +332,15 @@ ${premiosHtml(d.canje)}
     } catch {}
   }
 
-  function celebrate(n) {
+  // d (opcional) = resumen recién pedido: si hay premio cerca, el aviso lo dice.
+  function celebrate(n, d) {
     n = Number(n) || 0;
     if (n <= 0) return;
     style();
+    const g = d && d.canje ? nextGoal(d.canje) : null;
     const t = document.createElement("div");
-    t.className = "mvm-toast";
-    t.innerHTML = `<img src="icons/moneda-mv-chica.webp?v=1" alt="" width="36" height="36"><span>+${fmtN(n)} monedas MotoVecino</span>`;
+    t.className = "mvm-toast" + (g ? " meta" : "");
+    t.innerHTML = `<img src="icons/moneda-mv-chica.webp?v=1" alt="" width="36" height="36"><span>+${fmtN(n)} monedas MotoVecino${g ? `<small>${esc(goalText(g, false))}</small>` : ""}</span>`;
     document.body.appendChild(t);
     requestAnimationFrame(() => t.classList.add("on"));
     setTimeout(() => { t.classList.remove("on"); setTimeout(() => t.remove(), 400); }, 3200);
@@ -335,14 +355,22 @@ ${premiosHtml(d.canje)}
     if (!d || !d.active) return;
     const now = d.earned ?? d.balance;
     remember(who, now);
-    if (before != null && now > Number(before)) celebrate(now - Number(before));
+    if (before != null && now > Number(before)) celebrate(now - Number(before), d);
   }
 
   // Solo actualiza lo guardado (después de un aviso que ya trajo el número exacto).
   async function sync(who) {
     const d = await fetchSummary(who);
     if (d && d.active) remember(who, d.earned ?? d.balance);
+    return d;
   }
 
-  window.MVMonedas = { check, open, celebrate, celebrateIfNew, sync };
+  // El aviso ya trae cuántas ganó: pide el resumen (para decir cuánto falta para
+  // el premio más cercano) y luego avisa. Si no contesta, avisa sin la meta.
+  async function celebrateEarned(who, n) {
+    const d = await Promise.race([sync(who), new Promise((ok) => setTimeout(() => ok(null), 4000))]).catch(() => null);
+    celebrate(n, d && d.active ? d : null);
+  }
+
+  window.MVMonedas = { check, open, celebrate, celebrateIfNew, celebrateEarned, sync };
 })();

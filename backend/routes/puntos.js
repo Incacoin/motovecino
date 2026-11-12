@@ -8,7 +8,8 @@ const db = require("../db");
 const { isRateLimited, recordFailedAttempt, clearAttempts, RATE_LIMIT_MESSAGE } = require("../pinRateLimit");
 const { isOn, summary } = require("../puntos");
 const { runLote, chainStatus } = require("../puntosChain");
-const { catalog, canjear, confirmar, businessSummary, CanjeError } = require("../puntosPremios");
+const { catalog, canjear, confirmar, businessSummary, proponer, pausar, CanjeError } = require("../puntosPremios");
+const push = require("../push");
 const { checkAdminPin } = require("./admin");
 const { authBusiness } = require("./business");
 
@@ -107,6 +108,33 @@ router.post("/business/puntos/confirmar", async (req, res) => {
   }
 });
 
+// El negocio propone su premio (12-nov-2026). No sale en la app hasta que el
+// dueño lo aprueba y le pone el precio en monedas.
+router.post("/business/puntos/proponer", async (req, res) => {
+  if (!isOn()) return res.status(409).json({ error: "Las monedas todavía no están disponibles" });
+  const a = await authBusiness(req, res);
+  if (!a) return;
+  if (!a.business) return res.status(403).json({ error: "Esta cuenta no es negocio" });
+  try {
+    const r = await proponer(db, a.business, req.body);
+    push.notifySupport("admin", 0, {
+      kind: "admin", tag: `premio-${r.id}`, url: "/admin.html",
+      title: "🪙 Premio propuesto por un negocio", body: `${a.business.name}: ${r.title}`,
+    }).catch((e) => console.warn("[monedas] aviso al dueño:", e.message));
+    res.json(r);
+  } catch (e) { sendCanjeError(res, e); }
+});
+// Pausar / volver a prender un premio aprobado, o retirar uno propuesto.
+router.post("/business/puntos/pausar", async (req, res) => {
+  if (!isOn()) return res.status(409).json({ error: "Las monedas todavía no están disponibles" });
+  const a = await authBusiness(req, res);
+  if (!a) return;
+  if (!a.business) return res.status(403).json({ error: "Esta cuenta no es negocio" });
+  try {
+    res.json(await pausar(db, a.business, req.body.premioId, req.body.active === true));
+  } catch (e) { sendCanjeError(res, e); }
+});
+
 // --- Panel del dueño (solo el PIN del dueño; los demás admins no ven esto) ---
 function soloDueno(req, res, next) {
   if (req.adminRole !== "tekax") return res.status(403).json({ error: "Esto solo lo puede hacer el dueño." });
@@ -130,7 +158,9 @@ router.post("/admin/puntos/premios/list", checkAdminPin, soloDueno, async (req, 
     .prepare(
       `SELECT p.*, b.name AS business_name,
          (SELECT COUNT(*) FROM puntos_canjes c WHERE c.premio_id = p.id AND c.status = 'usado') AS usados
-       FROM puntos_premios p LEFT JOIN businesses b ON b.id = p.business_id ORDER BY p.active DESC, p.id`
+       FROM puntos_premios p LEFT JOIN businesses b ON b.id = p.business_id
+       WHERE p.estado <> 'rechazado'
+       ORDER BY CASE WHEN p.estado = 'propuesto' THEN 0 ELSE 1 END, p.active DESC, p.id`
     )
     .all();
   const businesses = await db.prepare("SELECT id, name, city FROM businesses WHERE active = 1 ORDER BY city, name").all();
@@ -161,7 +191,7 @@ router.post("/admin/puntos/premios/save", checkAdminPin, soloDueno, async (req, 
     const cur = await db.prepare("SELECT id, kind FROM puntos_premios WHERE id = ?").get(int(b.id, 1, 1e9, 0));
     if (!cur) return res.status(404).json({ error: "No encontrado" });
     await db
-      .prepare("UPDATE puntos_premios SET title = ?, detail = ?, cost = ?, audience = ?, min_level = ?, monthly_per_person = ?, monthly_stock = ?, active = ?, city = ?, business_id = COALESCE(?, business_id) WHERE id = ?")
+      .prepare("UPDATE puntos_premios SET title = ?, detail = ?, cost = ?, audience = ?, min_level = ?, monthly_per_person = ?, monthly_stock = ?, active = ?, city = ?, business_id = COALESCE(?, business_id), estado = 'aprobado', motivo_rechazo = NULL WHERE id = ?")
       .run(...vals, cur.kind === "aliado" ? businessId : null, cur.id);
     return res.json({ ok: true, id: cur.id });
   }
@@ -170,6 +200,16 @@ router.post("/admin/puntos/premios/save", checkAdminPin, soloDueno, async (req, 
     .prepare("INSERT INTO puntos_premios (title, detail, cost, audience, min_level, monthly_per_person, monthly_stock, active, city, kind, business_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'aliado', ?)")
     .run(...vals, businessId);
   res.json({ ok: true, id: Number(r.lastInsertRowid) });
+});
+
+// Rechazar la propuesta de un negocio (con el motivo que verá en "Mi negocio").
+router.post("/admin/puntos/premios/rechazar", checkAdminPin, soloDueno, async (req, res) => {
+  const id = int(req.body.id, 1, 1e9, 0);
+  const r = await db
+    .prepare("UPDATE puntos_premios SET estado = 'rechazado', active = 0, motivo_rechazo = ? WHERE id = ? AND estado = 'propuesto'")
+    .run(clean(req.body.motivo, 120) || null, id);
+  if (!r.changes) return res.status(404).json({ error: "Esa propuesta ya no está" });
+  res.json({ ok: true });
 });
 
 module.exports = router;

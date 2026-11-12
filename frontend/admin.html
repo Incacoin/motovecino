@@ -671,7 +671,7 @@
     <div id="monedasAdminMsg" style="margin-top:6px;color:var(--text-dim);font-size:12.5px;"></div>
     <details id="premiosBox" style="margin-top:10px;">
       <summary style="cursor:pointer;font-weight:700;">Premios para canjear</summary>
-      <div style="color:var(--text-dim);font-size:12px;margin:6px 0;">Da de alta un premio de aliado SOLO cuando el negocio o taller ya aceptó. Lo que des aquí lo ven los usuarios en "Mis monedas".</div>
+      <div style="color:var(--text-dim);font-size:12px;margin:6px 0;">Los negocios proponen su premio desde "Mi negocio" y salen aquí arriba: ponle las monedas y dale Aprobar. También puedes dar de alta uno tú (solo si el negocio ya aceptó). Lo aprobado lo ven los usuarios en "Mis monedas" y el negocio sale primero en la lista.</div>
       <div id="premiosList"></div>
       <div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border);display:grid;gap:6px;">
         <b>Nuevo premio de aliado</b>
@@ -2296,7 +2296,22 @@ async function loadPremios() {
   try { d = await premiosPost("list", {}); } catch { return; }
   const aud = { all: "todos", driver: "choferes", rider: "pasajeros" };
   premiosCache = new Map(d.premios.map((p) => [String(p.id), p]));
-  document.getElementById("premiosList").innerHTML = d.premios.map((p) => `<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:6px 0;border-bottom:1px solid var(--border);">
+  // Propuestas de negocios (12-nov-2026): arriba, con precio sugerido de 10 monedas
+  // por peso (un premio de $25 = 250 monedas = 25 viajes en moto).
+  const props = d.premios.filter((p) => p.estado === "propuesto");
+  const sug = (p) => Math.max(50, Math.round(Number(p.valor_pesos) || 5) * 10);
+  const propsHtml = props.map((p) => `<div style="padding:8px;margin:6px 0;border:1px solid var(--gold, #d4a017);border-radius:10px;">
+    <div><b>Nuevo: ${escapeHtml(p.title)}</b> <span style="color:var(--text-dim);font-size:12px;">propuesto por ${escapeHtml(p.business_name || "")}</span></div>
+    <div style="color:var(--text-dim);font-size:12.5px;">${p.detail ? escapeHtml(p.detail) + " · " : ""}vale ~$${Number(p.valor_pesos) || "?"} · para ${aud[p.audience] || escapeHtml(p.audience)}${p.monthly_stock ? ` · ${Number(p.monthly_stock)} al mes` : ""}</div>
+    <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:6px;">
+      <input type="number" min="10" value="${sug(p)}" data-pzcost="${p.id}" style="width:80px;"> monedas
+      <input type="checkbox" data-pzon="${p.id}" checked style="display:none;">
+      <button class="btn-sm" onclick="guardarPremio(this.dataset.pz)" data-pz="${Number(p.id)}">Aprobar</button>
+      <input maxlength="120" placeholder="Motivo (si lo rechazas)" data-pzmot="${p.id}" style="flex:1;min-width:120px;">
+      <button class="btn-sm" onclick="rechazarPremio(this.dataset.pz)" data-pz="${Number(p.id)}">Rechazar</button>
+    </div></div>`).join("");
+  if (props.length) document.getElementById("premiosBox").open = true;
+  document.getElementById("premiosList").innerHTML = propsHtml + d.premios.filter((p) => p.estado !== "propuesto").map((p) => `<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:6px 0;border-bottom:1px solid var(--border);">
     <span style="flex:1;min-width:150px;">${p.active ? "" : "⏸ "}<b>${escapeHtml(p.title)}</b><br><span style="color:var(--text-dim);font-size:12px;">${p.kind === "cuota" ? "MotoVecino" : escapeHtml(p.business_name || "")} · ${aud[p.audience] || p.audience} · usados: ${Number(p.usados) || 0}</span></span>
     <input type="number" min="10" value="${Number(p.cost)}" data-pzcost="${p.id}" style="width:80px;"> monedas
     <label style="font-size:12.5px;"><input type="checkbox" data-pzon="${p.id}" ${p.active ? "checked" : ""}> activo</label>
@@ -2320,6 +2335,15 @@ async function guardarPremio(id) {
     await premiosPost("save", body);
     msg.textContent = cur ? "✅ Guardado." : "✅ Premio agregado.";
     if (!cur) ["pzTitle", "pzDetail", "pzCost", "pzStock"].forEach((id) => (document.getElementById(id).value = ""));
+    loadPremios();
+  } catch (e) { msg.textContent = "❌ " + e.message; }
+}
+
+async function rechazarPremio(id) {
+  const msg = document.getElementById("pzMsg");
+  try {
+    await premiosPost("rechazar", { id, motivo: document.querySelector(`[data-pzmot="${Number(id)}"]`).value });
+    msg.textContent = "Propuesta rechazada. El negocio ve el motivo en Mi negocio.";
     loadPremios();
   } catch (e) { msg.textContent = "❌ " + e.message; }
 }

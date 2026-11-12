@@ -14,6 +14,8 @@ const { checkAdminPin } = require("./admin");
 const { saveImage, imageUrl } = require("../menuImages");
 const { BUSINESS_FOUNDER_UNTIL, BUSINESS_MIN_PRODUCTS, BUSINESS_RULES_FROM, BUSINESS_GRACE_UNTIL } = require("../constants");
 const push = require("../push");
+const { isOn: puntosOn } = require("../puntos");
+const { aliadosDe } = require("../puntosPremios");
 
 const router = express.Router();
 
@@ -386,13 +388,19 @@ router.use("/food", (req, res, next) => {
 router.get("/food/businesses", async (req, res) => {
   const city = String(req.query.city || "tekax");
   if (!await foodEnabled(city)) return res.json({ enabled: false, businesses: [] });
-  const rows = await db.prepare(`SELECT b.* FROM businesses b WHERE b.city = ? AND ${LISTED} ORDER BY b.is_open DESC, (b.created_at < ?) DESC, b.name`).all(city, BUSINESS_FOUNDER_UNTIL);
+  let rows = await db.prepare(`SELECT b.* FROM businesses b WHERE b.city = ? AND ${LISTED} ORDER BY b.is_open DESC, (b.created_at < ?) DESC, b.name`).all(city, BUSINESS_FOUNDER_UNTIL);
+  // "Apareces primero" (monedas, 12-nov-2026): entre los abiertos (y entre los
+  // cerrados), los negocios aliados con premio activo van arriba. Solo con las
+  // monedas prendidas. sort es estable: lo demás queda en el mismo orden.
+  const aliados = puntosOn() ? await aliadosDe(db, city) : new Map();
+  if (aliados.size) rows = rows.slice().sort((a, b) => (b.is_open ? 1 : 0) - (a.is_open ? 1 : 0) || (aliados.has(b.id) ? 1 : 0) - (aliados.has(a.id) ? 1 : 0));
   // Nombres de productos, para que el buscador encuentre "pizza" aunque no esté en el nombre del negocio.
   const items = await db.prepare("SELECT business_id, name, category FROM menu_items WHERE deleted_at IS NULL AND available = 1").all();
   res.json({
     enabled: true,
     businesses: rows.map((b) => ({
       ...publicBusiness(b),
+      premio: aliados.get(b.id) || null,
       search: items.filter((i) => i.business_id === b.id).map((i) => `${i.name} ${i.category || ""}`).join(" ").slice(0, 2000),
     })),
   });
@@ -401,7 +409,8 @@ router.get("/food/businesses", async (req, res) => {
 router.get("/food/business/:id", async (req, res) => {
   const b = await db.prepare("SELECT * FROM businesses b WHERE b.id = ? AND " + LISTED).get(Number(req.params.id));
   if (!b || !await foodEnabled(b.city)) return res.status(404).json({ error: "Negocio no encontrado" });
-  res.json({ business: { ...publicBusiness(b), ...payInfo(b) }, menu: await menuOf(b.id, true) });
+  const premio = puntosOn() ? (await aliadosDe(db, b.city)).get(b.id) || null : null;
+  res.json({ business: { ...publicBusiness(b), ...payInfo(b), premio }, menu: await menuOf(b.id, true) });
 });
 
 router.post("/admin/food/status", checkAdminPin, async (req, res) => {

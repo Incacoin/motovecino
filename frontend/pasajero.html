@@ -66,7 +66,7 @@ function toggleRiderTheme() {
 <script src="vehiculos-mapa.js?v=3"></script>
 <script src="buscador.js?v=5"></script>
 <script src="huella.js?v=2"></script>
-<script src="monedas.js?v=1"></script>
+<script src="monedas.js?v=2"></script>
 <style>
   .screen { display: none; flex-direction: column; height: 100vh; overflow-y: auto; }
   .screen.active { display: flex; }
@@ -4709,7 +4709,7 @@ function onCompleted(coinsEarned) {
   localStorage.removeItem("motoya_active_ride");
   if (ride) saveRideToLocalHistory(ride.id, ride.share_token);
   if (!wasDelivery && window.MVMonedas && riderWho()) {
-    if (typeof coinsEarned === "number") { if (coinsEarned > 0) MVMonedas.celebrate(coinsEarned); MVMonedas.sync(riderWho()); }
+    if (typeof coinsEarned === "number") { if (coinsEarned > 0) MVMonedas.celebrateEarned(riderWho(), coinsEarned); else MVMonedas.sync(riderWho()); }
     else MVMonedas.celebrateIfNew(riderWho());
   }
   document.getElementById("statusText").textContent = wasDelivery

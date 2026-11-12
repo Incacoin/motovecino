@@ -57,7 +57,7 @@ function setDriverTheme(pref) {
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="vehiculos-mapa.js?v=3"></script>
 <script src="huella.js?v=2"></script>
-<script src="monedas.js?v=1"></script>
+<script src="monedas.js?v=2"></script>
 <style>
   #login {
     display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; overflow-y: auto; gap: 16px; padding: 24px 24px 90px; text-align: center;
@@ -3284,7 +3284,7 @@ async function completeRide(extra) {
     setEarnPill(data.todayEarned);
     if (gained > 0) { showEarnPlus(gained); showTripDone(gained, data.todayEarned, data.todayCount); }
   }
-  if (data.coinsEarned > 0 && window.MVMonedas) { setTimeout(() => MVMonedas.celebrate(data.coinsEarned), 900); checkMonedas(); }
+  if (data.coinsEarned > 0 && window.MVMonedas) { setTimeout(() => MVMonedas.celebrateEarned(driverWho(), data.coinsEarned), 900); checkMonedas(); }
   localStorage.setItem("motoya_driver", JSON.stringify(driver));
   renderTodayCount();
   stopWaitTicker();

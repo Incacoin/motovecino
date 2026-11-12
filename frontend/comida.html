@@ -67,6 +67,9 @@
   .biz .bd { padding: 28px 14px 14px; }
   .biz .nm { font-weight: 800; font-size: 16.5px; letter-spacing: -0.02em; }
   .biz .tg { font-size: 13px; color: var(--dim); margin-top: 3px; }
+  .pzt { display: inline-block; vertical-align: middle; font-size: 10.5px; font-weight: 800; padding: 2px 8px; border-radius: 999px; background: var(--gold); color: #111; margin-left: 6px; letter-spacing: 0; }
+  .pzbox { margin: 12px 16px 0; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--gold); font-size: 13.5px; display: flex; gap: 10px; align-items: center; }
+  .pzbox img { flex-shrink: 0; }
   .fund { display: inline-block; vertical-align: middle; font-size: 10.5px; font-weight: 800; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--gold); color: var(--gold); margin-left: 6px; letter-spacing: 0; }
   .biz .mt { font-size: 12px; color: var(--faint); margin-top: 6px; }
   .biz.closed .cv { filter: grayscale(0.8); opacity: 0.75; }
@@ -289,6 +292,12 @@
 const API = "";
 const FARMACIA_NOTE = "Solo medicinas <b>sin receta</b>. Antibióticos y medicinas controladas: ve directo a la farmacia con tu receta.";
 const FUND_TAG = ` <span class="fund" title="De los primeros negocios en MotoVecino">Negocio fundador</span>`;
+// Monedas MotoVecino: el negocio aliado da un premio a cambio de monedas.
+const PREMIO_TAG = ` <span class="pzt" title="Aquí puedes canjear tus monedas MotoVecino">🪙 Premio</span>`;
+function premioBox(b) {
+  if (!b.premio) return "";
+  return `<div class="pzbox"><img src="icons/moneda-mv-chica.webp?v=1" alt="" width="28" height="28"><div><b>Canjea tus monedas aquí</b><br>${escapeHtml(b.premio.title)} · ${Number(b.premio.cost)} monedas<br><span style="opacity:.75">Ábrelo desde "Mis monedas" en el menú.</span></div></div>`;
+}
 let me = null, businesses = [], current = null, menu = [], cart = {}, chip = "Todos", isPreview = false;
 let opts = null, kind = "catalogo", offer = 17, payMethod = "transferencia", receipt = null, receiptFor = null;
 let destMap = null, orders = [], ordersTimer = null, quoteOrder = null, clockSkew = 0;
@@ -375,7 +384,7 @@ function renderList() {
         <div class="st"><span class="pill ${b.is_open ? "open" : ""}">${b.is_open ? "● Abierto" : "Cerrado"}</span></div>
         <div class="lg" style="${b.logo ? `background-image:url('${b.logo}')` : ""}">${b.logo ? "" : '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l1.5-5h15L21 9"/><path d="M3 9h18v2a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0z"/><path d="M5 12.5V20h14v-7.5"/><path d="M10 20v-5h4v5"/></svg>'}</div>
       </div>
-      <div class="bd"><div class="nm">${escapeHtml(b.name)}${b.es_fundador ? FUND_TAG : ""}</div>${b.tagline ? `<div class="tg">${escapeHtml(b.tagline)}</div>` : ""}
+      <div class="bd"><div class="nm">${escapeHtml(b.name)}${b.es_fundador ? FUND_TAG : ""}${b.premio ? PREMIO_TAG : ""}</div>${b.tagline ? `<div class="tg">${escapeHtml(b.tagline)}</div>` : ""}
         <div class="mt">${[b.category, b.hours, b.special ? "acepta pedido especial" : ""].filter(Boolean).map(escapeHtml).join(" · ")}</div></div>
     </div>`).join("");
 }
@@ -398,11 +407,11 @@ async function openDetail(b, items) {
   const lg = document.getElementById("heroLogo");
   lg.style.backgroundImage = b.logo ? `url("${b.logo}")` : "";
   lg.innerHTML = b.logo ? "" : '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l1.5-5h15L21 9"/><path d="M3 9h18v2a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0z"/><path d="M5 12.5V20h14v-7.5"/><path d="M10 20v-5h4v5"/></svg>';
-  document.getElementById("dName").innerHTML = escapeHtml(b.name) + (b.es_fundador ? FUND_TAG : "");
+  document.getElementById("dName").innerHTML = escapeHtml(b.name) + (b.es_fundador ? FUND_TAG : "") + (b.premio ? PREMIO_TAG : "");
   document.getElementById("dTagline").textContent = b.tagline || "";
   document.getElementById("dMeta").innerHTML = `<span class="pill ${b.is_open ? "open" : ""}">${b.is_open ? "● Abierto" : "Cerrado ahora"}</span>` +
     [b.category, b.hours, b.address].filter(Boolean).map((t) => `<span>${escapeHtml(t)}</span>`).join("<span>·</span>");
-  document.getElementById("pharmaNote").innerHTML = (!isPreview
+  document.getElementById("pharmaNote").innerHTML = premioBox(b) + (!isPreview
       ? `<button class="ask chat-btn" onclick="openChat(${b.id})"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><path d="M21 12a8 8 0 0 1-11.5 7.2L4 20l1.3-4.6A8 8 0 1 1 21 12z"/></svg>¿Dudas? Escríbele</button>`
       : "") +
     (b.category === "Farmacia" ? `<div class="warn" style="margin:14px 16px 0">${FARMACIA_NOTE}</div>` : "");
