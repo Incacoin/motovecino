@@ -2296,10 +2296,12 @@ async function loadPremios() {
   try { d = await premiosPost("list", {}); } catch { return; }
   const aud = { all: "todos", driver: "choferes", rider: "pasajeros" };
   premiosCache = new Map(d.premios.map((p) => [String(p.id), p]));
-  // Propuestas de negocios (12-nov-2026): arriba, con precio sugerido de 10 monedas
-  // por peso (un premio de $25 = 250 monedas = 25 viajes en moto).
+  // Propuestas de negocios (12-nov-2026): arriba, con precio sugerido de 5 monedas
+  // por peso, redondeado a 10 (un premio de $45 = 230 monedas ≈ 23 viajes en moto).
+  // El dueño decidió empezar bajo e ir subiendo poco a poco. Mínimo 50.
+  const MONEDAS_POR_PESO = 5;
   const props = d.premios.filter((p) => p.estado === "propuesto");
-  const sug = (p) => Math.max(50, Math.round(Number(p.valor_pesos) || 5) * 10);
+  const sug = (p) => Math.max(50, Math.round(((Number(p.valor_pesos) || 0) * MONEDAS_POR_PESO) / 10) * 10);
   const propsHtml = props.map((p) => `<div style="padding:8px;margin:6px 0;border:1px solid var(--gold, #d4a017);border-radius:10px;">
     <div><b>Nuevo: ${escapeHtml(p.title)}</b> <span style="color:var(--text-dim);font-size:12px;">propuesto por ${escapeHtml(p.business_name || "")}</span></div>
     <div style="color:var(--text-dim);font-size:12.5px;">${p.detail ? escapeHtml(p.detail) + " · " : ""}vale ~$${Number(p.valor_pesos) || "?"} · para ${aud[p.audience] || escapeHtml(p.audience)}${p.monthly_stock ? ` · ${Number(p.monthly_stock)} al mes` : ""}</div>
