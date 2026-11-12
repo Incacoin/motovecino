@@ -672,6 +672,7 @@
     <details id="premiosBox" style="margin-top:10px;">
       <summary style="cursor:pointer;font-weight:700;">Premios para canjear</summary>
       <div style="color:var(--text-dim);font-size:12px;margin:6px 0;">Los negocios proponen su premio desde "Mi negocio" y salen aquí arriba: ponle las monedas y dale Aprobar. También puedes dar de alta uno tú (solo si el negocio ya aceptó). Lo aprobado lo ven los usuarios en "Mis monedas" y el negocio sale primero en la lista.</div>
+      <div id="serviciosList" style="margin:6px 0 10px;"></div>
       <div id="premiosList"></div>
       <div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border);display:grid;gap:6px;">
         <b>Nuevo premio de aliado</b>
@@ -680,7 +681,7 @@
         <input id="pzDetail" maxlength="160" placeholder="Detalle (opcional). Ej.: De lunes a viernes">
         <div style="display:flex;gap:6px;flex-wrap:wrap;">
           <input id="pzCost" type="number" min="10" placeholder="Monedas" style="width:100px;">
-          <select id="pzAud"><option value="all">Pasajeros y choferes</option><option value="driver">Solo choferes</option><option value="rider">Solo pasajeros</option></select>
+          <select id="pzAud"><option value="all">Todos (también negocios)</option><option value="driver">Solo choferes</option><option value="rider">Solo pasajeros</option><option value="business">Solo negocios</option></select>
           <input id="pzStock" type="number" min="0" placeholder="Cupo al mes (vacío = sin límite)" style="flex:1;min-width:150px;">
         </div>
         <button class="btn-sm" onclick="guardarPremio()">Agregar premio</button>
@@ -2285,8 +2286,8 @@ async function loadMonedasAdmin() {
 }
 
 let premiosCache = new Map();
-async function premiosPost(path, body) {
-  const r = await fetch(API + "/api/admin/puntos/premios/" + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ adminPin, ...body }) });
+async function premiosPost(path, body, group = "premios") {
+  const r = await fetch(API + "/api/admin/puntos/" + group + "/" + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ adminPin, ...body }) });
   const d = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(d.error || "No se pudo");
   return d;
@@ -2294,7 +2295,7 @@ async function premiosPost(path, body) {
 async function loadPremios() {
   let d;
   try { d = await premiosPost("list", {}); } catch { return; }
-  const aud = { all: "todos", driver: "choferes", rider: "pasajeros" };
+  const aud = { all: "todos", driver: "choferes", rider: "pasajeros", business: "negocios" };
   premiosCache = new Map(d.premios.map((p) => [String(p.id), p]));
   // Propuestas de negocios (12-nov-2026): arriba, con precio sugerido de 5 monedas
   // por peso, redondeado a 10 (un premio de $45 = 230 monedas ≈ 23 viajes en moto).
@@ -2314,11 +2315,12 @@ async function loadPremios() {
     </div></div>`).join("");
   if (props.length) document.getElementById("premiosBox").open = true;
   document.getElementById("premiosList").innerHTML = propsHtml + d.premios.filter((p) => p.estado !== "propuesto").map((p) => `<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:6px 0;border-bottom:1px solid var(--border);">
-    <span style="flex:1;min-width:150px;">${p.active ? "" : "⏸ "}<b>${escapeHtml(p.title)}</b><br><span style="color:var(--text-dim);font-size:12px;">${p.kind === "cuota" ? "MotoVecino" : escapeHtml(p.business_name || "")} · ${aud[p.audience] || p.audience} · usados: ${Number(p.usados) || 0}</span></span>
+    <span style="flex:1;min-width:150px;">${p.active ? "" : "⏸ "}<b>${escapeHtml(p.title)}</b><br><span style="color:var(--text-dim);font-size:12px;">${["cuota", "destacado", "servicio"].includes(p.kind) ? "MotoVecino" : escapeHtml(p.business_name || "")} · ${aud[p.audience] || p.audience} · usados: ${Number(p.usados) || 0}</span></span>
     <input type="number" min="10" value="${Number(p.cost)}" data-pzcost="${p.id}" style="width:80px;"> monedas
     <label style="font-size:12.5px;"><input type="checkbox" data-pzon="${p.id}" ${p.active ? "checked" : ""}> activo</label>
     <button class="btn-sm" onclick="guardarPremio(this.dataset.pz)" data-pz="${Number(p.id)}">Guardar</button>
   </div>`).join("") || `<div style="color:var(--text-dim);">Sin premios.</div>`;
+  loadServicios();
   document.getElementById("pzBiz").innerHTML = `<option value="">Elige el negocio aliado…</option>` +
     d.businesses.map((b) => `<option value="${b.id}">${escapeHtml(b.name)} (${escapeHtml(b.city || "")})</option>`).join("");
 }
@@ -2339,6 +2341,21 @@ async function guardarPremio(id) {
     if (!cur) ["pzTitle", "pzDetail", "pzCost", "pzStock"].forEach((id) => (document.getElementById(id).value = ""));
     loadPremios();
   } catch (e) { msg.textContent = "❌ " + e.message; }
+}
+
+// Negocios que canjearon "Sale en los Estados" (lo hace el equipo a mano).
+async function loadServicios() {
+  let d;
+  try { d = await premiosPost("list", {}, "servicios"); } catch { return; }
+  const box = document.getElementById("serviciosList");
+  const pend = d.servicios.filter((x) => !x.atendidoAt);
+  box.innerHTML = d.servicios.length ? `<b>Por atender${pend.length ? ` · ${pend.length}` : ""}</b>` + d.servicios.map((x) => `<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:6px 0;border-bottom:1px solid var(--border);${x.atendidoAt ? "opacity:.55;" : ""}">
+    <span style="flex:1;min-width:150px;"><b>${escapeHtml(x.business || "")}</b> (${escapeHtml(x.city || "")})<br><span style="color:var(--text-dim);font-size:12px;">${escapeHtml(x.title)} · ${escapeHtml(String(x.usedAt || "").slice(0, 10))}${x.whatsapp ? " · WhatsApp " + escapeHtml(x.whatsapp) : ""}</span></span>
+    ${x.atendidoAt ? `<span style="font-size:12px;">✓ Hecho</span>` : `<button class="btn-sm" onclick="servicioHecho(this.dataset.sv)" data-sv="${Number(x.id)}">Marcar hecho</button>`}
+  </div>`).join("") : "";
+}
+async function servicioHecho(id) {
+  try { await premiosPost("hecho", { id }, "servicios"); loadServicios(); } catch (e) { document.getElementById("pzMsg").textContent = "❌ " + e.message; }
 }
 
 async function rechazarPremio(id) {

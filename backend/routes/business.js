@@ -392,8 +392,11 @@ router.get("/food/businesses", async (req, res) => {
   // "Apareces primero" (monedas, 12-nov-2026): entre los abiertos (y entre los
   // cerrados), los negocios aliados con premio activo van arriba. Solo con las
   // monedas prendidas. sort es estable: lo demás queda en el mismo orden.
+  // "Destacado una semana" (lo canjeó con sus monedas) va antes que los aliados.
   const aliados = puntosOn() ? await aliadosDe(db, city) : new Map();
-  if (aliados.size) rows = rows.slice().sort((a, b) => (b.is_open ? 1 : 0) - (a.is_open ? 1 : 0) || (aliados.has(b.id) ? 1 : 0) - (aliados.has(a.id) ? 1 : 0));
+  const ahora = new Date().toISOString().replace("T", " ").slice(0, 19);
+  const destacado = (b) => (puntosOn() && b.destacado_hasta && b.destacado_hasta > ahora ? 1 : 0);
+  rows = rows.slice().sort((a, b) => (b.is_open ? 1 : 0) - (a.is_open ? 1 : 0) || destacado(b) - destacado(a) || (aliados.has(b.id) ? 1 : 0) - (aliados.has(a.id) ? 1 : 0));
   // Nombres de productos, para que el buscador encuentre "pizza" aunque no esté en el nombre del negocio.
   const items = await db.prepare("SELECT business_id, name, category FROM menu_items WHERE deleted_at IS NULL AND available = 1").all();
   res.json({
@@ -401,6 +404,7 @@ router.get("/food/businesses", async (req, res) => {
     businesses: rows.map((b) => ({
       ...publicBusiness(b),
       premio: aliados.get(b.id) || null,
+      destacado: !!destacado(b),
       search: items.filter((i) => i.business_id === b.id).map((i) => `${i.name} ${i.category || ""}`).join(" ").slice(0, 2000),
     })),
   });

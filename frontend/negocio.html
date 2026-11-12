@@ -24,6 +24,7 @@
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="buscador.js?v=5"></script>
+<script src="monedas.js?v=4"></script>
 <style>
   :root {
     --bg: #ffffff; --bg-card: #f6f6f6; --bg-hover: #eeeeee; --border: #e2e2e2;
@@ -533,12 +534,39 @@ async function start() {
 // lo revisa y le pone el precio en monedas. Cuando ya tiene uno aprobado y
 // prendido, aquí escribe el código de 6 números que le enseña el cliente.
 // Si las monedas están apagadas, no se ve nada.
-const PZ_AUD = { all: "pasajeros y choferes", rider: "pasajeros", driver: "choferes" };
+const PZ_AUD = { all: "pasajeros, choferes y negocios", rider: "pasajeros", driver: "choferes", business: "negocios" };
 const pzInput = "width:100%;box-sizing:border-box;font-size:15px;padding:10px;border-radius:10px;border:1px solid var(--border);background:var(--bg);color:var(--text);margin-top:4px";
 let monedasBizData = null;
+// La tarjeta de las monedas DEL negocio (gana +5 por envío entregado). Abre la
+// misma pantalla elegante de "Mis monedas" (monedas.js) en modo negocio.
+function monedasNegocioCard(m) {
+  if (!m || !m.active) return "";
+  const n = Number(m.balance) || 0;
+  const dest = m.destacadoHasta ? `<div style="display:inline-block;margin-top:6px;font-size:12px;font-weight:800;color:var(--gold);border:1px solid var(--gold);border-radius:999px;padding:2px 9px">⭐ Destacado</div>` : "";
+  const vence = m.vence && m.vence.dias <= 30 ? `<div style="font-size:12px;color:var(--gold);margin-top:4px">⌛ Se vencen en ${Number(m.vence.dias)} días si no pides envíos</div>` : "";
+  return `<button onclick="abrirMonedasNegocio()" style="all:unset;box-sizing:border-box;cursor:pointer;display:flex;gap:14px;align-items:center;width:100%;padding:14px;margin:2px 0 14px;border-radius:18px;
+      background:linear-gradient(135deg,rgba(250,204,21,.16),rgba(250,204,21,.03) 60%);border:1px solid rgba(250,204,21,.45)">
+    <img src="icons/monedas-mv-par.webp?v=1" alt="" width="58" height="70" style="flex-shrink:0;filter:drop-shadow(0 6px 14px rgba(0,0,0,.45))">
+    <div style="flex:1;min-width:0">
+      <div style="font-size:11.5px;font-weight:800;letter-spacing:.12em;color:var(--gold)">MONEDAS DE TU NEGOCIO</div>
+      <div style="font-size:28px;font-weight:900;line-height:1.1;color:var(--text)">${n.toLocaleString("es-MX")} <span style="font-size:14px;font-weight:700;color:var(--dim)">monedas</span></div>
+      <div style="font-size:12.5px;color:var(--dim)">+${Number(m.perTrip && m.perTrip.negocio) || 5} por cada envío entregado · canjéalas por más clientes</div>
+      ${dest}${vence}
+    </div>
+    <span style="font-size:22px;color:var(--gold)">›</span>
+  </button>`;
+}
+function abrirMonedasNegocio() {
+  if (window.MVMonedas) MVMonedas.open({ type: "business", phone: me.phone, pin: me.pin }).then(() => {}, () => {});
+}
+// Cuando se cierra la pantalla de monedas, se refresca el saldo de la tarjeta.
+document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest(".mvm-ov [data-close]")) setTimeout(loadMonedasBiz, 300); });
+
 async function loadMonedasBiz() {
-  let d;
-  try { d = await post("/business/puntos", {}); } catch { return; }
+  let d, m = null;
+  try {
+    [d, m] = await Promise.all([post("/business/puntos", {}), post("/puntos/business", {}).catch(() => null)]);
+  } catch { return; }
   const el = document.getElementById("monedasBiz");
   if (!d || !d.active) { el.style.display = "none"; return; }
   monedasBizData = d;
@@ -578,13 +606,13 @@ async function loadMonedasBiz() {
     <label style="display:block;font-size:13px;margin-top:10px">¿Cuánto vale más o menos? (pesos)
       <input id="pzV" type="number" inputmode="numeric" min="1" max="5000" placeholder="Ej. 25" style="${pzInput}"></label>
     <label style="display:block;font-size:13px;margin-top:10px">¿Para quién?
-      <select id="pzA" style="${pzInput}"><option value="all">Pasajeros y choferes</option><option value="rider">Solo pasajeros</option><option value="driver">Solo choferes</option></select></label>
+      <select id="pzA" style="${pzInput}"><option value="all">Todos: pasajeros, choferes y negocios</option><option value="rider">Solo pasajeros</option><option value="driver">Solo choferes</option><option value="business">Solo otros negocios</option></select></label>
     <label style="display:block;font-size:13px;margin-top:10px">¿Cuántos puedes dar al mes? (opcional)
       <input id="pzS" type="number" inputmode="numeric" min="1" max="1000" placeholder="Vacío = los que pidan" style="${pzInput}"></label>
     <button id="pzBtn" onclick="proponerPremio()" style="width:100%;margin-top:12px;padding:12px;border-radius:12px;border:0;background:var(--gold);color:#111;font-weight:800;font-size:15px">Enviar mi premio</button>
     <div style="font-size:12px;color:var(--faint);margin-top:6px">MotoVecino lo revisa y le pone el precio en monedas. Tú lo puedes pausar cuando quieras.</div>
   </details>` : "";
-  el.innerHTML = `<div style="font-weight:800;font-size:15px">🪙 Premios con monedas MotoVecino</div>
+  el.innerHTML = `${monedasNegocioCard(m)}<div style="font-weight:800;font-size:15px">🪙 Premios con monedas MotoVecino</div>
   ${codigo}${lista}${form}
   <div id="pzMsg" style="font-size:13px;margin-top:8px;min-height:18px"></div>`;
 }

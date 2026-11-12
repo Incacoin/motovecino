@@ -3,7 +3,7 @@
 //
 // Cómo funciona:
 //  - Cada persona tiene su dirección (su "billetera"), que sale de una llave
-//    PÚBLICA maestra (PUNTOS_XPUB): pasajeros en la rama 0, choferes en la 1.
+//    PÚBLICA maestra (PUNTOS_XPUB): pasajeros en la rama 0, choferes en la 1, negocios en la 2.
 //    Como las monedas no se pueden pasar de una persona a otra, nadie necesita
 //    la llave secreta de esas billeteras; el servidor NO guarda llaves de la gente.
 //  - Una vez al día (o cuando el dueño lo pide en el admin) se juntan las
@@ -63,7 +63,7 @@ function walletAddress(ownerType, ownerId) {
   const k = ownerType + ":" + ownerId;
   let a = c.addrs.get(k);
   if (!a) {
-    const branch = ownerType === "driver" ? 1 : 0;
+    const branch = ownerType === "driver" ? 1 : ownerType === "business" ? 2 : 0; // negocio: rama 2
     a = c.root.deriveChild(branch).deriveChild(Number(ownerId)).address;
     if (c.addrs.size > 50000) c.addrs.clear();
     c.addrs.set(k, a);

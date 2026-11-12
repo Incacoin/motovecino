@@ -39,6 +39,7 @@ const TABLES = [
   "puntos_canjes",
   "puntos_movimientos",
   "puntos_lotes",
+  "puntos_avisos_vence",
 ];
 
 // Llave para ordenar (las tablas de ajustes no tienen id).

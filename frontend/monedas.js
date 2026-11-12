@@ -3,7 +3,7 @@
 //   MVMonedas.check(who, onActive)  → pregunta si están prendidas y muestra la fila del menú
 //   MVMonedas.open(who)             → abre la pantalla
 //   MVMonedas.celebrate(n)          → aviso "+10 monedas" al terminar un viaje
-// who = { type: "rider" | "driver", phone, pin }.
+// who = { type: "rider" | "driver" | "business", phone, pin } (negocio = teléfono y PIN de su dueño).
 // Si el servidor tiene las monedas apagadas (PUNTOS_ACTIVOS), no se muestra nada.
 (function () {
   const API = location.origin;
@@ -95,6 +95,19 @@
 .mvm-toast.meta{border-radius:20px}
 .mvm-goal{margin-top:10px;padding:9px 12px;border-radius:12px;background:rgba(250,204,21,.1);border:1px solid rgba(250,204,21,.35);font-size:13.5px;line-height:1.35;color:#fff}
 .mvm-goal b{color:#facc15}
+/* Negocio: sin nivel ni barra; la moneda ocupa la esquina, el aviso va debajo de ella */
+.mvm-hero.biz{min-height:215px}
+.mvm-hero.biz .mvm-goal{margin-top:52px}
+.mvm-hero.biz .mvm-dest+.mvm-goal{margin-top:28px}
+.mvm-bizsub{margin-top:6px;font-size:13px;color:#9aa3af;font-weight:600;max-width:58%}
+.mvm-how.c3{grid-template-columns:1fr 1fr 1fr}
+.mvm-how.c1{grid-template-columns:1fr}
+.mvm-how small{display:block;margin-top:2px;font-size:11.5px;color:#9aa3af;font-weight:600}
+.mvm-dest{display:inline-flex;align-items:center;gap:6px;margin-top:12px;padding:6px 12px;border-radius:99px;background:rgba(250,204,21,.14);border:1px solid rgba(250,204,21,.45);color:#facc15;font-weight:800;font-size:13px}
+.mvm-vence{display:flex;gap:12px;align-items:flex-start;padding:14px 16px;border-radius:18px;margin-top:12px;
+ background:linear-gradient(135deg,rgba(250,204,21,.12),rgba(250,204,21,.03));border:1px solid rgba(250,204,21,.4);font-size:13.5px;line-height:1.4}
+.mvm-vence .ic{flex-shrink:0;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:rgba(250,204,21,.18);color:#facc15}
+.mvm-vence b{color:#fff}
 `;
 
   let styled = false;
@@ -106,10 +119,16 @@
     document.head.appendChild(s);
   }
 
+  const ruta = (who) => (who.type === "driver" ? "driver" : who.type === "business" ? "business" : "rider");
+  const fmtDia = (iso) => {
+    const [y, m, d] = String(iso || "").slice(0, 10).split("-").map(Number);
+    return y ? new Date(Date.UTC(y, m - 1, d, 12)).toLocaleDateString("es-MX", { day: "numeric", month: "long", timeZone: "UTC" }) : "";
+  };
+
   async function fetchSummary(who) {
     if (!who || !who.phone || !who.pin) return null;
     try {
-      const r = await fetch(`${API}/api/puntos/${who.type === "driver" ? "driver" : "rider"}`, {
+      const r = await fetch(`${API}/api/puntos/${ruta(who)}`, {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ phone: who.phone, pin: who.pin }),
       });
       if (!r.ok) return null;
@@ -169,7 +188,7 @@
       return `<div class="mvm-card"><div class="mvm-soon"><i>MUY PRONTO</i> Canjea tus monedas por premios</div>${note}</div>`;
     }
     const rows = c.premios.map((p) => `<div class="mvm-pz">
-  <div class="ic">${p.kind === "cuota" ? "🛵" : "🎁"}</div>
+  <div class="ic">${p.kind === "cuota" ? "🛵" : p.kind === "destacado" ? "⭐" : p.kind === "servicio" ? "📣" : "🎁"}</div>
   <div class="t"><b>${esc(p.title)}</b>${p.detail ? `<span>${esc(p.detail)}</span>` : ""}${p.business ? `<em>En ${esc(p.business)}</em>` : ""}</div>
   <div class="r"><div class="cost"><img src="icons/moneda-mv-chica.webp?v=1" alt="" width="18" height="18">${fmtN(p.cost)}</div>
   ${p.blocked ? `<button class="mvm-btn" disabled>Canjear</button><span class="mvm-why">${WHY[p.blocked](p)}</span>`
@@ -206,12 +225,16 @@
     if (!p) return;
     const msg = p.kind === "cuota"
       ? `Se descuentan ${fmtN(p.cost)} monedas y se aplica en tu siguiente pago de cuotas.`
+      : p.kind === "destacado"
+      ? `Se descuentan ${fmtN(p.cost)} monedas y tu negocio sale hasta arriba en la lista de tu municipio desde hoy.`
+      : p.kind === "servicio"
+      ? `Se descuentan ${fmtN(p.cost)} monedas y el equipo de MotoVecino te escribe por WhatsApp para prepararlo.`
       : `Te damos un código que dura 15 minutos. Muéstralo en ${esc(p.business || "el negocio")}. Tus monedas se descuentan hasta que el negocio lo confirme.`;
     const ok = await sheet(`<h3>${esc(p.title)}</h3><p>${msg}</p><div class="row"><button class="no">Cancelar</button><button class="si">Canjear ${fmtN(p.cost)}</button></div>`);
     if (!ok) return;
     let r, data;
     try {
-      r = await fetch(`${API}/api/puntos/${who.type === "driver" ? "driver" : "rider"}/canjear`, {
+      r = await fetch(`${API}/api/puntos/${ruta(who)}/canjear`, {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ phone: who.phone, pin: who.pin, premioId: p.id }),
       });
       data = await r.json();
@@ -220,6 +243,10 @@
       await sheet(`<h3>No se pudo</h3><p>${esc(data.error || "Intenta otra vez.")}</p><div class="row"><button class="si">Entendido</button></div>`);
     } else if (data.kind === "cuota") {
       await sheet(`<h3>¡Listo! 🎉</h3><p>${esc(data.title)}. Ya quedó como saldo a favor y se descuenta solo cuando pagues tus cuotas.</p><div class="row"><button class="si">Perfecto</button></div>`);
+    } else if (data.kind === "destacado") {
+      await sheet(`<h3>¡Ya eres destacado! ⭐</h3><p>Tu negocio sale hasta arriba en la lista de tu municipio hasta el ${esc(fmtDia(data.hasta))}.</p><div class="row"><button class="si">Perfecto</button></div>`);
+    } else if (data.kind === "servicio") {
+      await sheet(`<h3>¡Listo! 📣</h3><p>${esc(data.title)}. Te escribimos por WhatsApp en estos días para prepararlo.</p><div class="row"><button class="si">Perfecto</button></div>`);
     }
     await refresh(ov, who);
   }
@@ -241,30 +268,45 @@
     const toNext = d.nextAt != null ? d.nextAt - (d.earned ?? d.balance) : 0;
     const moves = (d.moves || []).map((m) => {
       const neg = m.amount < 0;
-      const title = neg ? `Canje: ${esc(m.premio || "premio")}` : m.rideType === "taxi" ? "Viaje en taxi" : "Viaje en mototaxi";
-      return `<div class="mvm-mv"><div class="ic">${neg ? "🎁" : `<img src="icons/moneda-mv-chica.webp?v=1" alt="" width="36" height="36">`}</div><div class="t"><b>${title}</b><span>${esc(fmtDate(m.createdAt))}</span></div>
+      const title = m.kind === "vencidas" ? "Monedas vencidas"
+        : neg ? `Canje: ${esc(m.premio || "premio")}`
+        : m.envio ? (who.type === "business" ? "Envío entregado" : who.type === "driver" ? "Envío de negocio" : "Pedido a domicilio")
+        : m.serviceKind === "mandado" ? "Mandado"
+        : m.serviceKind === "domicilio" ? "Envío a domicilio"
+        : m.rideType === "taxi" ? "Viaje en taxi" : "Viaje en mototaxi";
+      return `<div class="mvm-mv"><div class="ic">${m.kind === "vencidas" ? "⌛" : neg ? "🎁" : `<img src="icons/moneda-mv-chica.webp?v=1" alt="" width="36" height="36">`}</div><div class="t"><b>${title}</b><span>${esc(fmtDate(m.createdAt))}</span></div>
 <div class="a${neg ? " neg" : ""}">${neg ? "" : "+"}${fmtN(m.amount)}</div></div>`;
     }).join("");
-    const role = who.type === "driver" ? "por cada viaje que terminas" : "por cada viaje que haces";
+    const biz = who.type === "business";
+    const role = biz ? "por cada envío que te entrega un chofer de MotoVecino" : who.type === "driver" ? "por cada viaje o envío que terminas" : "por cada viaje que haces y cada pedido que te llega";
+    const pt = d.perTrip || {};
+    const how = biz
+      ? `<div class="mvm-how c1"><div><b>+${pt.negocio}</b><span>Envío entregado</span></div></div>`
+      : `<div class="mvm-how c3"><div><b>+${pt.moto}</b><span>Mototaxi</span></div><div><b>+${pt.taxi}</b><span>Taxi</span></div><div><b>+${pt.envio}</b><span>${who.type === "driver" ? "Envío" : "Pedido"}</span><small>${who.type === "driver" ? "de negocio" : "a domicilio"}</small></div></div>`;
+    const v = d.vence;
+    const vence = v && v.dias <= 30
+      ? `<div class="mvm-vence"><span class="ic">⌛</span><span><b>Tus monedas se vencen el ${esc(fmtDia(v.at))}</b><br>${biz ? "Pide un envío" : "Haz un viaje"} antes y se quedan contigo.</span></div>` : "";
     return `<div class="mvm-wrap">
-<div class="mvm-top"><button class="mvm-back" data-close aria-label="Regresar">‹</button><h2>Mis monedas</h2></div>
-<div class="mvm-hero">
+<div class="mvm-top"><button class="mvm-back" data-close aria-label="Regresar">‹</button><h2>${biz ? "Monedas de tu negocio" : "Mis monedas"}</h2></div>
+<div class="mvm-hero${biz ? " biz" : ""}">
   <div class="mvm-coin"><img src="icons/monedas-mv-par.webp?v=1" alt="Monedas MotoVecino: frente y reverso" width="132" height="160"></div>
   <div class="mvm-lab">Monedas MotoVecino</div>
   <div class="mvm-bal">${fmtN(d.balance)}<small>monedas</small></div>
-  <div class="mvm-lvl">★ Nivel ${esc(d.level)}</div>
+  ${biz ? `<div class="mvm-bizsub">+${fmtN(pt.negocio)} por cada envío entregado</div>` + (d.destacadoHasta ? `<div class="mvm-dest">⭐ Destacado hasta el ${esc(fmtDia(d.destacadoHasta))}</div>` : "")
+    : `<div class="mvm-lvl">★ Nivel ${esc(d.level)}</div>
   <div class="mvm-bar"><i data-pct="${Math.max(0, Math.min(100, d.pct))}"></i></div>
-  <div class="mvm-barlab"><span>${d.nextAt != null ? `Te faltan ${fmtN(toNext)} para ${esc(d.nextLevel)}` : "¡Llegaste al nivel más alto!"}</span><span>${d.pct}%</span></div>
+  <div class="mvm-barlab"><span>${d.nextAt != null ? `Te faltan ${fmtN(toNext)} para ${esc(d.nextLevel)}` : "¡Llegaste al nivel más alto!"}</span><span>${d.pct}%</span></div>`}
   ${(() => { const g = nextGoal(d.canje); return g ? `<div class="mvm-goal">🎁 ${goalText(g, true)}</div>` : ""; })()}
 </div>
+${vence}
 <div class="mvm-card"><h3>Cómo ganas monedas</h3>
-  <div class="mvm-how"><div><b>+${d.perTrip.moto}</b><span>Mototaxi</span></div><div><b>+${d.perTrip.taxi}</b><span>Taxi</span></div></div>
-  <div class="mvm-note">Ganas monedas ${role}. Cuentan hasta ${d.dailyCap} viajes al día (hoy llevas ${d.todayTrips}).</div>
+  ${how}
+  <div class="mvm-note">Ganas monedas ${role}. Cuentan hasta ${d.dailyCap} ${biz ? "envíos" : "viajes"} al día (hoy llevas ${d.todayTrips}). Se vencen solo si no usas la app en ${d.venceMeses || 3} meses.</div>
 </div>
 ${chainCard(d)}
 ${codesHtml(d.canje)}
 ${premiosHtml(d.canje)}
-<div class="mvm-card"><h3>Tus movimientos</h3>${moves || `<div class="mvm-empty">Termina tu primer viaje y aquí verás tus monedas.</div>`}</div>
+<div class="mvm-card"><h3>Tus movimientos</h3>${moves || `<div class="mvm-empty">${biz ? "Cuando un chofer entregue tu primer envío, aquí verás tus monedas." : "Termina tu primer viaje y aquí verás tus monedas."}</div>`}</div>
 </div>`;
   }
 

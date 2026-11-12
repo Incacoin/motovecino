@@ -108,6 +108,35 @@ router.post("/business/puntos/confirmar", async (req, res) => {
   }
 });
 
+// --- Monedas DEL NEGOCIO (12-nov-2026): gana +5 por envío entregado y las
+// canjea por visibilidad de MotoVecino o premios de otros aliados. Entra con
+// el teléfono + PIN de su dueño, igual que "Mi negocio". ---
+router.post("/puntos/business", async (req, res) => {
+  if (!isOn()) return res.json({ active: false });
+  const a = await authBusiness(req, res);
+  if (!a) return;
+  if (!a.business) return res.status(403).json({ error: "Esta cuenta no es negocio" });
+  const s = await summary(db, "business", a.business.id);
+  const hasta = a.business.destacado_hasta && a.business.destacado_hasta > new Date().toISOString().replace("T", " ").slice(0, 19) ? a.business.destacado_hasta : null;
+  res.json({ ...s, destacadoHasta: hasta, canje: await catalog(db, "business", a.business.id, s) });
+});
+router.post("/puntos/business/canjear", async (req, res) => {
+  if (!isOn()) return res.status(409).json({ error: "Las monedas todavía no están disponibles" });
+  const a = await authBusiness(req, res);
+  if (!a) return;
+  if (!a.business) return res.status(403).json({ error: "Esta cuenta no es negocio" });
+  try {
+    const r = await canjear(db, "business", a.business.id, req.body.premioId);
+    if (r.kind === "servicio") {
+      push.notifySupport("admin", 0, {
+        kind: "admin", tag: `servicio-${r.canjeId}`, url: "/admin.html",
+        title: "🪙 Un negocio canjeó sus monedas", body: `${a.business.name}: ${r.title}. Está en el admin, en "Por atender".`,
+      }).catch((e) => console.warn("[monedas] aviso al dueño:", e.message));
+    }
+    res.json(r);
+  } catch (e) { sendCanjeError(res, e); }
+});
+
 const propuestaAviso = new Map(); // businessId -> último aviso al dueño (ms)
 // El negocio propone su premio (12-nov-2026). No sale en la app hasta que el
 // dueño lo aprueba y le pone el precio en monedas.
@@ -186,7 +215,7 @@ router.post("/admin/puntos/premios/save", checkAdminPin, soloDueno, async (req, 
   const title = clean(b.title, 60);
   const cost = int(b.cost, 10, 100000, NaN);
   if (!title || !Number.isFinite(cost)) return res.status(400).json({ error: "Falta el nombre del premio o cuántas monedas cuesta" });
-  const audience = ["rider", "driver", "all"].includes(b.audience) ? b.audience : "all";
+  const audience = ["rider", "driver", "all", "business"].includes(b.audience) ? b.audience : "all";
   const businessId = b.businessId ? int(b.businessId, 1, 1e9, null) : null;
   if (businessId && !(await db.prepare("SELECT 1 AS x FROM businesses WHERE id = ?").get(businessId))) {
     return res.status(404).json({ error: "Ese negocio no existe" });
@@ -216,6 +245,27 @@ router.post("/admin/puntos/premios/rechazar", checkAdminPin, soloDueno, async (r
     .prepare("UPDATE puntos_premios SET estado = 'rechazado', active = 0, motivo_rechazo = ? WHERE id = ? AND estado = 'propuesto'")
     .run(clean(req.body.motivo, 120) || null, id);
   if (!r.changes) return res.status(404).json({ error: "Esa propuesta ya no está" });
+  res.json({ ok: true });
+});
+
+// Canjes de negocios que el equipo hace a mano (p. ej. salir en Estados).
+router.post("/admin/puntos/servicios/list", checkAdminPin, soloDueno, async (req, res) => {
+  const rows = await db
+    .prepare(
+      `SELECT c.id, c.used_at AS "usedAt", c.atendido_at AS "atendidoAt", p.title, b.name AS business, b.city, b.whatsapp
+       FROM puntos_canjes c JOIN puntos_premios p ON p.id = c.premio_id JOIN businesses b ON b.id = c.owner_id
+       WHERE p.kind = 'servicio' AND c.owner_type = 'business' AND c.status = 'usado'
+         AND (c.atendido_at IS NULL OR c.atendido_at >= datetime('now', '-30 days'))
+       ORDER BY CASE WHEN c.atendido_at IS NULL THEN 0 ELSE 1 END, c.id DESC LIMIT 50`
+    )
+    .all();
+  res.json({ servicios: rows });
+});
+router.post("/admin/puntos/servicios/hecho", checkAdminPin, soloDueno, async (req, res) => {
+  const r = await db
+    .prepare("UPDATE puntos_canjes SET atendido_at = datetime('now') WHERE id = ? AND atendido_at IS NULL AND premio_id IN (SELECT id FROM puntos_premios WHERE kind = 'servicio')")
+    .run(int(req.body.id, 1, 1e9, 0));
+  if (!r.changes) return res.status(404).json({ error: "Ya estaba hecho" });
   res.json({ ok: true });
 });
 

@@ -1,8 +1,13 @@
 // Monedas MotoVecino, parte 1 (nov-2026): las monedas viven en la base.
 // Al completar un viaje, el pasajero y el chofer ganan monedas:
 //   moto +10, taxi +20 (cada uno).
+// Envíos de negocios (12-nov-2026): al entregar, el chofer gana +10, el
+// cliente que pidió por la app +10 y el NEGOCIO +5 (sus monedas las canjea por
+// visibilidad de MotoVecino o premios de otros aliados). Mandados y domicilios
+// que pide un pasajero cuentan igual que un viaje.
+// Vencimiento (12-nov-2026): si alguien no usa la app en 3 meses (sin ganar ni
+// canjear), sus monedas se vencen. 15 días antes se le avisa.
 // Cuidados para que nadie se invente viajes:
-//  - Solo viajes completados de pasaje (los envíos de negocios todavía no).
 //  - No ganan cuentas de prueba, ni un viaje donde el pasajero usa el mismo
 //    teléfono que el chofer.
 //  - Tope por persona: DAILY_CAP viajes con monedas al día (hora de Yucatán).
@@ -23,6 +28,12 @@ const PUNTOS = {
   TAXI: 20, // 11-nov: el dueño lo bajó de 30 a 20
   DAILY_CAP: 10,
   PAIR_CAP: 3,
+  ENVIO: 10, // chofer y cliente, por envío de negocio entregado
+  NEGOCIO: 5, // el negocio, por envío entregado
+  NEGOCIO_DAILY_CAP: 20, // envíos con monedas al día por negocio
+  PAIR_CAP_NEGOCIO: 8, // mismo negocio + mismo chofer al día (un negocio trabaja seguido con el mismo repartidor)
+  VENCE_DIAS: 90, // sin usar la app → se vencen
+  AVISO_DIAS: 15, // aviso antes de vencer
   // Metas de la barra de avance ("Nivel"): al llegar a la siguiente, sube.
   LEVELS: [
     { name: "Vecino", from: 0 },
@@ -91,8 +102,8 @@ async function pairToday(db, rider, driverId) {
   return row.n || 0;
 }
 
-async function give(db, ownerType, ownerId, rideId, amount) {
-  if ((await earnedToday(db, ownerType, ownerId)) >= PUNTOS.DAILY_CAP) return 0;
+async function give(db, ownerType, ownerId, rideId, amount, cap = PUNTOS.DAILY_CAP) {
+  if ((await earnedToday(db, ownerType, ownerId)) >= cap) return 0;
   const r = await db
     .prepare("INSERT OR IGNORE INTO puntos_movimientos (owner_type, owner_id, ride_id, kind, amount) VALUES (?, ?, ?, 'viaje', ?)")
     .run(ownerType, ownerId, rideId, amount);
@@ -101,9 +112,9 @@ async function give(db, ownerType, ownerId, rideId, amount) {
 
 // Se llama al completar el viaje (routes/rides.js). Nunca lanza error hacia
 // afuera: el que llama lo envuelve en try/catch igual, por si acaso.
-// Regresa lo que ganó cada uno: { rider, driver } (0 si no aplicó).
+// Regresa lo que ganó cada uno: { rider, driver, business } (0 si no aplicó).
 async function awardRide(db, rideId) {
-  if (!isOn()) return { rider: 0, driver: 0 };
+  if (!isOn()) return { rider: 0, driver: 0, business: 0 };
   const r = await awardRideInner(db, rideId);
   // Ya se revisó (dio monedas o no aplicaba). Si algo falló arriba, se queda
   // en 0 y el repaso de cada hora lo vuelve a intentar.
@@ -112,18 +123,21 @@ async function awardRide(db, rideId) {
 }
 
 async function awardRideInner(db, rideId) {
-  const none = { rider: 0, driver: 0 };
+  const none = { rider: 0, driver: 0, business: 0 };
   const ride = await db
     .prepare(
-      `SELECT id, status, ride_type, service_kind, driver_id, rider_id, rider_phone,
+      `SELECT id, status, ride_type, service_kind, driver_id, rider_id, rider_phone, business_id, order_id,
          started_at_ms, completed_at, start_lat, start_lng, end_lat, end_lng FROM rides WHERE id = ?`
     )
     .get(rideId);
   if (!ride || ride.status !== "completado" || !ride.driver_id) return none;
-  if ((ride.service_kind || "pasaje") !== "pasaje") return none;
+  if (!["pasaje", "domicilio", "mandado"].includes(ride.service_kind || "pasaje")) return none;
   if (viajeNoValido(ride)) return none;
 
   const driver = await db.prepare("SELECT id, phone, es_prueba, deleted_at FROM drivers WHERE id = ?").get(ride.driver_id);
+  if (!driver || driver.es_prueba || driver.deleted_at) return none;
+  // Envío que pidió un negocio: reglas propias (abajo).
+  if (ride.business_id) return awardEnvio(db, ride, driver);
   const rider = ride.rider_id
     ? await db.prepare("SELECT id, phone, es_prueba FROM riders WHERE id = ?").get(ride.rider_id)
     : await db.prepare("SELECT id, phone, es_prueba FROM riders WHERE phone = ?").get(ride.rider_phone);
@@ -140,8 +154,131 @@ async function awardRideInner(db, rideId) {
     return {
       rider: await give(db, "rider", rider.id, ride.id, amount),
       driver: await give(db, "driver", driver.id, ride.id, amount),
+      business: 0,
     };
   });
+}
+
+// Envíos del negocio con el mismo chofer hoy (con monedas).
+async function pairNegocioToday(db, businessId, driverId) {
+  const row = await db
+    .prepare(
+      `SELECT COUNT(DISTINCT p.ride_id) AS n FROM puntos_movimientos p
+       JOIN rides r ON r.id = p.ride_id
+       WHERE p.kind = 'viaje' AND p.owner_type = 'business' AND p.owner_id = ? AND r.driver_id = ?
+         AND date(p.created_at, '${LOCAL_OFFSET}') = ${LOCAL_TODAY}`
+    )
+    .get(businessId, driverId);
+  return row.n || 0;
+}
+
+// Envío de un negocio entregado: chofer +10, negocio +5 y, si el cliente pidió
+// por la app (hay pedido), el cliente +10. No gana nadie si el chofer es el
+// mismo dueño del negocio (mismo teléfono) ni con cuentas de prueba; el cliente
+// no gana si es el mismo dueño o el chofer.
+async function awardEnvio(db, ride, driver) {
+  const none = { rider: 0, driver: 0, business: 0 };
+  const biz = await db
+    .prepare(
+      `SELECT b.id, b.status, b.active, r.id AS owner_id, r.phone AS owner_phone, r.es_prueba AS owner_prueba
+       FROM businesses b JOIN riders r ON r.id = b.rider_id WHERE b.id = ?`
+    )
+    .get(ride.business_id);
+  if (!biz || biz.status !== "aprobado" || biz.owner_prueba || biz.owner_phone === driver.phone) return none;
+  let client = null;
+  if (ride.order_id) {
+    const o = await db.prepare("SELECT rider_id FROM business_orders WHERE id = ? AND business_id = ?").get(ride.order_id, biz.id);
+    client = o ? await db.prepare("SELECT id, phone, es_prueba FROM riders WHERE id = ?").get(o.rider_id) : null;
+    if (client && (client.es_prueba || client.id === biz.owner_id || client.phone === driver.phone || client.phone === biz.owner_phone)) client = null;
+  }
+  // Candados siempre en el mismo orden (negocio → cliente → chofer).
+  return db.tx(async () => {
+    await db.prepare("SELECT id FROM businesses WHERE id = ? FOR UPDATE").get(biz.id);
+    if (client) await db.prepare("SELECT id FROM riders WHERE id = ? FOR UPDATE").get(client.id);
+    await db.prepare("SELECT id FROM drivers WHERE id = ? FOR UPDATE").get(driver.id);
+    if ((await pairNegocioToday(db, biz.id, driver.id)) >= PUNTOS.PAIR_CAP_NEGOCIO) return none;
+    const out = {
+      business: await give(db, "business", biz.id, ride.id, PUNTOS.NEGOCIO, PUNTOS.NEGOCIO_DAILY_CAP),
+      driver: await give(db, "driver", driver.id, ride.id, PUNTOS.ENVIO),
+      rider: 0,
+    };
+    if (client && (await pairToday(db, client, driver.id)) < PUNTOS.PAIR_CAP) {
+      out.rider = await give(db, "rider", client.id, ride.id, PUNTOS.ENVIO);
+    }
+    return out;
+  });
+}
+
+// --- Vencimiento: 3 meses sin usar la app ---
+// "Usar la app" = ganar o canjear monedas (cualquier movimiento que no sea un vencimiento).
+async function lastActivity(db, ownerType, ownerId) {
+  const r = await db
+    .prepare("SELECT MAX(created_at) AS at FROM puntos_movimientos WHERE owner_type = ? AND owner_id = ? AND kind <> 'vencidas'")
+    .get(ownerType, ownerId);
+  return r && r.at ? r.at : null;
+}
+function venceInfo(lastAt, balance) {
+  if (!lastAt || !(balance > 0)) return null;
+  const t = Date.parse(String(lastAt).replace(" ", "T") + "Z");
+  if (!Number.isFinite(t)) return null;
+  const at = new Date(t + PUNTOS.VENCE_DIAS * 86400000);
+  return { at: at.toISOString().slice(0, 10), dias: Math.max(0, Math.ceil((at.getTime() - Date.now()) / 86400000)), meses: Math.round(PUNTOS.VENCE_DIAS / 30) };
+}
+
+const OWNER_PUSH = { rider: "/pasajero.html", driver: "/chofer.html" };
+// Corre cada hora: avisa (una vez) a quien le faltan AVISO_DIAS o menos, y vence
+// a quien ya pasó VENCE_DIAS. No vence si tiene un código de canje vivo.
+async function vencerMonedas(db, push) {
+  if (!isOn()) return { avisos: 0, vencidas: 0 };
+  const owners = await db
+    .prepare(
+      `SELECT owner_type, owner_id, SUM(amount) AS balance,
+         MAX(CASE WHEN kind <> 'vencidas' THEN created_at END) AS last_at
+       FROM puntos_movimientos GROUP BY owner_type, owner_id
+       HAVING SUM(amount) > 0 AND MAX(CASE WHEN kind <> 'vencidas' THEN created_at END) < datetime('now', '-${Number(PUNTOS.VENCE_DIAS - PUNTOS.AVISO_DIAS)} days')
+       LIMIT 2000`
+    )
+    .all();
+  let avisos = 0, vencidas = 0;
+  for (const o of owners) {
+    const v = venceInfo(o.last_at, Number(o.balance));
+    if (!v) continue;
+    if (v.dias <= 0) {
+      const vivo = await db
+        .prepare("SELECT 1 AS x FROM puntos_canjes WHERE owner_type = ? AND owner_id = ? AND status = 'pendiente' AND expires_at >= datetime('now')")
+        .get(o.owner_type, o.owner_id);
+      if (vivo) continue;
+      // Dentro de una transacción y revisando de nuevo: si justo ganó monedas, no se vence.
+      const done = await db.tx(async () => {
+        const last = await lastActivity(db, o.owner_type, o.owner_id);
+        const { bal } = await db.prepare("SELECT COALESCE(SUM(amount), 0) AS bal FROM puntos_movimientos WHERE owner_type = ? AND owner_id = ?").get(o.owner_type, o.owner_id);
+        const again = venceInfo(last, Number(bal));
+        if (!again || again.dias > 0) return false;
+        await db.prepare("INSERT INTO puntos_movimientos (owner_type, owner_id, kind, amount) VALUES (?, ?, 'vencidas', ?)").run(o.owner_type, o.owner_id, -Number(bal));
+        return true;
+      });
+      if (done) vencidas++;
+      continue;
+    }
+    // Aviso: una sola vez por cada fecha de vencimiento.
+    const r = await db
+      .prepare("INSERT OR IGNORE INTO puntos_avisos_vence (owner_type, owner_id, vence_el) VALUES (?, ?, ?)")
+      .run(o.owner_type, o.owner_id, v.at);
+    if (!r.changes || !push) continue;
+    avisos++;
+    const [y, m, d] = v.at.split("-").map(Number);
+    const fecha = new Date(Date.UTC(y, m - 1, d, 12)).toLocaleDateString("es-MX", { day: "numeric", month: "long", timeZone: "UTC" });
+    const msg = {
+      title: "🪙 Tus monedas MotoVecino se vencen pronto",
+      body: `Tienes ${Number(o.balance)} monedas. Se vencen el ${fecha} si no usas la app. ${o.owner_type === "business" ? "Pide un envío" : "Haz un viaje"} y se quedan contigo.`,
+      tag: `vence-${o.owner_type}-${o.owner_id}`,
+    };
+    const send = o.owner_type === "business"
+      ? push.notifyBusiness(o.owner_id, msg)
+      : push.notifySupport(o.owner_type, o.owner_id, { kind: "ayuda", url: OWNER_PUSH[o.owner_type], ...msg });
+    await Promise.resolve(send).catch((e) => console.warn("[puntos] aviso vence:", e.message));
+  }
+  return { avisos, vencidas };
 }
 
 function levelOf(balance) {
@@ -164,7 +301,8 @@ async function summary(db, ownerType, ownerId) {
     .get(ownerType, ownerId);
   const moves = await db
     .prepare(
-      `SELECT p.amount, p.kind, p.created_at AS createdAt, r.ride_type AS rideType, pr.title AS premio
+      `SELECT p.amount, p.kind, p.created_at AS createdAt, r.ride_type AS rideType, r.service_kind AS serviceKind,
+         CASE WHEN r.business_id IS NOT NULL THEN 1 ELSE 0 END AS envio, pr.title AS premio
        FROM puntos_movimientos p
        LEFT JOIN rides r ON r.id = p.ride_id
        LEFT JOIN puntos_canjes c ON c.id = p.canje_id
@@ -179,8 +317,10 @@ async function summary(db, ownerType, ownerId) {
     // El nivel va por lo ganado en total: canjear premios no te baja de nivel.
     ...levelOf(earned),
     todayTrips: await earnedToday(db, ownerType, ownerId),
-    dailyCap: PUNTOS.DAILY_CAP,
-    perTrip: { moto: PUNTOS.MOTO, taxi: PUNTOS.TAXI },
+    dailyCap: ownerType === "business" ? PUNTOS.NEGOCIO_DAILY_CAP : PUNTOS.DAILY_CAP,
+    perTrip: { moto: PUNTOS.MOTO, taxi: PUNTOS.TAXI, envio: PUNTOS.ENVIO, negocio: PUNTOS.NEGOCIO },
+    vence: venceInfo(await lastActivity(db, ownerType, ownerId), balance),
+    venceMeses: Math.round(PUNTOS.VENCE_DIAS / 30),
     moves,
     // Parte 2: su billetera en la blockchain (null si esa parte está apagada).
     wallet: await walletInfo(db, ownerType, ownerId).catch(() => null),
@@ -206,7 +346,11 @@ async function repasoPuntos(db) {
 }
 
 function startPuntosRepaso(db) {
-  setInterval(() => repasoPuntos(db).catch((e) => console.error("[puntos] repaso", e.message)), 60 * 60 * 1000);
+  const push = require("./push");
+  setInterval(() => {
+    repasoPuntos(db).catch((e) => console.error("[puntos] repaso", e.message));
+    vencerMonedas(db, push).catch((e) => console.error("[puntos] vencer", e.message));
+  }, 60 * 60 * 1000);
 }
 
-module.exports = { PUNTOS, isOn, awardRide, summary, levelOf, viajeNoValido, metrosEntre, repasoPuntos, startPuntosRepaso };
+module.exports = { PUNTOS, isOn, awardRide, summary, levelOf, viajeNoValido, metrosEntre, repasoPuntos, startPuntosRepaso, vencerMonedas, venceInfo };

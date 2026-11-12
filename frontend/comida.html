@@ -67,6 +67,8 @@
   .biz .bd { padding: 28px 14px 14px; }
   .biz .nm { font-weight: 800; font-size: 16.5px; letter-spacing: -0.02em; }
   .biz .tg { font-size: 13px; color: var(--dim); margin-top: 3px; }
+  .dst { display: inline-block; vertical-align: middle; font-size: 10.5px; font-weight: 800; padding: 2px 8px; border-radius: 999px; background: linear-gradient(135deg, #fde68a, #facc15 55%, #d97706); color: #111; margin-left: 6px; letter-spacing: .02em; box-shadow: 0 2px 10px rgba(250,204,21,.35); }
+  .biz.dest { border-color: rgba(250,204,21,.55); box-shadow: 0 0 0 1px rgba(250,204,21,.25), 0 10px 30px rgba(250,204,21,.08); }
   .pzt { display: inline-block; vertical-align: middle; font-size: 10.5px; font-weight: 800; padding: 2px 8px; border-radius: 999px; background: var(--gold); color: #111; margin-left: 6px; letter-spacing: 0; }
   .pzbox { margin: 12px 16px 0; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--gold); font-size: 13.5px; display: flex; gap: 10px; align-items: center; }
   .pzbox img { flex-shrink: 0; }
@@ -294,6 +296,7 @@ const FARMACIA_NOTE = "Solo medicinas <b>sin receta</b>. Antibióticos y medicin
 const FUND_TAG = ` <span class="fund" title="De los primeros negocios en MotoVecino">Negocio fundador</span>`;
 // Monedas MotoVecino: el negocio aliado da un premio a cambio de monedas.
 const PREMIO_TAG = ` <span class="pzt" title="Aquí puedes canjear tus monedas MotoVecino">🪙 Premio</span>`;
+const DEST_TAG = ` <span class="dst" title="Negocio destacado de tu municipio">★ Destacado</span>`;
 function premioBox(b) {
   if (!b.premio) return "";
   return `<div class="pzbox"><img src="icons/moneda-mv-chica.webp?v=1" alt="" width="28" height="28"><div><b>Canjea tus monedas aquí</b><br>${escapeHtml(b.premio.title)} · ${Number(b.premio.cost)} monedas<br><span style="opacity:.75">Ábrelo desde "Mis monedas" en el menú.</span></div></div>`;
@@ -379,12 +382,12 @@ function renderList() {
     return;
   }
   el.innerHTML = list.map((b) => `
-    <div class="biz ${b.is_open ? "" : "closed"}" onclick="loadBusiness(${b.id})">
+    <div class="biz ${b.is_open ? "" : "closed"} ${b.destacado ? "dest" : ""}" onclick="loadBusiness(${b.id})">
       <div class="cv" style="${b.cover ? `background-image:url('${b.cover}')` : ""}">
         <div class="st"><span class="pill ${b.is_open ? "open" : ""}">${b.is_open ? "● Abierto" : "Cerrado"}</span></div>
         <div class="lg" style="${b.logo ? `background-image:url('${b.logo}')` : ""}">${b.logo ? "" : '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l1.5-5h15L21 9"/><path d="M3 9h18v2a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0z"/><path d="M5 12.5V20h14v-7.5"/><path d="M10 20v-5h4v5"/></svg>'}</div>
       </div>
-      <div class="bd"><div class="nm">${escapeHtml(b.name)}${b.es_fundador ? FUND_TAG : ""}${b.premio ? PREMIO_TAG : ""}</div>${b.tagline ? `<div class="tg">${escapeHtml(b.tagline)}</div>` : ""}
+      <div class="bd"><div class="nm">${escapeHtml(b.name)}${b.destacado ? DEST_TAG : ""}${b.es_fundador ? FUND_TAG : ""}${b.premio ? PREMIO_TAG : ""}</div>${b.tagline ? `<div class="tg">${escapeHtml(b.tagline)}</div>` : ""}
         <div class="mt">${[b.category, b.hours, b.special ? "acepta pedido especial" : ""].filter(Boolean).map(escapeHtml).join(" · ")}</div></div>
     </div>`).join("");
 }

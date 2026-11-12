@@ -2,6 +2,11 @@
 //  - 'cuota' (lo da MotoVecino, solo choferes): se aplica al instante como
 //    saldo a favor (driver_credits). El saldo a favor ya se descuenta solo al
 //    liquidar la cuota (register-trip-fees en routes/admin.js). Nunca sale efectivo.
+//  - 'destacado' (MotoVecino, para negocios): el negocio sale primero en la
+//    lista de su municipio `dias` días. Se aplica al instante.
+//  - 'servicio' (MotoVecino, para negocios): algo que el equipo hace a mano
+//    (p. ej. salir en nuestros Estados). Se descuenta al instante y le avisa al
+//    dueño; en el admin queda "por atender" hasta que se marca hecho.
 //  - 'aliado' (lo pone un negocio o taller): sale un código de 6 dígitos que
 //    dura CODE_MIN minutos. Las monedas se descuentan hasta que el negocio lo
 //    confirma en "Mi negocio". Si no se usa, vence y no se pierde nada.
@@ -18,7 +23,7 @@ const { LOCAL_OFFSET } = require("./earnings");
 
 const CODE_MIN = 15;
 const MONTH = `date('now', '${LOCAL_OFFSET}', 'start of month')`;
-const OWNER_TABLE = { rider: "riders", driver: "drivers" };
+const OWNER_TABLE = { rider: "riders", driver: "drivers", business: "businesses" };
 
 // El nivel va por lo GANADO en total (canjear no te baja de nivel).
 const levelIndex = (earned) => PUNTOS.LEVELS.findIndex((l) => l.name === levelOf(earned).level);
@@ -93,9 +98,10 @@ async function catalog(db, ownerType, ownerId, pre) {
        FROM puntos_premios p LEFT JOIN businesses b ON b.id = p.business_id
        WHERE p.active = 1 AND p.estado = 'aprobado' AND p.audience IN (?, 'all') AND (COALESCE(p.city, b.city) IS NULL OR COALESCE(p.city, b.city) = ?)
          AND (p.business_id IS NULL OR (b.active = 1 AND b.status = 'aprobado'))
+         AND (p.business_id IS NULL OR p.business_id <> ?)
        ORDER BY p.cost, p.id`
     )
-    .all(ownerType, city || "");
+    .all(ownerType, city || "", ownerType === "business" ? ownerId : 0);
   const codes = await db
     .prepare(
       `SELECT c.id, c.premio_id AS premioId, c.code, c.cost, c.expires_at AS expiresAt, p.title, b.name AS business
@@ -157,6 +163,7 @@ async function canjear(db, ownerType, ownerId, premioId) {
     // Candado también sobre el premio: dos personas no se llevan a la vez el último del cupo.
     const p = await db.prepare("SELECT * FROM puntos_premios WHERE id = ? AND active = 1 AND estado = 'aprobado' FOR UPDATE").get(Number(premioId) || 0);
     if (!p || !(p.audience === ownerType || p.audience === "all")) throw new CanjeError("Ese premio ya no está disponible", 404);
+    if (ownerType === "business" && p.business_id === ownerId) throw new CanjeError("Ese premio es de tu negocio", 409);
     const pBiz = p.business_id ? await db.prepare("SELECT city, active, status FROM businesses WHERE id = ?").get(p.business_id) : null;
     const pCity = p.city || (pBiz && pBiz.city) || null;
     if (pCity && pCity !== (await ownerCity(db, ownerType, ownerId))) throw new CanjeError("Ese premio no es de tu municipio", 404);
@@ -177,6 +184,28 @@ async function canjear(db, ownerType, ownerId, premioId) {
         .run(ownerType, ownerId, -p.cost, c.lastInsertRowid);
       await db.prepare("INSERT INTO driver_credits (driver_id, amount, reason) VALUES (?, ?, ?)").run(ownerId, p.credit_amount, `Monedas: ${p.title}`);
       return { ok: true, kind: "cuota", title: p.title, credit: p.credit_amount };
+    }
+
+    if (p.kind === "destacado" || p.kind === "servicio") {
+      if (ownerType !== "business") throw new CanjeError("Ese premio es para negocios", 409);
+      const c = await db
+        .prepare("INSERT INTO puntos_canjes (premio_id, owner_type, owner_id, cost, status, used_at) VALUES (?, ?, ?, ?, 'usado', datetime('now'))")
+        .run(p.id, ownerType, ownerId, p.cost);
+      await db
+        .prepare("INSERT INTO puntos_movimientos (owner_type, owner_id, kind, amount, canje_id) VALUES (?, ?, 'canje', ?, ?)")
+        .run(ownerType, ownerId, -p.cost, c.lastInsertRowid);
+      if (p.kind === "destacado") {
+        const dias = Math.max(1, Math.min(60, Number(p.dias) || 7));
+        // Si ya estaba destacado, se suman los días al final.
+        await db
+          .prepare(
+            `UPDATE businesses SET destacado_hasta = datetime(CASE WHEN destacado_hasta > datetime('now') THEN destacado_hasta ELSE datetime('now') END, '+${dias} days') WHERE id = ?`
+          )
+          .run(ownerId);
+        const b = await db.prepare("SELECT destacado_hasta AS hasta FROM businesses WHERE id = ?").get(ownerId);
+        return { ok: true, kind: "destacado", title: p.title, hasta: b.hasta };
+      }
+      return { ok: true, kind: "servicio", title: p.title, canjeId: Number(c.lastInsertRowid) };
     }
 
     const code = await newCode(db);
@@ -211,7 +240,8 @@ async function confirmar(db, businessId, code) {
       .prepare("INSERT INTO puntos_movimientos (owner_type, owner_id, kind, amount, canje_id) VALUES (?, ?, 'canje', ?, ?)")
       .run(c.owner_type, c.owner_id, -c.cost, c.id);
     const who = await db.prepare(`SELECT name FROM ${OWNER_TABLE[c.owner_type]} WHERE id = ?`).get(c.owner_id);
-    return { ok: true, title: c.title, name: String(who?.name || "").trim().split(/\s+/)[0] || "Cliente" };
+    const name = c.owner_type === "business" ? String(who?.name || "").trim() : String(who?.name || "").trim().split(/\s+/)[0];
+    return { ok: true, title: c.title, name: name || "Cliente" };
   });
 }
 
@@ -243,7 +273,7 @@ async function proponer(db, business, body) {
   const title = cleanTxt(b.title, 60);
   if (title.length < 3) throw new CanjeError("Escribe qué premio vas a dar");
   const detail = cleanTxt(b.detail, 160) || null;
-  const audience = ["rider", "driver", "all"].includes(b.audience) ? b.audience : "all";
+  const audience = ["rider", "driver", "all", "business"].includes(b.audience) ? b.audience : "all";
   const valor = Math.round(Number(b.valorPesos));
   if (!Number.isFinite(valor) || valor < 1 || valor > 5000) throw new CanjeError("Escribe cuánto vale más o menos en pesos");
   let stock = null;
@@ -325,6 +355,21 @@ async function seedPremios(db) {
       `INSERT INTO puntos_premios (kind, audience, title, detail, cost, credit_amount, monthly_per_person)
        SELECT 'cuota', 'driver', '10 viajes sin cuota', 'Tus siguientes 10 viajes no pagan la cuota de $2 (en taxi: $20 menos de comisión).', 500, 20, 2
        WHERE NOT EXISTS (SELECT 1 FROM puntos_premios WHERE kind = 'cuota')`
+    )
+    .run();
+  // Para negocios (12-nov-2026): visibilidad que da MotoVecino (no cuesta dinero).
+  await db
+    .prepare(
+      `INSERT INTO puntos_premios (kind, audience, title, detail, cost, dias, monthly_per_person)
+       SELECT 'destacado', 'business', 'Destacado una semana', 'Tu negocio sale hasta arriba en la lista de tu municipio por 7 días.', 200, 7, 2
+       WHERE NOT EXISTS (SELECT 1 FROM puntos_premios WHERE kind = 'destacado')`
+    )
+    .run();
+  await db
+    .prepare(
+      `INSERT INTO puntos_premios (kind, audience, title, detail, cost, monthly_per_person)
+       SELECT 'servicio', 'business', 'Sale en los Estados de MotoVecino', 'Publicamos tu negocio en nuestros Estados de WhatsApp. Te escribimos para pedirte la foto.', 300, 1
+       WHERE NOT EXISTS (SELECT 1 FROM puntos_premios WHERE kind = 'servicio')`
     )
     .run();
 }
