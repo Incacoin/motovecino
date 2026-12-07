@@ -2681,20 +2681,26 @@ function primeAudio() {
   if (audioCtx.state === "suspended") audioCtx.resume();
 }
 
+// Campanita de 3 notas (Mi-Sol-Do, "ding-ding-dong" suave). Cada nota lleva
+// su eco una octava arriba muy bajito para que suene a campana y no a pitido.
+// Se genera aquí mismo, sin archivos de sonido.
 function playNotificationSound() {
   if (!audioCtx) return;
+  if (audioCtx.state === "suspended") audioCtx.resume();
   const now = audioCtx.currentTime;
-  [880, 1320].forEach((freq, i) => {
-    const osc = audioCtx.createOscillator();
-    const gain = audioCtx.createGain();
-    osc.type = "sine";
-    osc.frequency.value = freq;
-    gain.gain.setValueAtTime(0.0001, now + i * 0.15);
-    gain.gain.exponentialRampToValueAtTime(0.35, now + i * 0.15 + 0.02);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.15 + 0.3);
-    osc.connect(gain).connect(audioCtx.destination);
-    osc.start(now + i * 0.15);
-    osc.stop(now + i * 0.15 + 0.35);
+  [[659.25, 0], [783.99, 0.14], [1046.5, 0.28]].forEach(([freq, at]) => {
+    [[freq, 0.3], [freq * 2, 0.06]].forEach(([f, vol]) => {
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = "sine";
+      osc.frequency.value = f;
+      gain.gain.setValueAtTime(0.0001, now + at);
+      gain.gain.exponentialRampToValueAtTime(vol, now + at + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + at + 0.7);
+      osc.connect(gain).connect(audioCtx.destination);
+      osc.start(now + at);
+      osc.stop(now + at + 0.75);
+    });
   });
 }
 
@@ -3025,10 +3031,13 @@ function renderRideList() {
   el.innerHTML = cards + moreHint;
 }
 
-// Qué tan cerca (en km) hace falta estar del punto para que se marque solo
-// — mismo umbral que ya usaba el botón para "resaltarse" (0.15 km = 150 m).
+// Qué tan cerca (en km) hace falta estar del punto para que el deslizable se
+// ilumine y salga el aviso (0.15 km = 150 m).
 const AUTO_ARRIVAL_KM = 0.15;
-let autoArriving = false;
+// "Ya llegué" ya NO se marca solo (7-dic): a 150 m el pasajero recibía "tu
+// chofer llegó" antes de tiempo y en taxi arrancaba el reloj de espera. Los
+// choferes pidieron marcarlo ellos. Solo avisamos una vez por viaje.
+let nearPickupNoticeRideId = null;
 // Aviso de "ya llegaste al destino" (una vez por viaje). Ya NO se termina el
 // viaje solo: 6-nov se cerró antes de llegar (el camino pasaba a <150 m del
 // destino / brinco del GPS). Ahora el chofer desliza, como en Uber.
@@ -3042,15 +3051,12 @@ function updateDistances() {
       const el = document.getElementById("dist-current");
       if (el) el.textContent = dist.toFixed(1);
       const btn = document.getElementById("btnArrived");
-      if (btn) btn.classList.toggle("ready", dist <= AUTO_ARRIVAL_KM);
-      // Se le puede olvidar a cualquiera presionar el botón — si el GPS ya lo
-      // ubica en el punto, lo marcamos solos. El botón sigue ahí por si el
-      // GPS falla o el pin quedó en un lugar distinto al real.
-      if (dist <= AUTO_ARRIVAL_KM && !autoArriving) {
-        autoArriving = true;
-        arriveAtPickup()
-          .then((ok) => { if (ok) showToast("Detectamos que llegaste — lo marcamos automático"); })
-          .finally(() => { autoArriving = false; });
+      const nearPickup = dist <= AUTO_ARRIVAL_KM;
+      if (btn) btn.classList.toggle("ready", nearPickup);
+      if (nearPickup && nearPickupNoticeRideId !== currentRide.id) {
+        nearPickupNoticeRideId = currentRide.id;
+        try { if (navigator.vibrate) navigator.vibrate([200, 100, 200]); } catch {}
+        showToast("Ya estás cerca — desliza «Ya llegué» cuando estés en el punto");
       }
     } else if (currentRide.status === "en_curso" && currentRide.dest_lat) {
       const dist = haversine(myPos.lat, myPos.lng, currentRide.dest_lat, currentRide.dest_lng);

@@ -1541,7 +1541,7 @@ function toggleRiderTheme() {
   <div class="share-cancel-row">
     <button class="btn btn-secondary ic-btn" id="shareBtn" onclick="shareRide()"><svg class="li" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v13M7 8l5-5 5 5"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>Compartir</button>
     <button class="btn btn-secondary ic-btn" id="emergencyBtn" style="display:none;" onclick="openSafetySheet()"><svg class="li" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/></svg>Seguridad</button>
-    <button class="btn btn-secondary" id="cancelBtn" onclick="cancelRide()">Cancelar</button>
+    <button class="btn btn-secondary" id="cancelBtn" onclick="cancelRide()">Cancelar viaje</button>
   </div>
   <div id="ratingBox" class="card fade-in" style="display:none;">
     <p class="ratingQuestion">¿Tuviste buen servicio?</p>
@@ -3996,13 +3996,13 @@ function connectWs() {
   };
   ws.onmessage = (ev) => {
     const { type, payload } = JSON.parse(ev.data);
-    if (type === "ride_accepted" && currentRideStatus === "buscando") onDriverAssigned(payload, payload.agreedPrice, payload.deposit);
+    if (type === "ride_accepted" && currentRideStatus === "buscando") { playRiderSound("accepted"); onDriverAssigned(payload, payload.agreedPrice, payload.deposit); }
     if (type === "offer_new" && currentRideStatus === "buscando") addTaxiOffer(payload);
     if (type === "offer_removed") removeTaxiOffer(payload.offerId);
     if (type === "deposit_update") onDepositUpdate(payload.deposit);
     if (type === "wait_update") onStopWaitUpdate(payload.totalMs, payload.runningSince);
     if (type === "driver_location") onDriverLocation(payload);
-    if (type === "status_change" && payload.status === "llegue") onDriverArrived(payload.arrivedAt);
+    if (type === "status_change" && payload.status === "llegue") { if (currentRideStatus !== "llegue") playRiderSound("arrived"); onDriverArrived(payload.arrivedAt); }
     if (type === "status_change" && payload.status === "en_curso") onTripStarted(payload.startedAt);
     if (type === "status_change" && payload.status === "completado") onCompleted();
     if (type === "status_change" && payload.status === "cancelado") onCancelledByDriver();
@@ -4170,7 +4170,7 @@ async function onDriverAssigned(driver, agreedPrice, deposit) {
   document.getElementById("statusText").textContent = isDeliveryRide() ? "¡Tu repartidor va por tu pedido!" : "¡Chofer en camino!";
   const cancelBtnEl = document.getElementById("cancelBtn");
   cancelBtnEl.style.display = "inline-block";
-  cancelBtnEl.textContent = "Salir";
+  cancelBtnEl.textContent = "Cancelar viaje";
   const card = document.getElementById("driverCard");
   card.style.display = "block";
   let badgeHtml = "";
@@ -4217,6 +4217,52 @@ async function onDriverAssigned(driver, agreedPrice, deposit) {
     startRouteTracking();
   }
   showChatToggle();
+}
+
+// --- Sonidos del pasajero (7-dic) ---
+// Generados aquí mismo, sin archivos. El celular solo deja sonar después de
+// que la persona tocó la pantalla, así que "despertamos" el audio con su
+// primer toque. Solo suenan con la app abierta.
+let riderAudioCtx = null;
+function primeRiderAudio() {
+  try {
+    if (!riderAudioCtx) {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      riderAudioCtx = new Ctx();
+    }
+    if (riderAudioCtx.state === "suspended") riderAudioCtx.resume();
+  } catch {}
+}
+document.addEventListener("pointerdown", primeRiderAudio, { passive: true });
+document.addEventListener("keydown", primeRiderAudio);
+
+function playRiderSound(kind) {
+  try { if (navigator.vibrate) navigator.vibrate(kind === "arrived" ? [250, 120, 250] : 200); } catch {}
+  const ctx = riderAudioCtx;
+  if (!ctx) return;
+  try {
+    if (ctx.state === "suspended") ctx.resume();
+    const now = ctx.currentTime;
+    // Aceptado: dos notas que suben (Sol-Do). Llegó: arpegio Do-Mi-Sol-Do, más largo.
+    const notes = kind === "arrived"
+      ? [[523.25, 0], [659.25, 0.13], [783.99, 0.26], [1046.5, 0.39]]
+      : [[783.99, 0], [1046.5, 0.16]];
+    for (const [freq, at] of notes) {
+      for (const [f, vol] of [[freq, 0.3], [freq * 2, 0.05]]) {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.value = f;
+        gain.gain.setValueAtTime(0.0001, now + at);
+        gain.gain.exponentialRampToValueAtTime(vol, now + at + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + at + 0.7);
+        osc.connect(gain).connect(ctx.destination);
+        osc.start(now + at);
+        osc.stop(now + at + 0.75);
+      }
+    }
+  } catch {}
 }
 
 function onDriverArrived(arrivedAt) {
@@ -5559,10 +5605,32 @@ async function cancelRide() {
   // Si ya hay dinero de por medio, que no se salga sin darse cuenta.
   if (currentDeposit && ["enviado", "confirmado"].includes(currentDeposit.status) && !["completado", "cancelado"].includes(currentRideStatus)) {
     const msg = currentDeposit.status === "confirmado"
-      ? `Tu chofer ya confirmó tu anticipo de $${currentDeposit.amount} y va por ti. Si sales ahora, el chofer se queda con el anticipo. ¿Salir del viaje?`
-      : `Ya enviaste el comprobante de tu anticipo de $${currentDeposit.amount}. Como tu chofer todavía no lo confirma, si sales él debe devolvértelo. Mejor escríbele por el chat antes de salir. ¿Salir del viaje?`;
-    if (!(await mvConfirm(msg, "Salir del viaje", true))) return;
+      ? `Tu chofer ya confirmó tu anticipo de $${currentDeposit.amount} y va por ti. Si cancelas ahora, el chofer se queda con el anticipo. ¿Cancelar el viaje?`
+      : `Ya enviaste el comprobante de tu anticipo de $${currentDeposit.amount}. Como tu chofer todavía no lo confirma, si cancelas él debe devolvértelo. Mejor escríbele por el chat antes de cancelar. ¿Cancelar el viaje?`;
+    if (!(await mvConfirm(msg, "Sí, cancelar", true, "Seguir con mi viaje"))) return;
+  } else if (!["completado", "cancelado"].includes(currentRideStatus)) {
+    // Antes cancelaba con un solo toque y sin preguntar: hubo viajes que sí se
+    // hicieron y quedaron cancelados porque el pasajero tocó «Salir» al bajarse.
+    const quien = isDeliveryRide() ? "repartidor" : "chofer";
+    let msg, keep = "Seguir con mi viaje";
+    if (currentRideStatus === "buscando") {
+      msg = isDeliveryRide()
+        ? "Los repartidores están viendo tu pedido. A veces tardan un poco en responder. ¿Seguro que quieres cancelar?"
+        : "Los choferes están viendo tu viaje. A veces tardan un poco en responder. ¿Seguro que quieres cancelar?";
+      keep = "Seguir esperando";
+    } else if (currentRideStatus === "aceptado") {
+      msg = `Tu ${quien} ya va en camino por ti. ¿Seguro que quieres cancelar?`;
+    } else if (currentRideStatus === "llegue") {
+      msg = `Tu ${quien} ya llegó y te está esperando. ¿Seguro que quieres cancelar?`;
+    } else {
+      msg = isDeliveryRide()
+        ? "Tu pedido ya va en camino. No tienes que hacer nada: tu repartidor termina la entrega desde su app. ¿Cancelar de todos modos?"
+        : "¿Ya llegaste? No tienes que hacer nada: tu chofer termina el viaje desde su app. ¿Cancelar de todos modos?";
+    }
+    if (!(await mvConfirm(msg, "Sí, cancelar", true, keep))) return;
   }
+  // Pudo cambiar mientras la ventanita estaba abierta (el chofer terminó o canceló).
+  if (["completado", "cancelado"].includes(currentRideStatus)) return;
   stopStatusAvailableDriversPolling();
   const wasActive = ["aceptado", "llegue", "en_curso"].includes(currentRideStatus);
   currentRideStatus = "cancelado";
@@ -6116,12 +6184,13 @@ async function initSession() {
 initSession();
 // Ventana de confirmación con el diseño de MotoVecino, en vez de confirm()
 // del navegador (que pone "motoyaapp.com dice" arriba). Devuelve true/false.
-function mvConfirm(message, okText = "Aceptar", danger = false) {
+function mvConfirm(message, okText = "Aceptar", danger = false, cancelText = "Cancelar") {
   return new Promise((resolve) => {
     const ov = document.createElement("div");
     ov.className = "mv-confirm";
-    ov.innerHTML = `<div class="mv-confirm-box" role="dialog" aria-modal="true"><p></p><div class="mv-confirm-actions"><button class="btn btn-secondary" data-r="0">Cancelar</button><button class="btn${danger ? " mv-danger" : ""}" data-r="1"></button></div></div>`;
+    ov.innerHTML = `<div class="mv-confirm-box" role="dialog" aria-modal="true"><p></p><div class="mv-confirm-actions"><button class="btn btn-secondary" data-r="0"></button><button class="btn${danger ? " mv-danger" : ""}" data-r="1"></button></div></div>`;
     ov.querySelector("p").textContent = message;
+    ov.querySelector('[data-r="0"]').textContent = cancelText;
     ov.querySelector('[data-r="1"]').textContent = okText;
     const close = (v) => { ov.remove(); resolve(v); };
     ov.addEventListener("click", (e) => {
