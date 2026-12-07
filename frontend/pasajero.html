@@ -3996,13 +3996,14 @@ function connectWs() {
   };
   ws.onmessage = (ev) => {
     const { type, payload } = JSON.parse(ev.data);
-    if (type === "ride_accepted" && currentRideStatus === "buscando") { playRiderSound("accepted"); onDriverAssigned(payload, payload.agreedPrice, payload.deposit); }
+    if (type === "ride_accepted" && currentRideStatus === "buscando") { if (!riderAcceptingOffer) playRiderSound("accepted"); onDriverAssigned(payload, payload.agreedPrice, payload.deposit); }
     if (type === "offer_new" && currentRideStatus === "buscando") addTaxiOffer(payload);
     if (type === "offer_removed") removeTaxiOffer(payload.offerId);
     if (type === "deposit_update") onDepositUpdate(payload.deposit);
     if (type === "wait_update") onStopWaitUpdate(payload.totalMs, payload.runningSince);
     if (type === "driver_location") onDriverLocation(payload);
-    if (type === "status_change" && payload.status === "llegue") { if (currentRideStatus !== "llegue") playRiderSound("arrived"); onDriverArrived(payload.arrivedAt); }
+    // Un "llegó" tardío (ya va en viaje o terminó) no regresa la pantalla ni vuelve a sonar.
+    if (type === "status_change" && payload.status === "llegue" && !["en_curso", "completado", "cancelado"].includes(currentRideStatus)) { if (currentRideStatus !== "llegue") playRiderSound("arrived"); onDriverArrived(payload.arrivedAt); }
     if (type === "status_change" && payload.status === "en_curso") onTripStarted(payload.startedAt);
     if (type === "status_change" && payload.status === "completado") onCompleted();
     if (type === "status_change" && payload.status === "cancelado") onCancelledByDriver();
@@ -4136,11 +4137,13 @@ async function acceptTaxiOffer(offerId) {
   const me = JSON.parse(localStorage.getItem("motoya_rider"));
   const btns = document.querySelectorAll(".offer-actions .btn");
   btns.forEach((b) => (b.disabled = true));
+  riderAcceptingOffer = true; // él mismo tocó «Aceptar»: no hace falta el sonido de "chofer aceptó"
   const res = await fetch(API + `/api/rides/${ride.id}/offers/${offerId}/accept`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ riderPhone: me.phone, riderPin: me.pin }),
   }).catch(() => null);
+  riderAcceptingOffer = false;
   btns.forEach((b) => (b.disabled = false));
   if (!res) { showToast("Sin conexión, intenta de nuevo"); return; }
   const data = await res.json().catch(() => ({}));
@@ -4224,6 +4227,7 @@ async function onDriverAssigned(driver, agreedPrice, deposit) {
 // que la persona tocó la pantalla, así que "despertamos" el audio con su
 // primer toque. Solo suenan con la app abierta.
 let riderAudioCtx = null;
+let riderAcceptingOffer = false;
 function primeRiderAudio() {
   try {
     if (!riderAudioCtx) {
@@ -4231,18 +4235,18 @@ function primeRiderAudio() {
       if (!Ctx) return;
       riderAudioCtx = new Ctx();
     }
-    if (riderAudioCtx.state === "suspended") riderAudioCtx.resume();
+    if (riderAudioCtx.state !== "running") riderAudioCtx.resume();
   } catch {}
 }
-document.addEventListener("pointerdown", primeRiderAudio, { passive: true });
-document.addEventListener("keydown", primeRiderAudio);
+// En iPhone el audio a veces solo se "despierta" con touchend/click.
+for (const ev of ["pointerdown", "touchend", "click", "keydown"]) document.addEventListener(ev, primeRiderAudio, { passive: true });
 
 function playRiderSound(kind) {
   try { if (navigator.vibrate) navigator.vibrate(kind === "arrived" ? [250, 120, 250] : 200); } catch {}
   const ctx = riderAudioCtx;
   if (!ctx) return;
   try {
-    if (ctx.state === "suspended") ctx.resume();
+    if (ctx.state !== "running") ctx.resume();
     const now = ctx.currentTime;
     // Aceptado: dos notas que suben (Sol-Do). Llegó: arpegio Do-Mi-Sol-Do, más largo.
     const notes = kind === "arrived"
@@ -5602,6 +5606,14 @@ function openQuejaWhatsapp(motivo) {
 
 async function cancelRide() {
   if (!ride) return;
+  // El viaje ya terminó o lo canceló el chofer (el botón pudo reaparecer por un
+  // aviso tardío de "chofer desconectado"): solo dejar la pantalla limpia.
+  if (["completado", "cancelado"].includes(currentRideStatus)) {
+    document.getElementById("cancelBtn").style.display = "none";
+    document.getElementById("newRideBtn").style.display = "inline-block";
+    return;
+  }
+  const statusBeforeAsk = currentRideStatus;
   // Si ya hay dinero de por medio, que no se salga sin darse cuenta.
   if (currentDeposit && ["enviado", "confirmado"].includes(currentDeposit.status) && !["completado", "cancelado"].includes(currentRideStatus)) {
     const msg = currentDeposit.status === "confirmado"
@@ -5629,10 +5641,15 @@ async function cancelRide() {
     }
     if (!(await mvConfirm(msg, "Sí, cancelar", true, keep))) return;
   }
-  // Pudo cambiar mientras la ventanita estaba abierta (el chofer terminó o canceló).
-  if (["completado", "cancelado"].includes(currentRideStatus)) return;
+  // Pudo cambiar mientras la ventanita estaba abierta (un chofer aceptó, llegó,
+  // terminó o canceló): no cancelar algo distinto a lo que el pasajero leyó.
+  if (currentRideStatus !== statusBeforeAsk) {
+    if (!["completado", "cancelado"].includes(currentRideStatus)) showToast("Tu viaje cambió mientras decidías. Revisa antes de cancelar.");
+    return;
+  }
   stopStatusAvailableDriversPolling();
   const wasActive = ["aceptado", "llegue", "en_curso"].includes(currentRideStatus);
+  const currentRideStatusBeforeCancel = currentRideStatus;
   currentRideStatus = "cancelado";
   hideAllyAd();
   hideDeliveryCodeBox();
@@ -5646,7 +5663,8 @@ async function cancelRide() {
     body: JSON.stringify({
       riderPhone: savedRider ? savedRider.phone : null,
       riderPin: savedRider ? savedRider.pin : null,
-      reason: wasActive ? "Pasajero salió del viaje ya en curso" : null,
+      reason: currentRideStatusBeforeCancel === "en_curso" ? "Pasajero salió del viaje ya en curso"
+        : wasActive ? "Pasajero canceló con chofer asignado" : null,
     }),
   });
   if (!res.ok) showToast("No se pudo avisar la cancelación al servidor — si el chofer sigue en camino, contáctalo directo");
@@ -6151,7 +6169,7 @@ function openBookings() {
     const c = e.target.closest("[data-cancel]");
     if (!c) return;
     const id = Number(c.dataset.cancel);
-    if (!(await mvConfirm("¿Cancelar este viaje agendado?", "Sí, cancelar", true))) return;
+    if (!(await mvConfirm("¿Cancelar este viaje agendado?", "Sí, cancelar", true, "Conservar viaje"))) return;
     const creds = riderCreds();
     if (!creds) return;
     const res = await fetch(API + `/api/bookings/${id}/cancel`, {

@@ -3036,8 +3036,10 @@ function renderRideList() {
 const AUTO_ARRIVAL_KM = 0.15;
 // "Ya llegué" ya NO se marca solo (7-dic): a 150 m el pasajero recibía "tu
 // chofer llegó" antes de tiempo y en taxi arrancaba el reloj de espera. Los
-// choferes pidieron marcarlo ellos. Solo avisamos una vez por viaje.
-let nearPickupNoticeRideId = null;
+// choferes pidieron marcarlo ellos. Avisamos al llegar y, si sigue sin
+// deslizar, se lo recordamos cada minuto.
+let nearPickupNotice = { rideId: null, at: 0 };
+const NEAR_PICKUP_REMIND_MS = 60 * 1000;
 // Aviso de "ya llegaste al destino" (una vez por viaje). Ya NO se termina el
 // viaje solo: 6-nov se cerró antes de llegar (el camino pasaba a <150 m del
 // destino / brinco del GPS). Ahora el chofer desliza, como en Uber.
@@ -3053,8 +3055,8 @@ function updateDistances() {
       const btn = document.getElementById("btnArrived");
       const nearPickup = dist <= AUTO_ARRIVAL_KM;
       if (btn) btn.classList.toggle("ready", nearPickup);
-      if (nearPickup && nearPickupNoticeRideId !== currentRide.id) {
-        nearPickupNoticeRideId = currentRide.id;
+      if (nearPickup && (nearPickupNotice.rideId !== currentRide.id || Date.now() - nearPickupNotice.at > NEAR_PICKUP_REMIND_MS)) {
+        nearPickupNotice = { rideId: currentRide.id, at: Date.now() };
         try { if (navigator.vibrate) navigator.vibrate([200, 100, 200]); } catch {}
         showToast("Ya estás cerca — desliza «Ya llegué» cuando estés en el punto");
       }
