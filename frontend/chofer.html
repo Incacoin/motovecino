@@ -57,7 +57,7 @@ function setDriverTheme(pref) {
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="vehiculos-mapa.js?v=4"></script>
 <script src="huella.js?v=2"></script>
-<script src="calle-cercana.js?v=1"></script>
+<script src="calle-cercana.js?v=2"></script>
 <style>
   #login {
     display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; overflow-y: auto; gap: 16px; padding: 24px 24px 90px; text-align: center;
@@ -2908,25 +2908,42 @@ function addrBoxHtml(r, kind) {
   let big, sub = [];
   if (found) {
     if (isDest && label) { big = escapeHtml(label); sub.push(escapeHtml(found.text)); }
-    else { big = escapeHtml(found.text); if (label) sub.push((isDest ? "" : "Referencia: ") + escapeHtml(label)); sub.push(escapeHtml(found.sub)); }
+    else { big = escapeHtml(found.text); if (label) sub.push((isDest || isDeliveryRide(r) ? "" : "Referencia: ") + escapeHtml(label)); sub.push(escapeHtml(found.sub)); }
     if (found.aprox) sub.push("Esquina aproximada: revisa el mapa");
   } else {
     big = escapeHtml(label) || "Punto marcado en el mapa";
-    if (!isDest && label) big = "Referencia: " + big;
-    if (window.MVCalle && addrCache.get(key) !== null) sub.push('<i class="addr-loading">Buscando la calle…</i>');
+    if (!isDest && label && !isDeliveryRide(r)) big = "Referencia: " + big;
+    if (window.MVCalle && addrCache.get(key) !== null && !addrFailed.has(key)) sub.push('<i class="addr-loading">Buscando la calle…</i>');
   }
   const extra = isDest && r.pickup_lat != null
     ? ` · ${haversine(r.pickup_lat, r.pickup_lng, r.dest_lat, r.dest_lng).toFixed(1)} km de viaje` : "";
   return `<div class="addr-big${isDest ? " dest" : ""}" data-addr="${kind}" data-key="${key}"><small>${title}${extra}</small><b>${big}</b>${sub.length ? `<span>${sub.join("<br>")}</span>` : ""}</div>`;
 }
-// Nombre corto del destino para la línea chica (mientras va por el pasajero).
-function destShortName(r) {
-  if (r.dest_label) return escapeHtml(r.dest_label);
-  const found = addrCache.get(addrKey(r.dest_lat, r.dest_lng));
-  return found ? escapeHtml(found.text) : "punto marcado en el mapa";
+// Nombre corto para la línea chica: el destino mientras va por el pasajero y,
+// ya en «Ya llegué», dónde quedó de verlo (con su referencia, ej. «casa azul»).
+function shortAddrHtml(r, kind) {
+  const isDest = kind === "dest";
+  const lat = isDest ? r.dest_lat : r.pickup_lat, lng = isDest ? r.dest_lng : r.pickup_lng;
+  const label = isDest ? r.dest_label : r.pickup_label;
+  const found = lat != null ? addrCache.get(addrKey(lat, lng)) : null;
+  let text;
+  if (isDest) text = label ? escapeHtml(label) : found ? escapeHtml(found.text) : "punto marcado en el mapa";
+  else text = [found && escapeHtml(found.text), label && escapeHtml(label)].filter(Boolean).join(" · ") || "punto marcado en el mapa";
+  return `<span data-short="${kind}" data-key="${lat != null ? addrKey(lat, lng) : ""}">${text}</span>`;
 }
 // Busca la calle del encuentro y del destino (las dos de una vez, así al
-// deslizar «Ya llegué» el destino ya está listo) y repinta la tarjeta.
+// deslizar «Ya llegué» el destino ya está listo). Al llegar cambia SOLO la
+// cajita y la línea chica: nunca se vuelve a pintar la tarjeta entera (se
+// perdería lo que el chofer escribe o el botón que está deslizando).
+// Sin señal o si falla: se ve lo de antes y se reintenta más tarde, sin
+// guardar el error como si ahí no hubiera calles.
+const addrFailed = new Set(); // claves que fallaron y esperan reintento
+const addrTries = new Map(); // clave -> intentos fallidos
+function patchAddr(key) {
+  if (!currentRide) return;
+  document.querySelectorAll(`.addr-big[data-key="${key}"]`).forEach((el) => { el.outerHTML = addrBoxHtml(currentRide, el.dataset.addr); });
+  document.querySelectorAll(`[data-short][data-key="${key}"]`).forEach((el) => { el.outerHTML = shortAddrHtml(currentRide, el.dataset.short); });
+}
 function fillAddrBoxes(r) {
   if (!window.MVCalle) return;
   const points = [[r.pickup_lat, r.pickup_lng]];
@@ -2934,13 +2951,23 @@ function fillAddrBoxes(r) {
   for (const [lat, lng] of points) {
     if (lat == null) continue;
     const key = addrKey(lat, lng);
-    if (addrCache.has(key)) continue;
+    if (addrCache.has(key) || addrFailed.has(key)) continue;
     addrCache.set(key, undefined); // ya se está buscando
-    MVCalle.describe(Number(lat), Number(lng)).then((res) => {
-      // Sin señal: se olvida para volver a intentar en la siguiente pintada.
-      if (res === null && !navigator.onLine) addrCache.delete(key); else addrCache.set(key, res);
-      if (currentRide && currentRide.id === r.id) { renderedShape = null; renderRideList(); }
-    });
+    MVCalle.describe(Number(lat), Number(lng)).then(
+      (res) => { addrCache.set(key, res); addrTries.delete(key); patchAddr(key); },
+      () => {
+        addrCache.delete(key);
+        addrFailed.add(key);
+        patchAddr(key); // quita «Buscando la calle…»
+        const n = (addrTries.get(key) || 0) + 1;
+        addrTries.set(key, n);
+        if (n >= 5) return; // ya no insiste: queda lo de antes
+        setTimeout(() => {
+          addrFailed.delete(key);
+          if (currentRide && currentRide.id === r.id) fillAddrBoxes(currentRide);
+        }, 15000 * n);
+      },
+    );
   }
 }
 
@@ -2994,7 +3021,7 @@ function renderRideList() {
     renderedShape = shape;
 
     const destLine = currentRide.dest_lat
-      ? `<div class="ride-chips"><span class="chip ic-chip"><svg class="li" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg>Destino: ${destShortName(currentRide)} · ${haversine(currentRide.pickup_lat, currentRide.pickup_lng, currentRide.dest_lat, currentRide.dest_lng).toFixed(1)} km desde el punto de encuentro</span></div>`
+      ? `<div class="ride-chips"><span class="chip ic-chip"><svg class="li" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg><span>Destino: ${shortAddrHtml(currentRide, "dest")} · ${haversine(currentRide.pickup_lat, currentRide.pickup_lng, currentRide.dest_lat, currentRide.dest_lng).toFixed(1)} km desde el punto de encuentro</span></span></div>`
       : "";
     const fareLine = `<div class="meta fare">${estimateFare(currentRide).text}</div>`;
 
@@ -3023,6 +3050,7 @@ function renderRideList() {
           ${addrBoxHtml(currentRide, "dest")}
           <div class="meta">${riderAvatarHtml(currentRide.riderPhoto)}${serviceKindPrefix(currentRide)}${isDeliveryRide(currentRide) ? "Cliente" : "Pasajero"}: ${escapeHtml(currentRide.rider_name)} · ${currentRide.rider_phone}${riderTripText(currentRide) ? ` · ${riderTripText(currentRide)}` : ""}</div>
           ${forOtherHtml(currentRide, true)}
+          <div class="ride-chips"><span class="chip ic-chip"><svg class="li" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.6"/></svg><span>${isDeliveryRide(currentRide) ? "Recoges en" : "Te espera en"}: ${shortAddrHtml(currentRide, "pickup")}</span></span></div>
           ${fareLine}
           ${currentRide.ride_type === "taxi" && currentRide.agreed_price
             ? `<div class="ride-chips"><span class="chip">Precio acordado: $${currentRide.agreed_price}</span></div>`

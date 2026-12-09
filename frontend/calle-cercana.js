@@ -7,17 +7,28 @@
   const files = new Map(); // archivo -> Promise<{ cruces: [{a, b, p, aprox}] }>
   const resolved = new Map(); // celda de ~100 m -> Promise<archivo | null>
 
+  // Con señal débil la petición puede quedarse colgada: a los 6 s se da por
+  // fallida (y no se guarda) para que el chofer vea lo de antes y se reintente.
+  function getJson(url, missingOk) {
+    const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const timer = setTimeout(() => ctrl && ctrl.abort(), 6000);
+    return Promise.race([
+      fetch(url, ctrl ? { signal: ctrl.signal } : undefined).then((r) => (r.ok ? r.json() : missingOk && r.status === 404 ? null : Promise.reject(new Error("HTTP " + r.status)))),
+      new Promise((_, rej) => setTimeout(() => rej(new Error("tiempo")), 6500)),
+    ]).finally(() => clearTimeout(timer));
+  }
+
   function loadFile(name) {
     if (!files.has(name)) {
-      files.set(name, fetch("/lugares/" + name + ".json")
-        .then((r) => (r.ok ? r.json() : Promise.reject()))
-        .then((data) => ({
+      // 404 = ese lugar no tiene lista de calles (no es falla de señal).
+      files.set(name, getJson("/lugares/" + name + ".json", true)
+        .then((data) => (!data ? { cruces: [] } : {
           cruces: Object.entries(data.cruces || {}).map(([k, p]) => {
             const [a, b] = k.split("x");
             return { a, b, lat: p[0], lng: p[1], aprox: !!p[2] };
           }),
         }))
-        .catch(() => { files.delete(name); return null; }));
+        .catch((e) => { files.delete(name); throw e; }));
     }
     return files.get(name);
   }
@@ -26,14 +37,13 @@
   function fileAt(lat, lng) {
     const key = lat.toFixed(3) + "," + lng.toFixed(3);
     if (!resolved.has(key)) {
-      resolved.set(key, fetch(`/api/cities/resolve?lat=${lat}&lng=${lng}`)
-        .then((r) => (r.ok ? r.json() : Promise.reject()))
+      resolved.set(key, getJson(`/api/cities/resolve?lat=${lat}&lng=${lng}`)
         .then((d) => {
           if (!d.city) return null;
           if (d.rideStyle === "comisarias") return d.comisaria && d.comisaria.id ? `${d.city}-${d.comisaria.id}` : null;
           return d.comisaria && d.comisaria.id ? `${d.city}-${d.comisaria.id}` : d.city;
         })
-        .catch(() => { resolved.delete(key); return null; }));
+        .catch((e) => { resolved.delete(key); throw e; }));
     }
     return resolved.get(key);
   }
@@ -85,12 +95,14 @@
     return { text: `Cerca de ${calle(C.a).toLowerCase()} x ${C.b}`, sub: `A unos ${Math.round(dC / 10) * 10} m de esa esquina`, aprox: C.aprox };
   }
 
+  // Promesa con { text, sub, aprox }, o null si ahí no hay calles conocidas
+  // (fuera de los municipios o lejos de los cruces). Se rechaza si falla la
+  // red o el servidor: eso NO quiere decir que no haya calles.
   function describe(lat, lng) {
-    if (typeof lat !== "number" || typeof lng !== "number") return Promise.resolve(null);
+    if (!isFinite(lat) || !isFinite(lng)) return Promise.resolve(null);
     return fileAt(lat, lng)
       .then((name) => (name ? loadFile(name) : null))
-      .then((data) => describeWith(data, lat, lng))
-      .catch(() => null);
+      .then((data) => describeWith(data, lat, lng));
   }
 
   const api = { describe, describeWith };
