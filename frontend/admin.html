@@ -807,6 +807,7 @@
     #tabPanel-resumen.active > .section-card:last-child, #tabPanel-resumen.active > .rx-chart-card { grid-column: auto; }
     .drv-table td:last-child { width: 1%; white-space: nowrap; }
     .drv-table .row-actions { flex-wrap: nowrap; }
+    #app .drv-table tr.susp-sep td { width: auto; white-space: normal; background: var(--bg-soft, #f5f5f4); padding: 14px 12px; }
     .drv-table .more-actions[open] .more-actions-list { position: absolute; right: 0; top: calc(100% + 4px); z-index: 30; background: #fff; border: 1px solid var(--border); border-radius: 10px; padding: 8px; box-shadow: 0 10px 30px rgba(0,0,0,.12); }
   }
   /* Celular */
@@ -2829,6 +2830,7 @@ let launchRankingCache = [];
 let driversCache = [];
 let driversLoaded = false; // ya llegó la lista al menos una vez (etiquetas QR)
 let showAllDrivers = false;
+let showSuspendedDrivers = false;
 let showAllRiders = false;
 const LIST_PREVIEW_COUNT = 15;
 
@@ -4352,9 +4354,14 @@ function renderDriverRows() {
     document.getElementById("driverRows").innerHTML = `<tr><td colspan="7" class="ago">Sin resultados para "${escapeHtml(query)}".</td></tr>`;
     return;
   }
-  const visible = applyPreviewCap(filtered, query, showAllDrivers, "driverShowMore", "toggleShowAllDrivers");
+  // Suspendidos aparte (9-dic-2026): sin búsqueda, arriba solo los activos y
+  // los suspendidos al final en su sección plegable. Al buscar salen todos
+  // (el suspendido lleva su renglón rojo «SUSPENDIDO» y el botón Reactivar).
+  const activos = query ? filtered : filtered.filter((d) => !d.suspended_at);
+  const suspendidos = query ? [] : filtered.filter((d) => d.suspended_at);
+  const visible = applyPreviewCap(activos, query, showAllDrivers, "driverShowMore", "toggleShowAllDrivers");
   const dim = (t, extra = "") => `<div class="meta cell-sub"${extra}>${t}</div>`;
-  document.getElementById("driverRows").innerHTML = visible.map((d) => {
+  const rowHtml = (d) => {
     const pendingRides = d.pending_rides || 0;
     const pendingFeeAmount = Math.round(d.pending_fee_amount || 0);
     const credit = Math.round((d.credit_balance || 0) * 100) / 100;
@@ -4425,7 +4432,16 @@ function renderDriverRows() {
         </details>
       </td>
     </tr>`;
-  }).join("");
+  };
+  const suspHeader = suspendidos.length
+    ? `<tr class="susp-sep"><td colspan="7"><button class="btn-sm" onclick="toggleShowSuspendedDrivers()">${showSuspendedDrivers ? "▾" : "▸"} Suspendidos (${suspendidos.length})</button> <span class="meta">No reciben viajes · ${showSuspendedDrivers ? "toca para ocultar" : "toca para verlos"}</span></td></tr>`
+    : "";
+  document.getElementById("driverRows").innerHTML = visible.map(rowHtml).join("")
+    + suspHeader + (showSuspendedDrivers ? suspendidos.map(rowHtml).join("") : "");
+}
+function toggleShowSuspendedDrivers() {
+  showSuspendedDrivers = !showSuspendedDrivers;
+  renderDriverRows();
 }
 
 // ---- Dinero (28-nov-2026) ----
