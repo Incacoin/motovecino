@@ -71,8 +71,13 @@
       if (d < dC) { dC = d; C = c; }
     }
     if (!C || dC > 250) return null;
+    // Versión general para la SOLICITUD (antes de aceptar): solo el cruce más
+    // cercano, «Por la 15 x 40». Va dentro de cada respuesta como «general».
+    const la = (n) => (/^\d/.test(n) ? "la " + n : n);
+    const general = `Por ${la(C.a)} x ${C.b}`;
+    const out = (o) => ({ ...o, general });
     const calle = (n) => "Calle " + n;
-    if (dC <= 20) return { text: `${calle(C.a)} x ${C.b}`, sub: "En la esquina", aprox: C.aprox };
+    if (dC <= 20) return out({ text: `${calle(C.a)} x ${C.b}`, sub: "En la esquina", aprox: C.aprox });
     // ¿Sobre qué calle queda? La cuadra (de C a la esquina vecina) más cercana
     // al punto. Entre esquinas igual de cerca gana la más próxima a C (la
     // de junto, no una más lejos sobre la misma calle).
@@ -90,9 +95,9 @@
     }
     if (best && best.d <= 35) {
       const [x, y] = [best.from, best.to].sort((m, k) => (parseInt(m, 10) || 0) - (parseInt(k, 10) || 0));
-      return { text: `${calle(best.shared)} entre ${x} y ${y}`, sub: `Cerca de la esquina ${C.a} x ${C.b}`, aprox: best.aprox };
+      return out({ text: `${calle(best.shared)} entre ${x} y ${y}`, sub: `Cerca de la esquina ${C.a} x ${C.b}`, aprox: best.aprox });
     }
-    return { text: `Cerca de ${calle(C.a).toLowerCase()} x ${C.b}`, sub: `A unos ${Math.round(dC / 10) * 10} m de esa esquina`, aprox: C.aprox };
+    return out({ text: `Cerca de ${calle(C.a).toLowerCase()} x ${C.b}`, sub: `A unos ${Math.round(dC / 10) * 10} m de esa esquina`, aprox: C.aprox });
   }
 
   // Promesa con { text, sub, aprox }, o null si ahí no hay calles conocidas

@@ -329,6 +329,18 @@ function toggleRiderTheme() {
   #forOtherNote { width: 280px; box-sizing: border-box; font-size: 14px; font-weight: 700; text-align: center; padding: 10px 12px; border-radius: 12px; background: var(--bg-card); color: var(--text); }
   #forOtherNote span { display: block; font-weight: 500; font-size: 12.5px; color: var(--text-dim); margin-top: 2px; }
   /* "¿Te avisamos de tu viaje?" (avisos al celular, ver backend/push.js) */
+  /* Pantalla verde «Tu chofer ya llegó» (10-dic) */
+  #arrivedOverlay { position: fixed; inset: 0; z-index: 9000; background: #0e8345; color: #fff; display: none; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 28px 24px calc(28px + env(safe-area-inset-bottom)); box-sizing: border-box; }
+  #arrivedOverlay.show { display: flex; animation: arrIn .25s ease-out; }
+  @keyframes arrIn { from { opacity: 0; transform: scale(.97); } to { opacity: 1; transform: none; } }
+  #arrivedOverlay .arr-veh { width: 120px; margin-bottom: 10px; color: #fff; }
+  #arrivedOverlay .arr-veh svg { width: 100%; height: auto; }
+  #arrivedOverlay h2 { font-size: 34px; line-height: 1.1; font-weight: 900; margin: 0 0 16px; }
+  #arrivedOverlay .arr-who { font-size: 20px; font-weight: 700; }
+  #arrivedOverlay .arr-unit { display: inline-block; margin-top: 10px; background: rgba(255,255,255,.18); padding: 6px 14px; border-radius: 10px; font-size: 17px; font-weight: 800; }
+  #arrivedOverlay .arr-unit:empty { display: none; }
+  #arrivedOverlay .arr-go { margin-top: 34px; width: 100%; max-width: 360px; background: #fff; color: #0e8345; font: 900 22px Inter, sans-serif; padding: 18px; border: none; border-radius: 16px; cursor: pointer; }
+  #arrivedOverlay .arr-map { margin-top: 14px; background: none; border: none; color: #fff; opacity: .85; font: 600 15px Inter, sans-serif; text-decoration: underline; cursor: pointer; padding: 8px; }
   #pushAsk { width: 280px; box-sizing: border-box; padding: 16px; background: var(--bg-panel); border: 1px solid var(--border); border-radius: 16px; box-shadow: var(--shadow-card); text-align: center; }
   #pushAsk .push-bell { width: 48px; height: 48px; margin: 0 auto 8px; border-radius: 50%; background: #eef9f1; display: flex; align-items: center; justify-content: center; font-size: 24px; }
   #pushAsk .push-title { font-size: 17px; font-weight: 800; letter-spacing: -0.02em; color: var(--text); }
@@ -4004,6 +4016,7 @@ function connectWs() {
     if (type === "driver_location") onDriverLocation(payload);
     // Un "llegó" tardío (ya va en viaje o terminó) no regresa la pantalla ni vuelve a sonar.
     if (type === "status_change" && payload.status === "llegue" && !["en_curso", "completado", "cancelado"].includes(currentRideStatus)) { if (currentRideStatus !== "llegue") playRiderSound("arrived"); onDriverArrived(payload.arrivedAt); }
+    if (type === "driver_nudge" && currentRideStatus === "llegue") { playRiderSound("arrived"); showArrivedOverlay(true); }
     if (type === "status_change" && payload.status === "en_curso") onTripStarted(payload.startedAt);
     if (type === "status_change" && payload.status === "completado") onCompleted();
     if (type === "status_change" && payload.status === "cancelado") onCancelledByDriver();
@@ -4269,8 +4282,70 @@ function playRiderSound(kind) {
   } catch {}
 }
 
+// --- Pantalla verde «Tu chofer ya llegó» (10-dic) ---
+// Los choferes esperaban afuera porque el pasajero no veía el aviso (solo
+// cambiaban unas letras). Ahora toda la pantalla se pone verde con el nombre
+// del chofer y su unidad. Suena 3 veces (al llegar, a los 30 s y al minuto) y
+// para. «Ya voy» le avisa al chofer; «Ver mapa» solo la quita.
+const ARRIVED_REPEAT_MS = [30000, 60000];
+let arrivedTimers = [];
+function arrivedKey() { return ride ? "mv_yavoy_" + ride.id : ""; }
+function clearArrivedTimers() { arrivedTimers.forEach(clearTimeout); arrivedTimers = []; }
+function showArrivedOverlay(again) {
+  if (isDeliveryRide() || !ride) return;
+  // Ya la quitó en este viaje: solo vuelve si el chofer toca «Avisar otra vez».
+  let dismissed = false;
+  try { dismissed = sessionStorage.getItem(arrivedKey()) === "1"; } catch {}
+  if (dismissed && !again) return;
+  let el = document.getElementById("arrivedOverlay");
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "arrivedOverlay";
+    el.setAttribute("role", "alertdialog");
+    el.setAttribute("aria-live", "assertive");
+    document.body.appendChild(el);
+  }
+  const d = currentDriver || {};
+  const para = ride.for_name;
+  const driverName = escapeHtml(String(d.name || "Tu chofer").trim().split(/\s+/)[0]);
+  const unit = [d.vehicle ? escapeHtml(d.vehicle) : (serviceType === "taxi" ? "Taxi" : "Mototaxi"), numeroTxt(d)].filter(Boolean).join(" · ");
+  el.innerHTML = `
+    <div class="arr-veh">${serviceType === "taxi" ? MVVeh.taxiSide(120) : MVVeh.motoSide(120)}</div>
+    <h2>${para ? `¡El chofer ya llegó por ${escapeHtml(para)}!` : "¡Tu chofer<br>ya llegó!"}</h2>
+    <div class="arr-who">${again ? `${driverName} te sigue esperando` : `${driverName} te está esperando`}</div>
+    <div class="arr-unit">${unit}</div>
+    <button class="arr-go" onclick="riderComingOut()">${para ? "Ya va saliendo 👍" : "Ya voy 👍"}</button>
+    <button class="arr-map" onclick="closeArrivedOverlay()">Ver mapa</button>`;
+  el.classList.add("show");
+  clearArrivedTimers();
+  if (!again) {
+    arrivedTimers = ARRIVED_REPEAT_MS.map((ms) => setTimeout(() => {
+      if (currentRideStatus === "llegue" && el.classList.contains("show")) playRiderSound("arrived");
+    }, ms));
+  }
+}
+function closeArrivedOverlay() {
+  clearArrivedTimers();
+  const el = document.getElementById("arrivedOverlay");
+  if (el) el.classList.remove("show");
+  try { sessionStorage.setItem(arrivedKey(), "1"); } catch {}
+}
+function riderComingOut() {
+  closeArrivedOverlay();
+  if (ws && ws.readyState === WebSocket.OPEN) {
+    ws.send(JSON.stringify({ type: "coming" }));
+    showToast("Le avisamos a tu chofer que ya vas");
+  }
+}
+function hideArrivedOverlay() {
+  clearArrivedTimers();
+  const el = document.getElementById("arrivedOverlay");
+  if (el) el.classList.remove("show");
+}
+
 function onDriverArrived(arrivedAt) {
   currentRideStatus = "llegue";
+  showArrivedOverlay(false);
   document.getElementById("statusText").textContent = isDeliveryRide()
     ? "Tu repartidor está recogiendo tu pedido"
     : `Tu chofer ya llegó · Sal cuando estés listo`;
@@ -4284,6 +4359,7 @@ function onDriverArrived(arrivedAt) {
 
 function onTripStarted(startedAt) {
   currentRideStatus = "en_curso";
+  hideArrivedOverlay();
   hideAllyAd();
   document.getElementById("statusText").textContent = isDeliveryRide()
     ? "Tu pedido va en camino"
@@ -5419,6 +5495,7 @@ async function logoutRider() {
 }
 
 function onCompleted() {
+  hideArrivedOverlay();
   clearInterval(pickupWaitTimer);
   clearInterval(stopWaitTimer);
   stopStatusAvailableDriversPolling();
@@ -5506,6 +5583,7 @@ function onNoDriversAvailable() {
 }
 
 function onCancelledByDriver() {
+  hideArrivedOverlay();
   resetPickupWait();
   stopStatusAvailableDriversPolling();
   currentRideStatus = "cancelado";

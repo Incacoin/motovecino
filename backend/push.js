@@ -233,7 +233,7 @@ async function riderMessage(ride, type, payload) {
   const tag = `viaje-${ride.id}`;
   // El nombre del chofer se busca solo si el aviso lo usa.
   let driverFirstName = null;
-  if (ride.driver_id && ["status_change", "chat"].includes(type)) {
+  if (ride.driver_id && ["status_change", "chat", "driver_nudge"].includes(type)) {
     const d = await db.prepare("SELECT name FROM drivers WHERE id = ?").get(ride.driver_id);
     driverFirstName = d && d.name;
   }
@@ -253,6 +253,12 @@ async function riderMessage(ride, type, payload) {
     return para
       ? { tag, title: `📍 El chofer ya llegó por ${para}`, body: `${driverName()} está esperando a ${para}.` }
       : { tag, title: "📍 Tu chofer ya llegó por ti", body: `${driverName()} te está esperando.` };
+  }
+  // «Avisar otra vez» del chofer (10-dic): ya llegó y el pasajero no sale.
+  if (type === "driver_nudge") {
+    return para
+      ? { tag, title: `🔔 El chofer sigue esperando a ${para}`, body: `${driverName()} ya está afuera.` }
+      : { tag, title: "🔔 Tu chofer te está esperando afuera", body: `${driverName()} ya llegó por ti. Sal cuando estés listo.` };
   }
   // "Ya llegó": solo cuando se pidió para otra persona (quien viaja no necesita
   // que le avisen que llegó). Es el aviso que deja dormir tranquila a la familia.
@@ -285,7 +291,7 @@ async function riderMessage(ride, type, payload) {
   return null;
 }
 
-const RIDER_PUSH_TYPES = new Set(["ride_accepted", "offer_new", "status_change", "no_drivers_available", "chat"]);
+const RIDER_PUSH_TYPES = new Set(["ride_accepted", "offer_new", "status_change", "no_drivers_available", "chat", "driver_nudge"]);
 const RIDE_OVER = new Set(["completado", "cancelado"]);
 
 // Se llama desde realtime.notifyRide con cada evento del viaje. La ubicación

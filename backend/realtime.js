@@ -25,6 +25,14 @@ const noDriverTimers = new Map();
 // (quedan registradas y son la base de la comisión) y así nadie se pasa el
 // número para arreglar el viaje por fuera de la app.
 const CHAT_STATUSES = ["aceptado", "llegue", "en_curso"];
+// «Avisar otra vez» del chofer: cada cuánto se deja (por viaje). Se borra
+// sola: guardar unos cuantos números por viaje no pesa, y se limpia cada hora.
+const NUDGE_EVERY_MS = 30 * 1000;
+const lastNudge = new Map();
+setInterval(() => {
+  const cutoff = Date.now() - 3600 * 1000;
+  for (const [id, at] of lastNudge) if (at < cutoff) lastNudge.delete(id);
+}, 3600 * 1000).unref();
 
 // Tapa los números de teléfono en el chat (7 o más dígitos seguidos, aunque
 // vengan separados por espacios, guiones, puntos o paréntesis) para que el
@@ -432,6 +440,22 @@ async function setupConnection(ws, req, early, keepEarly) {
       } else if (msg.type === "wants_rides") {
         // Suspendido: no vuelve a pedir avisos.
         await push.setWantsRides(driverId, !!msg.on && !(await driverSuspension(driverId)));
+      } else if (msg.type === "nudge") {
+        // «Avisar otra vez» (10-dic): el chofer ya llegó y el pasajero no sale.
+        // Le vuelve a sonar la pantalla verde y le llega otro push. Máximo uno
+        // cada NUDGE_EVERY_MS por viaje, para que no sea una alarma sin fin.
+        const ride = await db
+          .prepare("SELECT id FROM rides WHERE driver_id = ? AND status = 'llegue' ORDER BY id DESC LIMIT 1")
+          .get(driverId);
+        if (!ride) return;
+        const last = lastNudge.get(ride.id) || 0;
+        if (Date.now() - last < NUDGE_EVERY_MS) {
+          send(ws, "nudge_wait", { rideId: ride.id, inMs: NUDGE_EVERY_MS - (Date.now() - last) });
+          return;
+        }
+        lastNudge.set(ride.id, Date.now());
+        notifyRide(ride.id, "driver_nudge", {});
+        send(ws, "nudge_sent", { rideId: ride.id });
       } else if (msg.type === "chat" && typeof msg.text === "string" && msg.text.trim()) {
         const text = maskPhones(msg.text.trim().slice(0, 300));
         const ride = await activeRideForDriver(driverId);
@@ -476,6 +500,15 @@ async function setupConnection(ws, req, early, keepEarly) {
       if (msg.type === "visible") {
         ws.visible = !!msg.on;
         ws.pushEndpoint = typeof msg.endpoint === "string" ? msg.endpoint.slice(0, 1000) : null;
+        return;
+      }
+      // «Ya voy» (10-dic): el pasajero vio la pantalla verde de «Tu chofer ya
+      // llegó». El chofer ve «María ya va saliendo». Solo con el chofer esperando.
+      if (msg.type === "coming") {
+        const current = await db.prepare("SELECT driver_id, status FROM rides WHERE id = ?").get(rideId);
+        if (current?.driver_id && current.status === "llegue") {
+          notifyDriver(current.driver_id, "rider_coming", { rideId });
+        }
         return;
       }
       if (msg.type === "chat" && typeof msg.text === "string" && msg.text.trim()) {

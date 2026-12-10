@@ -57,7 +57,7 @@ function setDriverTheme(pref) {
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="vehiculos-mapa.js?v=4"></script>
 <script src="huella.js?v=2"></script>
-<script src="calle-cercana.js?v=2"></script>
+<script src="calle-cercana.js?v=3"></script>
 <style>
   #login {
     display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; overflow-y: auto; gap: 16px; padding: 24px 24px 90px; text-align: center;
@@ -770,6 +770,19 @@ function setDriverTheme(pref) {
   .req-chips button { padding: 11px 0; font: 700 14px Inter, sans-serif; border-radius: 12px; border: 1px solid var(--border); background: var(--bg-card); color: var(--text); cursor: pointer; }
   .req-chips button.sel { background: #22c55e; border-color: #22c55e; color: #04140a; }
   .req-note { font-size: 12.5px; color: var(--text-dim); margin-top: 8px; line-height: 1.45; }
+  /* Calle general en la solicitud y «Propón tu precio» (10-dic) */
+  .rq-street { display: block; font-size: 17px; font-weight: 800; color: var(--text); line-height: 1.25; }
+  .rq-street:empty { display: none; }
+  .req-prop { margin-top: 12px; padding: 10px 10px 12px; border: 2px dashed #f08a00; border-radius: 14px; background: rgba(240, 138, 0, 0.08); }
+  .req-prop .t { font-weight: 800; font-size: 15.5px; color: #b35f00; }
+  html[data-theme="dark"] .req-prop .t { color: #ffb44d; }
+  .req-prop .d { font-size: 12.5px; color: var(--text-dim); margin-top: 1px; }
+  .req-prop .req-chips button { border-color: #f08a00; }
+  .req-prop .req-chips button.sel { border-color: #22c55e; }
+  /* «Ya voy» del pasajero y «Avisar otra vez» (10-dic) */
+  .coming-box { margin: 8px 0; padding: 11px 12px; border-radius: 12px; font-weight: 700; font-size: 15px; background: var(--bg-card); color: var(--text-dim); }
+  .coming-box.ok { background: rgba(34, 197, 94, 0.14); color: #15803d; }
+  html[data-theme="dark"] .coming-box.ok { color: #4ade80; }
   .reason-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
   .reason-chips button { padding: 9px 12px; font: 600 13.5px Inter, sans-serif; border-radius: 999px; border: 1px solid var(--border); background: var(--bg-card); color: var(--text); cursor: pointer; }
   .reason-chips button.sel { background: rgba(34,197,94,.18); border-color: #22c55e; color: #16a34a; }
@@ -2465,6 +2478,14 @@ function connectWs() {
       showToast("El pasajero canceló el viaje" + depositMsg);
       renderRideList();
     }
+    if (type === "rider_coming" && currentRide && currentRide.id === payload.rideId) {
+      riderComing.add(payload.rideId);
+      try { sessionStorage.setItem("mv_coming_" + payload.rideId, "1"); } catch {}
+      playNotificationSound();
+      patchComingBox();
+    }
+    if (type === "nudge_sent") showToast(`🔔 Le volvimos a avisar a ${currentRide ? riderFirstName(currentRide) : "el pasajero"}`);
+    if (type === "nudge_wait") showToast(`Ya le avisamos. Puedes volver a avisar en ${Math.ceil(payload.inMs / 1000)} s`);
     if (type === "chat") {
       showChatForRide(payload.rideId);
       appendChatMessage(payload.text, "them");
@@ -2971,6 +2992,64 @@ function fillAddrBoxes(r) {
   }
 }
 
+// --- «Ya voy» del pasajero y «Avisar otra vez» (10-dic) ---
+// El pasajero ve la pantalla verde «Tu chofer ya llegó» y toca «Ya voy»: aquí
+// sale «María ya va saliendo». Si no sale, el chofer le vuelve a sonar.
+const riderComing = new Set();
+function riderFirstName(r) {
+  return escapeHtml(String(pickupWho(r) || "el pasajero").trim().split(/\s+/)[0]);
+}
+function comingBoxHtml() {
+  if (!currentRide) return "";
+  let seen = riderComing.has(currentRide.id);
+  if (!seen) { try { seen = sessionStorage.getItem("mv_coming_" + currentRide.id) === "1"; } catch {} }
+  const name = riderFirstName(currentRide);
+  return seen
+    ? `<div class="coming-box ok">✅ ${name} ya va saliendo</div>`
+    : `<div class="coming-box">⏳ Le avisamos a ${name} que ya llegaste</div>`;
+}
+function patchComingBox() {
+  const box = document.getElementById("comingBox");
+  if (box) box.innerHTML = comingBoxHtml();
+}
+function nudgeRider() {
+  if (!ws || ws.readyState !== WebSocket.OPEN) { showToast("Sin conexión. Intenta de nuevo en un momento"); return; }
+  ws.send(JSON.stringify({ type: "nudge" }));
+}
+
+// Calle general en la SOLICITUD, antes de aceptar (10-dic): solo el cruce más
+// cercano («Por la 15 x 40»), sin «entre» ni la referencia, porque la ven
+// varios choferes. Lo exacto sale al aceptar (addrBoxHtml).
+function genStreetText(general, kind) {
+  return kind === "dest" ? "Va a: " + general.replace(/^Por /, "por ") : general;
+}
+function genStreetHtml(lat, lng, kind) {
+  if (lat == null || !window.MVCalle) return "";
+  const key = addrKey(lat, lng);
+  const found = addrCache.get(key);
+  const text = found && found.general ? escapeHtml(genStreetText(found.general, kind)) : "";
+  return `<span class="rq-street" data-gen="${kind}" data-key="${key}">${text}</span>`;
+}
+function fillReqStreets(r) {
+  if (!window.MVCalle) return;
+  for (const [lat, lng] of [[r.pickup_lat, r.pickup_lng], [r.dest_lat, r.dest_lng]]) {
+    if (lat == null) continue;
+    const key = addrKey(lat, lng);
+    if (addrCache.has(key) || addrFailed.has(key)) continue;
+    addrCache.set(key, undefined);
+    MVCalle.describe(Number(lat), Number(lng)).then(
+      (res) => { addrCache.set(key, res); patchGen(key); if (currentRide) patchAddr(key); },
+      () => { addrCache.delete(key); }, // sin señal: se intenta al volver a pintar
+    );
+  }
+}
+function patchGen(key) {
+  const found = addrCache.get(key);
+  document.querySelectorAll(`.rq-street[data-key="${key}"]`).forEach((el) => {
+    el.textContent = found && found.general ? genStreetText(found.general, el.dataset.gen) : "";
+  });
+}
+
 // --- Botón que se desliza (diseño 3, paso 3) ---
 // Arrastrar la bolita hasta el final llama a la misma función de antes. Si la
 // acción falla (p. ej. taxi sin precio capturado), la bolita regresa sola.
@@ -3052,6 +3131,8 @@ function renderRideList() {
           ${forOtherHtml(currentRide, true)}
           <div class="ride-chips"><span class="chip ic-chip"><svg class="li" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.6"/></svg><span>${isDeliveryRide(currentRide) ? "Recoges en" : "Te espera en"}: ${shortAddrHtml(currentRide, "pickup")}</span></span></div>
           ${fareLine}
+          ${isDeliveryRide(currentRide) ? "" : `<div id="comingBox">${comingBoxHtml()}</div>
+          <button class="btn btn-secondary" style="margin-bottom:10px" onclick="nudgeRider()">🔔 Avisar otra vez a ${riderFirstName(currentRide)}</button>`}
           ${currentRide.ride_type === "taxi" && currentRide.agreed_price
             ? `<div class="ride-chips"><span class="chip">Precio acordado: $${currentRide.agreed_price}</span></div>`
             : ""}
@@ -3281,12 +3362,13 @@ function featuredRideHtml(r, allPending) {
       <div class="label req-who">${riderAvatarHtml(r.riderPhoto)}<div class="req-who-txt"><b><span class="req-dot" style="background:${color};"></span>${serviceKindPrefix(r)}${escapeHtml(r.rider_name)}</b>${riderTripText(r) ? `<small>${riderTripText(r)}</small>` : ""}</div></div>
       ${forOtherHtml(r)}`;
   if (r.ride_type !== "taxi" && r.offer_price != null) {
-    const trip = r.dest_lat ? `<span class="rq-l"><svg class="li" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="5" r="2.5"/><path d="M8.5 19H15a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 0 1 0-7h6.5"/></svg><span>Viaje de ${haversine(r.pickup_lat, r.pickup_lng, r.dest_lat, r.dest_lng).toFixed(1)} km${r.dest_label ? ` · ${escapeHtml(r.dest_label)}` : ""}</span></span>` : "";
+    const trip = r.dest_lat ? `<span class="rq-l"><svg class="li" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="5" r="2.5"/><path d="M8.5 19H15a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 0 1 0-7h6.5"/></svg><span>${genStreetHtml(r.dest_lat, r.dest_lng, "dest")}Viaje de ${haversine(r.pickup_lat, r.pickup_lng, r.dest_lat, r.dest_lng).toFixed(1)} km${r.dest_label ? ` · ${escapeHtml(r.dest_label)}` : ""}</span></span>` : "";
     const extra = extraChipHtml(r);
+    fillReqStreets(r);
     return `
     <div class="card ride-card pending req-feat fade-in">${head}
       <div class="req-row">
-        <div class="req-sub"><span class="rq-l"><svg class="li" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.6"/></svg><span>A <span id="dist-${r.id}">${dist}</span> km de ti${r.pickup_label ? ` · ${escapeHtml(r.pickup_label)}` : ""}</span></span>${trip}<span class="rq-l"><svg class="li" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M21.5 20a6.5 6.5 0 0 0-4-6"/></svg><span>${fare.text}</span></span></div>
+        <div class="req-sub"><span class="rq-l"><svg class="li" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.6"/></svg><span>${genStreetHtml(r.pickup_lat, r.pickup_lng, "pickup")}A <span id="dist-${r.id}">${dist}</span> km de ti${r.pickup_label ? ` · ${escapeHtml(r.pickup_label)}` : ""}</span></span>${trip}<span class="rq-l"><svg class="li" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M21.5 20a6.5 6.5 0 0 0-4-6"/></svg><span>${fare.text}</span></span></div>
         <div class="req-gana"><b>$${motoNet(r.offer_price)}</b><small>ganas</small></div>
       </div>
       ${extra ? `<div class="ride-chips">${extra}</div>` : ""}
@@ -3439,7 +3521,7 @@ function motoOfferBlockHtml(r, mine) {
   }
   const pick = counterPick[r.id];
   const steps = [5, 10, 15, 20].filter((v) => v <= MOTO_COUNTER_MAX_UP);
-  const chips = `<div class="req-chips">${steps.map((v) => `<button class="${pick === v ? "sel" : ""}" onclick="pickCounter(${r.id}, ${v})">+$${v}</button>`).join("")}<button class="${pick === "otro" ? "sel" : ""}" onclick="pickCounter(${r.id}, 'otro')">Otro</button></div>`;
+  const chips = `<div class="req-prop"><div class="t">¿Quieres ganar más?</div><div class="d">Propón tu precio, ${firstName} decide:</div><div class="req-chips">${steps.map((v) => `<button class="${pick === v ? "sel" : ""}" onclick="pickCounter(${r.id}, ${v})">+$${v}</button>`).join("")}<button class="${pick === "otro" ? "sel" : ""}" onclick="pickCounter(${r.id}, 'otro')">Otro</button></div></div>`;
   if (!pick) {
     return `<button class="btn btn-go" onclick="acceptRide(${r.id})">Aceptar · ganas $${net}</button>${chips}`;
   }
