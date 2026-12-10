@@ -2479,12 +2479,17 @@ function connectWs() {
       renderRideList();
     }
     if (type === "rider_coming" && currentRide && currentRide.id === payload.rideId) {
+      // Suena solo la primera vez (o si el chofer le volvió a avisar).
+      if (!riderComing.has(payload.rideId)) playNotificationSound();
       riderComing.add(payload.rideId);
       try { sessionStorage.setItem("mv_coming_" + payload.rideId, "1"); } catch {}
-      playNotificationSound();
       patchComingBox();
     }
-    if (type === "nudge_sent") showToast(`🔔 Le volvimos a avisar a ${currentRide ? riderFirstName(currentRide) : "el pasajero"}`);
+    if (type === "nudge_sent") {
+      // Le volvió a avisar: su próximo «Ya voy» debe volver a sonar.
+      riderComing.delete(payload.rideId);
+      showToast(`🔔 Le volvimos a avisar a ${currentRide ? riderFirstNameRaw(currentRide) : "el pasajero"}`);
+    }
     if (type === "nudge_wait") showToast(`Ya le avisamos. Puedes volver a avisar en ${Math.ceil(payload.inMs / 1000)} s`);
     if (type === "chat") {
       showChatForRide(payload.rideId);
@@ -2996,8 +3001,12 @@ function fillAddrBoxes(r) {
 // El pasajero ve la pantalla verde «Tu chofer ya llegó» y toca «Ya voy»: aquí
 // sale «María ya va saliendo». Si no sale, el chofer le vuelve a sonar.
 const riderComing = new Set();
+// Sin escapar: para showToast (usa textContent). Escapado: para innerHTML.
+function riderFirstNameRaw(r) {
+  return String(pickupWho(r) || "el pasajero").trim().split(/\s+/)[0];
+}
 function riderFirstName(r) {
-  return escapeHtml(String(pickupWho(r) || "el pasajero").trim().split(/\s+/)[0]);
+  return escapeHtml(riderFirstNameRaw(r));
 }
 function comingBoxHtml() {
   if (!currentRide) return "";
@@ -3038,8 +3047,22 @@ function fillReqStreets(r) {
     if (addrCache.has(key) || addrFailed.has(key)) continue;
     addrCache.set(key, undefined);
     MVCalle.describe(Number(lat), Number(lng)).then(
-      (res) => { addrCache.set(key, res); patchGen(key); if (currentRide) patchAddr(key); },
-      () => { addrCache.delete(key); }, // sin señal: se intenta al volver a pintar
+      (res) => { addrCache.set(key, res); addrTries.delete(key); patchGen(key); if (currentRide) patchAddr(key); },
+      () => {
+        // Sin señal: igual que fillAddrBoxes. Se quita «Buscando la calle…»
+        // (por si ya aceptó) y se reintenta con espera creciente, máximo 5.
+        addrCache.delete(key);
+        addrFailed.add(key);
+        if (currentRide) patchAddr(key);
+        const n = (addrTries.get(key) || 0) + 1;
+        addrTries.set(key, n);
+        if (n >= 5) return;
+        setTimeout(() => {
+          addrFailed.delete(key);
+          if (currentRide) fillAddrBoxes(currentRide);
+          else if (pendingRides[r.id]) fillReqStreets(pendingRides[r.id]);
+        }, 15000 * n);
+      },
     );
   }
 }

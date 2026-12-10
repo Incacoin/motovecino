@@ -20,7 +20,8 @@ function check(label, cond, extra) {
   }
 }
 async function post(url, body) {
-  const res = await fetch(BASE + "/api" + url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const res = await fetch(BASE + "/api" + url, { method: "POST", headers: { "Content-Type": "application/json", "X-Forwarded-For": "10.77.0.41" }, body: JSON.stringify(body) });
+  // Dirección propia: así no gasta el tope de registros/intentos de las otras pruebas.
   let data = null;
   try { data = await res.json(); } catch {}
   return { status: res.status, data };
@@ -97,6 +98,9 @@ async function main() {
   rws.send(JSON.stringify({ type: "coming" }));
   const coming = await waitFor(dws, "rider_coming");
   check("«Ya voy» le llega al chofer", coming && coming.payload.rideId === R.id, coming);
+  for (let i = 0; i < 5; i++) rws.send(JSON.stringify({ type: "coming" }));
+  await sleep(700);
+  check("«Ya voy» apretado muchas veces: al chofer le llega una sola vez", count(dws, "rider_coming") === 1, count(dws, "rider_coming"));
 
   // Alguien con un token falso no se puede conectar al viaje.
   const bad = new WebSocket(`${BASE.replace("http", "ws")}/ws?role=rider&rideId=${R.id}&t=malo`);

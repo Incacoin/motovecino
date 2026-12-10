@@ -4331,11 +4331,14 @@ function closeArrivedOverlay() {
   try { sessionStorage.setItem(arrivedKey(), "1"); } catch {}
 }
 function riderComingOut() {
-  closeArrivedOverlay();
-  if (ws && ws.readyState === WebSocket.OPEN) {
-    ws.send(JSON.stringify({ type: "coming" }));
-    showToast("Le avisamos a tu chofer que ya vas");
+  // Sin conexión no se quita la pantalla: si no, el chofer nunca se entera.
+  if (!ws || ws.readyState !== WebSocket.OPEN) {
+    showToast("Sin conexión. Intenta otra vez en un momento");
+    return;
   }
+  ws.send(JSON.stringify({ type: "coming" }));
+  closeArrivedOverlay();
+  showToast("Le avisamos a tu chofer que ya vas");
 }
 function hideArrivedOverlay() {
   clearArrivedTimers();

@@ -29,9 +29,13 @@ const CHAT_STATUSES = ["aceptado", "llegue", "en_curso"];
 // sola: guardar unos cuantos números por viaje no pesa, y se limpia cada hora.
 const NUDGE_EVERY_MS = 30 * 1000;
 const lastNudge = new Map();
+// «Ya voy» del pasajero: igual, uno cada tanto por viaje. Algo más corto
+// que el del chofer, para que al «Avisar otra vez» sí pueda volver a contestar.
+const COMING_EVERY_MS = 20 * 1000;
+const lastComing = new Map();
 setInterval(() => {
   const cutoff = Date.now() - 3600 * 1000;
-  for (const [id, at] of lastNudge) if (at < cutoff) lastNudge.delete(id);
+  for (const m of [lastNudge, lastComing]) for (const [id, at] of m) if (at < cutoff) m.delete(id);
 }, 3600 * 1000).unref();
 
 // Tapa los números de teléfono en el chat (7 o más dígitos seguidos, aunque
@@ -506,7 +510,11 @@ async function setupConnection(ws, req, early, keepEarly) {
       // llegó». El chofer ve «María ya va saliendo». Solo con el chofer esperando.
       if (msg.type === "coming") {
         const current = await db.prepare("SELECT driver_id, status FROM rides WHERE id = ?").get(rideId);
-        if (current?.driver_id && current.status === "llegue") {
+        // Máximo uno cada COMING_EVERY_MS por viaje: el chofer no debe recibir
+        // una alarma si alguien aprieta «Ya voy» muchas veces.
+        const last = lastComing.get(rideId) || 0;
+        if (current?.driver_id && current.status === "llegue" && Date.now() - last >= COMING_EVERY_MS) {
+          lastComing.set(rideId, Date.now());
           notifyDriver(current.driver_id, "rider_coming", { rideId });
         }
         return;
