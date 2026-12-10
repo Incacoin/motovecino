@@ -4357,9 +4357,17 @@ function renderDriverRows() {
   // Suspendidos aparte (9-dic-2026): sin búsqueda, arriba solo los activos y
   // los suspendidos al final en su sección plegable. Al buscar salen todos
   // (el suspendido lleva su renglón rojo «SUSPENDIDO» y el botón Reactivar).
-  const activos = query ? filtered : filtered.filter((d) => !d.suspended_at);
-  const suspendidos = query ? [] : filtered.filter((d) => d.suspended_at);
-  const visible = applyPreviewCap(activos, query, showAllDrivers, "driverShowMore", "toggleShowAllDrivers");
+  const q = query.trim();
+  const activos = q ? filtered : filtered.filter((d) => !d.suspended_at);
+  const suspendidos = q ? [] : filtered.filter((d) => d.suspended_at);
+  const visible = applyPreviewCap(activos, q, showAllDrivers, "driverShowMore", "toggleShowAllDrivers");
+  // «Ver todos» va pegado a los activos (antes de los suspendidos), no abajo
+  // de la tabla: si no, parecía que abría la sección de suspendidos.
+  let verTodos = "";
+  if (visible.length < activos.length) {
+    document.getElementById("driverShowMore").innerHTML = "";
+    verTodos = `<tr class="susp-sep"><td colspan="7"><button class="btn-sm" onclick="toggleShowAllDrivers()">Ver todos los activos (${activos.length})</button></td></tr>`;
+  }
   const dim = (t, extra = "") => `<div class="meta cell-sub"${extra}>${t}</div>`;
   const rowHtml = (d) => {
     const pendingRides = d.pending_rides || 0;
@@ -4434,9 +4442,9 @@ function renderDriverRows() {
     </tr>`;
   };
   const suspHeader = suspendidos.length
-    ? `<tr class="susp-sep"><td colspan="7"><button class="btn-sm" onclick="toggleShowSuspendedDrivers()">${showSuspendedDrivers ? "▾" : "▸"} Suspendidos (${suspendidos.length})</button> <span class="meta">No reciben viajes · ${showSuspendedDrivers ? "toca para ocultar" : "toca para verlos"}</span></td></tr>`
+    ? `<tr class="susp-sep"><td colspan="7"><button class="btn-sm" aria-expanded="${showSuspendedDrivers}" onclick="toggleShowSuspendedDrivers()">${showSuspendedDrivers ? "▾" : "▸"} Suspendidos (${suspendidos.length})</button> <span class="meta">No reciben viajes · ${showSuspendedDrivers ? "toca para ocultar" : "toca para verlos"}</span></td></tr>`
     : "";
-  document.getElementById("driverRows").innerHTML = visible.map(rowHtml).join("")
+  document.getElementById("driverRows").innerHTML = visible.map(rowHtml).join("") + verTodos
     + suspHeader + (showSuspendedDrivers ? suspendidos.map(rowHtml).join("") : "");
 }
 function toggleShowSuspendedDrivers() {
