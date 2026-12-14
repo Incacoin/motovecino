@@ -70,6 +70,16 @@ function setDriverTheme(pref) {
   .installBanner #installText { flex: 1; color: var(--text); line-height: 1.4; }
   .installClose { background: none; border: none; color: var(--text-faint); font-size: 15px; cursor: pointer; padding: 4px; flex-shrink: 0; }
   #app { display: none; flex-direction: column; height: 100vh; }
+  /* Saludo de Navidad (14-dic-2026): sale solo hasta el 6-ene-2027 y se puede
+     cerrar con la ✕ (no vuelve a salir ese día). Sin animaciones: celulares baratos. */
+  .xmas-card { display: none; position: relative; align-items: center; gap: 10px; padding: 10px 38px 10px 12px; margin-bottom: 10px; border-radius: 12px; background: #fdf2f2; border: 1px solid #f3c9c9; color: #7f1d1d; font-size: 13.5px; line-height: 1.3; }
+  .xmas-card.show { display: flex; }
+  .xmas-card .xm-ic { font-size: 22px; line-height: 1; flex: 0 0 auto; }
+  .xmas-card b { display: block; font-size: 14px; color: #991b1b; }
+  .xmas-card span.xm-sub { color: #7f1d1d; opacity: .85; }
+  .xmas-card .xm-x { position: absolute; top: 4px; right: 4px; width: 32px; height: 32px; border: 0; background: none; color: #991b1b; font-size: 16px; cursor: pointer; }
+  html[data-theme="dark"] .xmas-card { background: #2a1214; border-color: #5c2328; color: #fecaca; }
+  html[data-theme="dark"] .xmas-card b, html[data-theme="dark"] .xmas-card span.xm-sub, html[data-theme="dark"] .xmas-card .xm-x { color: #fecaca; }
   #topbar { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; background: var(--bg-panel); border-bottom: 1px solid var(--border); }
   #topbar .name { font-weight: 700; }
   #toggle { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--text-dim); }
@@ -931,6 +941,30 @@ function setDriverTheme(pref) {
   <div class="credit" style="position:absolute;bottom:18px;">Tecnología de <strong>Lealtad Digital</strong> · <a href="aviso-legal.html">Aviso legal</a> · <a href="aviso-privacidad.html">Privacidad</a></div>
 </div>
 
+<script>
+// Saludo de Navidad (14-dic-2026). Se apaga solo: el 7 de enero ya no sale.
+// La ✕ lo esconde el resto del día (se guarda la fecha en este celular).
+const XMAS_KEY = "mv_navidad_cerrado";
+function xmasToday() { const d = new Date(); return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate(); }
+function xmasOn() {
+  if (new Date() >= new Date(2027, 0, 7)) return false;
+  try { if (localStorage.getItem(XMAS_KEY) === xmasToday()) return false; } catch {}
+  return true;
+}
+// Texto según el día: 24-25 dic «Feliz Navidad», 31 dic-1 ene «Feliz Año Nuevo».
+function xmasFill() {
+  const d = new Date(), m = d.getMonth(), day = d.getDate();
+  const t = (m === 11 && (day === 24 || day === 25)) ? ["¡Feliz Navidad!", "Gracias por trabajar en estas fechas. — MotoVecino"]
+    : ((m === 11 && day === 31) || (m === 0 && day === 1)) ? ["¡Feliz Año Nuevo!", "Gracias por mover a tu municipio. — MotoVecino"]
+    : ["Felices fiestas", "Gracias por mover a tu municipio este año. — MotoVecino"];
+  const c = document.getElementById("xmasCard");
+  if (c) { c.querySelector("b").textContent = t[0]; c.querySelector(".xm-sub").textContent = t[1]; c.querySelector(".xm-ic").textContent = t[0].includes("Año") ? "🎉" : "🎄"; }
+}
+function closeXmas() {
+  try { localStorage.setItem(XMAS_KEY, xmasToday()); } catch {}
+  document.getElementById("xmasCard")?.classList.remove("show");
+}
+</script>
 <div id="app">
   <div id="topbar">
     <div>
@@ -972,6 +1006,7 @@ function setDriverTheme(pref) {
     <div class="sheet-handle"></div>
     <div id="pushCard" class="card push-card" style="display:none;"></div>
     <div id="bookingsCard" class="card push-card" style="display:none;"></div>
+    <div id="xmasCard" class="xmas-card" role="note"><span class="xm-ic" aria-hidden="true">🎄</span><div><b>Felices fiestas</b><span class="xm-sub">Gracias por mover a tu municipio este año. — MotoVecino</span></div><button type="button" class="xm-x" onclick="closeXmas()" aria-label="Cerrar saludo">✕</button></div>
     <div id="rideList"></div>
     <div id="chatBox" class="card" style="display:none;">
       <div id="chatMessages"></div>
@@ -3115,6 +3150,11 @@ document.addEventListener("pointerdown", (e) => {
 
 function renderRideList() {
   const el = document.getElementById("rideList");
+  // Saludo de Navidad: solo sin viaje y sin solicitudes en pantalla. Va debajo del
+  // aviso de notificaciones y de los agendados, para no empujarlos.
+  const xmasShow = !currentRide && Object.keys(pendingRides).length === 0 && xmasOn();
+  if (xmasShow) xmasFill();
+  document.getElementById("xmasCard")?.classList.toggle("show", xmasShow);
 
   if (currentRide) {
     document.getElementById("panel")?.classList.remove("has-reqs");
