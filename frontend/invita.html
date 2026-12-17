@@ -193,7 +193,8 @@
     });
   }
 
-  if (!code) return;
+  // Sin código (QR o NFC genérico del sticker de las motos): no lo invitó un chofer en particular.
+  if (!code) { document.getElementById("tag").textContent = "Bienvenido"; return; }
   // 7 letras = código de un pasajero ("Invita a tu vecino"); 6 = de un chofer;
   // 5 = de un promotor (27-nov-2026), se revisa en la misma ruta del vecino.
   fetch((code.length === 7 || code.length === 5 ? "/api/riders/invite/" : "/api/drivers/invite/") + encodeURIComponent(code))
