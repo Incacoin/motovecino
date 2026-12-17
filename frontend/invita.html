@@ -76,17 +76,15 @@
   <div class="card" id="androidCard">
     <span class="op">Opción 1</span>
     <h2>Bájala de Google Play</h2>
-    <div class="note" style="margin:-6px 0 12px">Solo Android con cuenta de Gmail. Así nos ayudas a llegar a Play Store.</div>
     <ol>
-      <li><span>Únete al grupo con tu cuenta de Gmail. Toca <b>Unirse al grupo</b> y confirma otra vez.<br><a class="lnk" href="https://groups.google.com/g/testers-motovecino" target="_blank" rel="noopener">Unirse al grupo ↗</a></span></li>
-      <li><span>Hazte probador: toca <b>Convertirse en verificador</b> (o <b>probador</b>).<br><a class="lnk" href="https://play.google.com/apps/testing/com.motovecino.app" target="_blank" rel="noopener">Hazte probador ↗</a></span></li>
-      <li><span>Instálala desde Google Play y regístrate con tu nombre y tu teléfono.<br><a class="lnk" href="https://play.google.com/store/apps/details?id=com.motovecino.app" target="_blank" rel="noopener">Instalar desde Google Play ↗</a></span></li>
+      <li><span>Toca <b>Descargar en Google Play</b> y luego <b>Instalar</b>.<br><a class="lnk" href="https://play.google.com/store/apps/details?id=com.motovecino.app" rel="noopener">Descargar en Google Play ↗</a></span></li>
+      <li><span>Ábrela y regístrate con tu nombre y tu teléfono.</span></li>
+      <li id="pasoCodigo" hidden><span>Si te invitaron, toca <b>¿Alguien te invitó?</b> y escribe el código de arriba.</span></li>
     </ol>
-    <div class="note">Si en el paso 3 dice «no se encontró», espera unos minutos y vuelve a intentar.</div>
   </div>
 
   <div class="card facil" id="facil">
-    <span class="op verde2" id="facilTag">Opción 2 · La más fácil</span>
+    <span class="op verde2" id="facilTag">Opción 2 · Sin Play Store</span>
     <h2 id="webTitle">Instálala sin Play Store</h2>
     <p class="paso" id="webPaso">Toca el botón y luego confirma <b>Instalar</b>. ¡Listo! Te queda el ícono en tu pantalla.</p>
     <a class="btn verde" id="openApp" href="/pasajero.html">Instalar MotoVecino</a>
@@ -142,7 +140,8 @@
     box.innerHTML = "<b>Estás dentro de otra app.</b> Para instalarla, primero ábrela en Chrome:" +
       '<a class="btn negro" href="' + enChrome(location.href) + '">Abrir en Chrome</a>' +
       "<small>¿No se abre? Toca los tres puntitos ⋮ de arriba y elige «Abrir en Chrome» o «Abrir en el navegador».</small>";
-    [].forEach.call(document.querySelectorAll("a.lnk"), function (a) { a.href = enChrome(a.href); a.removeAttribute("target"); });
+    // El enlace a Google Play abre la tienda aun dentro de Facebook: no se cambia.
+    [].forEach.call(document.querySelectorAll("a.lnk:not([href*='play.google.com'])"), function (a) { a.href = enChrome(a.href); a.removeAttribute("target"); });
     openApp.href = enChrome(location.href);
     openApp.textContent = "Abrir en Chrome para instalar";
     paso.innerHTML = "Aquí dentro de Facebook no se puede instalar. Toca el botón: se abre esta página en <b>Chrome</b> y ahí tocas otra vez <b>Instalar MotoVecino</b>.";
@@ -218,6 +217,7 @@
         document.getElementById("codeLbl").textContent = "Código de invitación";
       }
       document.getElementById("codeBox").hidden = false;
+      document.getElementById("pasoCodigo").hidden = false;
     })
     .catch(function () {});
 })();
