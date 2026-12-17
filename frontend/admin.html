@@ -3095,8 +3095,8 @@ function resetPinMessage({ pin, role, name }) {
     ``,
     ...(isDriver ? [
       `📲 *Baja la app (Android):*`,
-      PLAY_TESTER_LINK,
-      `Son 4 pasos con tu cuenta de Gmail. Si ya la tienes, solo ábrela y entra con tu número de celular y este PIN.`,
+      PLAY_LINK,
+      `Descárgala de Google Play. Si ya la tienes, solo ábrela y entra con tu número de celular y este PIN.`,
       ``,
       `🍎 *Si tienes iPhone*, entra aquí:`,
       CHOFER_WEB_LINK,
@@ -3123,10 +3123,10 @@ function closeResetPinModal() {
   document.getElementById("resetPinModal").classList.remove("active");
 }
 
-// 23-nov-2026: lleva el enlace de probador de Google Play (#probar) para que
-// el chofer baje la app y no se pierda en el navegador; chofer.html queda
-// solo para iPhone.
-const PLAY_TESTER_LINK = "www.motovecinoapp.com/#probar";
+// 23-nov-2026: el chofer baja la app de Google Play y no se pierde en el
+// navegador; chofer.html queda solo para iPhone. Dic-2026: ya publicada en
+// Play, el enlace va directo a la tienda (antes eran los pasos de probador).
+const PLAY_LINK = "https://play.google.com/store/apps/details?id=com.motovecino.app";
 const CHOFER_WEB_LINK = "www.motovecinoapp.com/chofer.html";
 function welcomeMessage(driver) {
   const firstName = String(driver.name || "").trim().split(/\s+/)[0];
@@ -3136,8 +3136,8 @@ function welcomeMessage(driver) {
     `🔑 *Tu PIN de acceso: ${driver.pin}*\n` +
     `Guárdalo bien y no se lo compartas a nadie.\n\n` +
     `📲 *Baja la app (Android):*\n` +
-    `${PLAY_TESTER_LINK}\n` +
-    `Son 4 pasos con tu cuenta de Gmail. Ya instalada, entras con tu número de celular y este PIN.\n\n` +
+    `${PLAY_LINK}\n` +
+    `Descárgala de Google Play. Ya instalada, entras con tu número de celular y este PIN.\n\n` +
     `🍎 *Si tienes iPhone*, entra aquí:\n` +
     `${CHOFER_WEB_LINK}\n\n` +
     `Si conoces a otros compañeros choferes, pásales la voz: entre más seamos, más rápido llegan los viajes para todos. 🤝\n\n` +

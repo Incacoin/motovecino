@@ -140,8 +140,14 @@
     box.innerHTML = "<b>Estás dentro de otra app.</b> Para instalarla, primero ábrela en Chrome:" +
       '<a class="btn negro" href="' + enChrome(location.href) + '">Abrir en Chrome</a>' +
       "<small>¿No se abre? Toca los tres puntitos ⋮ de arriba y elige «Abrir en Chrome» o «Abrir en el navegador».</small>";
-    // El enlace a Google Play abre la tienda aun dentro de Facebook: no se cambia.
-    [].forEach.call(document.querySelectorAll("a.lnk:not([href*='play.google.com'])"), function (a) { a.href = enChrome(a.href); a.removeAttribute("target"); });
+    // El enlace a Google Play va a la app Play Store (la página web de Play dentro de
+    // Facebook no tiene la cuenta de Google); si no abre, cae a la página web.
+    [].forEach.call(document.querySelectorAll("a.lnk"), function (a) {
+      if (a.href.indexOf("play.google.com") >= 0) {
+        a.href = "intent://details?id=com.motovecino.app#Intent;scheme=market;package=com.android.vending;S.browser_fallback_url=" + encodeURIComponent(a.href) + ";end";
+      } else a.href = enChrome(a.href);
+      a.removeAttribute("target");
+    });
     openApp.href = enChrome(location.href);
     openApp.textContent = "Abrir en Chrome para instalar";
     paso.innerHTML = "Aquí dentro de Facebook no se puede instalar. Toca el botón: se abre esta página en <b>Chrome</b> y ahí tocas otra vez <b>Instalar MotoVecino</b>.";
