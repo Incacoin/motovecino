@@ -39,6 +39,14 @@ function sqlTime(ms) {
   return new Date(ms).toISOString().replace("T", " ").slice(0, 19);
 }
 
+// Ubicación del pizarrón solo si es reciente (la de hace rato no sirve para
+// medir cuánto se movió la moto: Monedas, regla de los 300 m). null si no hay.
+function fresh(driverId, maxMs = 90000) {
+  const p = live.get(driverId);
+  if (!p || Date.now() - p.at > maxMs) return null;
+  return { lat: p.lat, lng: p.lng };
+}
+
 let flushing = null;
 async function flush() {
   if (flushing) return flushing;
@@ -85,4 +93,4 @@ function start() {
   }, FLUSH_MS);
 }
 
-module.exports = { set, overlay, flush, start, FLUSH_MS };
+module.exports = { set, overlay, fresh, flush, start, FLUSH_MS };

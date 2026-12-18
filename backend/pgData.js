@@ -89,6 +89,13 @@ async function loadAll(db, data, log = console.log) {
   await db.tx(async () => {
     for (const t of TABLES) {
       const rows = data.tables[t] || [];
+      // Los premios de MotoVecino se siembran solos al arrancar (seedPremios):
+      // si la base es nueva (sin canjes ni premios de negocios), se quitan y
+      // entran los del respaldo.
+      if (t === "puntos_premios") {
+        const used = await db.prepare("SELECT (SELECT COUNT(*) FROM puntos_canjes) + (SELECT COUNT(*) FROM puntos_premios WHERE business_id IS NOT NULL) AS n").get();
+        if (!Number(used.n)) await db.prepare("DELETE FROM puntos_premios").run();
+      }
       const { n } = await db.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get();
       if (n > 0) throw new Error(`La tabla ${t} ya tiene datos: esto solo carga en una base vacía`);
       if (!rows.length) continue;

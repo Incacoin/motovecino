@@ -108,6 +108,38 @@ async function main() {
   let pf = await pendientes(moto);
   check("el chofer no debe cuota de ese viaje", pf && pf.count === 1 && pf.amount === 0, pf);
 
+  // ---------- Revisión 18-dic: enlace compartido sin la ubicación exacta de la moto ----------
+  await db.prepare("UPDATE rides SET start_lat = 20.2, start_lng = -89.2, end_lat = 20.21, end_lng = -89.21 WHERE id = ?").run(r2.data.id);
+  const tok = (await db.prepare("SELECT share_token FROM rides WHERE id = ?").get(r2.data.id)).share_token;
+  const shared = await fetch(`${BASE}/api/rides/${r2.data.id}?t=${encodeURIComponent(tok)}`).then((r) => r.json()).catch(() => null);
+  check("enlace compartido abre el viaje", shared && Number(shared.id) === r2.data.id, shared);
+  check("enlace compartido NO trae start/end lat-lng", shared && !["start_lat", "start_lng", "end_lat", "end_lng", "puntos_revisado"].some((k) => k in shared), shared && Object.keys(shared));
+  // Cerrar el viaje deja marcado "falta dar monedas" en el mismo UPDATE (el repaso lo encuentra).
+  check("viaje terminado: monedas revisadas (puntos_revisado no queda vacío)", (await db.prepare("SELECT puntos_revisado FROM rides WHERE id = ?").get(r2.data.id)).puntos_revisado != null);
+
+  // ---------- Revisión 18-dic: un viaje agendado NO se come el premio ----------
+  {
+    const c9 = await post("/puntos/rider/canjear", { phone: rider.phone, pin: rider.pin, premioId: premio.id });
+    check("canje para la prueba de agendado", c9.status === 200, c9.data);
+    const { insertRide } = require("../routes/rides");
+    const fake = await db.prepare("SELECT COALESCE(MAX(id), 0) + 900000 AS id FROM rides").get();
+    const body = { pickup_lat: T.lat, pickup_lng: T.lng, dest_lat: T.lat + 0.01, dest_lng: T.lng, ride_type: "moto" };
+    const rb = await insertRide({ id: rider.id, name: "Pasajero agendado", phone: rider.phone }, body, { city: "tekax", offerPrice: 25, cleanServiceKind: "pasaje" }, Number(fake.id));
+    check("viaje agendado: sin_cuota vacío", rb && !Number(rb.sin_cuota), rb);
+    check("viaje agendado: el premio sigue libre", (await summ("rider", rider)).canje.viajesSinCuota === 1);
+    await db.prepare("UPDATE rides SET status = 'cancelado', booking_id = NULL WHERE id = ?").run(rb.id);
+    // Con las monedas APAGADAS, el premio ya canjeado se respeta igual.
+    const guardOn = process.env.PUNTOS_ACTIVOS;
+    process.env.PUNTOS_ACTIVOS = "0";
+    const ro = await insertRide({ id: rider.id, name: "Pasajero", phone: rider.phone }, body, { city: "tekax", offerPrice: 25, cleanServiceKind: "pasaje" }, null);
+    check("monedas apagadas: el premio canjeado se aplica igual", ro && Number(ro.sin_cuota) === 1, ro);
+    process.env.PUNTOS_ACTIVOS = guardOn;
+    await post(`/rides/${ro.id}/cancel`, { riderPhone: rider.phone, riderPin: rider.pin });
+    // Para no cambiar las cuentas de abajo: se deshace este canje.
+    await db.prepare("DELETE FROM puntos_canjes WHERE id = (SELECT MAX(id) FROM puntos_canjes WHERE owner_type = 'rider' AND owner_id = ?)").run(rider.id);
+    await db.prepare("DELETE FROM puntos_movimientos WHERE id = (SELECT MAX(id) FROM puntos_movimientos WHERE owner_type = 'rider' AND owner_id = ? AND amount = -100)").run(rider.id);
+  }
+
   // Viaje normal después: vuelve a pagar $2.
   const r3 = await pedir(rider);
   check("sin premio: viaje normal", r3.status === 201 && !Number(r3.data.sin_cuota), r3.data);

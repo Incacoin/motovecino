@@ -17,7 +17,7 @@ const { photoUrls } = require("../photos");
 const { ABANDONED_AFTER_MIN_TAXI, TAXI_OFFER_TTL_SEC, MOTO_OFFER_MAX_UP, TAXI_OFFER_MAX_UP } = require("../constants");
 const { suggestTaxiFare } = require("../taxiFares");
 const { driverEarnings, LOCAL_DONE_DATE, LOCAL_TODAY } = require("../earnings");
-const { awardRide, isOn: puntosOn } = require("../puntos");
+const { awardRide } = require("../puntos");
 const { aplicarViajeSinCuota, usarViajeSinCuota } = require("../puntosPremios");
 const { checkReferralReward } = require("../referrals");
 const { checkRiderReferralForRide, checkRiderFriendForRide, claimCourtesy, payCourtesy, courtesyAmountFor, pendingCourtesiesForDriver, chooseCourtesy } = require("../riderReferrals");
@@ -45,7 +45,8 @@ function maskPhoneTail(phone) {
 // con su PIN (ver /deposit/receipt/view).
 function publicRide(ride) {
   if (!ride) return ride;
-  const { deposit_receipt, delivery_photo, ...rest } = ride;
+  // start_/end_lat-lng: dónde estaba la moto al empezar y al terminar (Monedas). Ubicación exacta: nunca sale.
+  const { deposit_receipt, delivery_photo, start_lat, start_lng, end_lat, end_lng, puntos_revisado, ...rest } = ride;
   return { ...rest, rider_phone: maskPhoneTail(rest.rider_phone), deposit_has_receipt: !!deposit_receipt };
 }
 
@@ -266,8 +267,10 @@ async function insertRide(rider, body, checked, bookingId = null) {
 
   // Monedas: "1 viaje sin la cuota de $2" (puntosPremios.js). Solo pasaje en
   // mototaxi, y no en un viaje cortesía ("Invita a tu vecino", ese ya lo paga
-  // MotoVecino). Nunca debe tumbar el pedido: si falla, el viaje sale normal.
-  if (puntosOn() && ride_type !== "taxi" && cleanServiceKind === "pasaje" && !(body && body.use_courtesy === true)) {
+  // MotoVecino). Tampoco en agendados (bookingId): el precio ya se acordó sin
+  // el premio y el pasajero no ve el aviso. Se respeta aunque se apaguen las
+  // monedas (las 100 ya se gastaron). Nunca debe tumbar el pedido.
+  if (!bookingId && ride_type !== "taxi" && cleanServiceKind === "pasaje" && !(body && body.use_courtesy === true)) {
     try { await aplicarViajeSinCuota(db, rider.id, result.lastInsertRowid); } catch (e) { console.error("[monedas] viaje sin cuota:", e.message); }
   }
 
@@ -969,7 +972,7 @@ router.post("/rides/:id/start", async (req, res) => {
 
   // Monedas: dónde estaba la moto al empezar (para medir los 300 m). Nunca tumba el viaje.
   try {
-    const p = livePos.overlay(await db.prepare("SELECT id, lat, lng FROM drivers WHERE id = ?").get(driverId), Number(driverId));
+    const p = livePos.fresh(Number(driverId));
     if (p && Number.isFinite(p.lat) && Number.isFinite(p.lng)) {
       await db.prepare("UPDATE rides SET start_lat = ?, start_lng = ? WHERE id = ?").run(p.lat, p.lng, rideId);
     }
@@ -1108,7 +1111,7 @@ router.post("/rides/:id/complete", async (req, res) => {
   const courtesyAmount = courtesyAmountFor(ride && { ...ride, agreed_price: ride.ride_type === "taxi" ? finalPrice : ride.agreed_price });
   const result = await db
     .prepare(
-      "UPDATE rides SET status = 'completado', agreed_price = ?, driver_earnings = ?, courtesy_amount = COALESCE(courtesy_amount, ?), completed_at = datetime('now'), updated_at = datetime('now') WHERE id = ? AND driver_id = ? AND status = 'en_curso'"
+      "UPDATE rides SET status = 'completado', agreed_price = ?, driver_earnings = ?, courtesy_amount = COALESCE(courtesy_amount, ?), completed_at = datetime('now'), updated_at = datetime('now'), puntos_revisado = 0 WHERE id = ? AND driver_id = ? AND status = 'en_curso'"
     )
     // Moto: se conserva el precio acordado por oferta (Propón tu precio); sin oferta queda en NULL como siempre.
     .run(ride?.ride_type === "taxi" ? finalPrice : (ride?.agreed_price ?? null), earnings, courtesyAmount, rideId, driverId);
@@ -1151,10 +1154,11 @@ router.post("/rides/:id/complete", async (req, res) => {
   // Igual que el premio de arriba: nunca debe tumbar el cierre del viaje.
   let coins = { rider: 0, driver: 0 };
   try {
-    // Dónde terminó la moto + "falta dar monedas" (si awardRide falla, el repaso de cada hora lo reintenta).
-    const p = livePos.overlay(await db.prepare("SELECT id, lat, lng FROM drivers WHERE id = ?").get(driverId), Number(driverId));
+    // Dónde terminó la moto (solo si la ubicación es reciente). "Falta dar
+    // monedas" ya quedó marcado al cerrar el viaje: si esto falla, el repaso lo reintenta.
+    const p = livePos.fresh(Number(driverId));
     const ok = p && Number.isFinite(p.lat) && Number.isFinite(p.lng);
-    await db.prepare("UPDATE rides SET end_lat = ?, end_lng = ?, puntos_revisado = 0 WHERE id = ?").run(ok ? p.lat : null, ok ? p.lng : null, rideId);
+    await db.prepare("UPDATE rides SET end_lat = ?, end_lng = ? WHERE id = ?").run(ok ? p.lat : null, ok ? p.lng : null, rideId);
     coins = await awardRide(db, rideId);
   } catch (e) { console.error("[puntos]", e.message); }
 
