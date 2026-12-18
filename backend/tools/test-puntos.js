@@ -37,10 +37,14 @@ async function mkDriver(tag, vehicleType) {
   if (r.status !== 201 && r.status !== 200) throw new Error("no se creó chofer " + JSON.stringify(r.data));
   return r.data;
 }
+// Directo en la base (como test-puntos-premios): así no gasta el límite de
+// 20 registros por hora que ya usan las otras pruebas de `npm test`.
+const db = require("../db");
 async function mkRider(tag, ph) {
-  const r = await post("/riders/register", { name: `Pasajero ${tag}`, phone: ph || phone(tag) });
-  if (!r.data?.pin) throw new Error("no se creó pasajero " + JSON.stringify(r.data));
-  return r.data;
+  const pin = String(10000000 + Math.floor(Math.random() * 89999999)); // PIN único (la tabla no deja repetidos)
+  const p = ph || phone(tag);
+  const r = await db.prepare("INSERT INTO riders (name, phone, pin, city) VALUES (?, ?, ?, 'tekax')").run(`Pasajero ${tag}`, p, pin);
+  return { id: Number(r.lastInsertRowid), name: `Pasajero ${tag}`, phone: p, pin };
 }
 
 // Pide, acepta, llega, inicia y completa un viaje. Regresa la respuesta de "completar".

@@ -255,7 +255,7 @@ async function main() {
   check("con código vivo no se vencen", (await saldo("rider", conCod.id)) === 60);
   // negocio: el aviso va por el aviso de negocio
   await db.prepare("INSERT INTO puntos_movimientos (owner_type, owner_id, kind, amount, created_at) VALUES ('business', ?, 'prueba', 40, datetime('now', '-80 days'))").run(otroBiz.businessId);
-  await db.prepare("INSERT INTO business_push_subs (business_id, endpoint, p256dh, auth) VALUES (?, 'https://fcm.googleapis.com/fcm/send/prueba-biz', 'x', 'y')").run(otroBiz.businessId);
+  await db.prepare("INSERT INTO business_push_subs (business_id, endpoint, p256dh, auth) VALUES (?, ?, 'x', 'y')").run(otroBiz.businessId, `https://fcm.googleapis.com/fcm/send/prueba-biz-${stamp}`);
   avisos.length = 0;
   await vencerMonedas(db, fakePush);
   const avBiz = avisos.find((a) => a[0] === "business" && a[1] === otroBiz.businessId);
