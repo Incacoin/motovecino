@@ -48,6 +48,11 @@ const TESTS = [
   ["suspender", ["ADMIN_PIN", "DATABASE_URL"]],
   ["ya-llego", ["ADMIN_PIN"]],
   ["twilio-saldo", ["DATABASE_URL"]],
+  ["puntos", []],
+  ["puntos-premios", ["DATABASE_URL"]],
+  ["puntos-aliados", ["DATABASE_URL"]],
+  ["puntos-envios", ["DATABASE_URL"]],
+  ["puntos-chain", ["PUNTOS_RPC_URL"]],
   ["mantenimiento", ["DATABASE_URL", "RESTORE_URL"]],
   ["progreso", ["ADMIN_PIN_PROGRESO"]],
 ];

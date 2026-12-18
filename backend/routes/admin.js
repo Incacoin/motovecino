@@ -1008,6 +1008,8 @@ router.post("/admin/riders/:id/delete", checkAdminPin, async (req, res) => {
     // "Invita a tu vecino": sus cortesías ganadas y el lazo con sus invitados.
     await db.prepare("DELETE FROM rider_friend_rewards WHERE rider_id = ?").run(req.params.id);
     await db.prepare("UPDATE riders SET referred_by_rider_id = NULL WHERE referred_by_rider_id = ?").run(req.params.id);
+    // Sus monedas y canjes NO se borran: ya pueden estar en la blockchain y en
+    // la cuenta del negocio aliado; borrarlos descuadraría los dos.
     await db.prepare("DELETE FROM riders WHERE id = ?").run(req.params.id);
   });
   res.json({ ok: true, deletedTrips: trips });

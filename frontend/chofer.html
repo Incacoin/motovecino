@@ -58,6 +58,7 @@ function setDriverTheme(pref) {
 <script src="vehiculos-mapa.js?v=4"></script>
 <script src="huella.js?v=2"></script>
 <script src="calle-cercana.js?v=3"></script>
+<script src="monedas.js?v=4"></script>
 <style>
   #login {
     display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; overflow-y: auto; gap: 16px; padding: 24px 24px 90px; text-align: center;
@@ -1075,6 +1076,11 @@ function closeXmas() {
         <div class="profile-note" id="goalNote">Ponte cuánto quieres ganar al día y ve cómo se llena la barrita arriba del mapa.</div>
       </div>
       </div>
+      <div id="monedasCard" style="display:none;">
+      <button class="menu-row" onclick="openMonedas()">
+        <span><svg class="li" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="M12 9.5v5"/></svg></span><span class="menu-label">Mis monedas<small id="pfMonedasSub"></small></span><span class="menu-chev">›</span>
+      </button>
+      </div>
       <div id="earningsCard" style="display:none;">
       <button class="menu-row" onclick="toggleSection('ganancias')">
         <span><svg class="li" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M8 17v-5"/><path d="M13 17V8"/><path d="M18 17v-9"/></svg></span><span class="menu-label">Mis ganancias<small id="pfEarnSub"></small></span><span class="menu-chev" id="chev-ganancias">›</span>
@@ -1915,6 +1921,24 @@ function goPasajero() {
   location.href = "pasajero.html";
 }
 
+// Monedas MotoVecino (monedas.js): la fila sale en el perfil solo si están prendidas.
+function driverWho() {
+  return driver && driver.phone && driver.pin ? { type: "driver", phone: driver.phone, pin: driver.pin } : null;
+}
+function showMonedasCard(d) {
+  document.getElementById("monedasCard").style.display = "";
+  document.getElementById("pfMonedasSub").textContent = `${Number(d.balance).toLocaleString("es-MX")} monedas · Nivel ${d.level}`;
+}
+function checkMonedas() {
+  const who = driverWho();
+  if (!who || !window.MVMonedas) return;
+  MVMonedas.check(who, showMonedasCard);
+}
+function openMonedas() {
+  const who = driverWho();
+  if (who) MVMonedas.open(who);
+}
+
 function startApp() {
   pingPlayOpen();
   document.getElementById("login").style.display = "none";
@@ -1931,6 +1955,7 @@ function startApp() {
   if (available) requestWakeLock();
   refreshTodayEarnings();
   refreshRankBadge();
+  checkMonedas();
   showDriverTierBadge(driver.lifetimeTrips);
   setTimeout(() => checkCourtesyChoice().catch(() => {}), 4000);
 
@@ -4089,6 +4114,8 @@ async function completeRide(extra) {
     setEarnPill(data.todayEarned);
     if (gained > 0) { showEarnPlus(gained); showTripDone(gained, data.todayEarned, data.todayCount); }
   }
+  // Una sola consulta: el mismo resumen sirve para el aviso (y lo que falta para el premio) y para la tarjeta del perfil.
+  if (data.coinsEarned > 0 && window.MVMonedas) setTimeout(() => MVMonedas.celebrateEarned(driverWho(), data.coinsEarned).then((d) => { if (d) showMonedasCard(d); }), 900);
   localStorage.setItem("motoya_driver", JSON.stringify(driver));
   renderTodayCount();
   stopWaitTicker();

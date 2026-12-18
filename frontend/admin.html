@@ -935,6 +935,34 @@
       </table>
     </div>
   </div>
+  <div id="monedasAdminCard" style="display:none;margin:10px 0 6px;padding:12px 14px;border-radius:12px;border:1px solid rgba(250,204,21,.35);font-size:13.5px;line-height:1.45;">
+    <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap;">
+      <b>Monedas MotoVecino · blockchain</b>
+      <span style="color:var(--text-dim);font-size:12px;">solo tú lo ves</span>
+    </div>
+    <div id="monedasAdminBody" style="margin-top:6px;"></div>
+    <button class="btn-sm" id="monedasAnotarBtn" onclick="anotarMonedasAhora()" style="margin-top:8px;display:none;">Anotar ahora en la blockchain</button>
+    <div id="monedasAdminMsg" style="margin-top:6px;color:var(--text-dim);font-size:12.5px;"></div>
+    <details id="premiosBox" style="margin-top:10px;">
+      <summary style="cursor:pointer;font-weight:700;">Premios para canjear</summary>
+      <div style="color:var(--text-dim);font-size:12px;margin:6px 0;">Los negocios proponen su premio desde "Mi negocio" y salen aquí arriba: ponle las monedas y dale Aprobar. También puedes dar de alta uno tú (solo si el negocio ya aceptó). Lo aprobado lo ven los usuarios en "Mis monedas" y el negocio sale primero en la lista.</div>
+      <div id="serviciosList" style="margin:6px 0 10px;"></div>
+      <div id="premiosList"></div>
+      <div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border);display:grid;gap:6px;">
+        <b>Nuevo premio de aliado</b>
+        <select id="pzBiz"></select>
+        <input id="pzTitle" maxlength="60" placeholder="Ej.: Lavado de moto gratis">
+        <input id="pzDetail" maxlength="160" placeholder="Detalle (opcional). Ej.: De lunes a viernes">
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <input id="pzCost" type="number" min="10" placeholder="Monedas" style="width:100px;">
+          <select id="pzAud"><option value="all">Pasajeros y choferes</option><option value="driver">Solo choferes</option><option value="rider">Solo pasajeros</option><option value="business">Solo negocios</option></select>
+          <input id="pzStock" type="number" min="0" placeholder="Cupo al mes (vacío = sin límite)" style="flex:1;min-width:150px;">
+        </div>
+        <button class="btn-sm" onclick="guardarPremio()">Agregar premio</button>
+        <div id="pzMsg" style="font-size:12.5px;color:var(--text-dim);"></div>
+      </div>
+    </details>
+  </div>
   <div class="stats-grid">
     <div class="card stat-tile accent">
       <span class="icon"></span>
@@ -3574,6 +3602,135 @@ function renderOtpCap(o) {
     : `Van <b>${o.sent} de ${o.cap}</b> códigos de verificación hoy.`;
 }
 
+// Monedas MotoVecino (solo el dueño): cuántas faltan por anotar en la
+// blockchain, los últimos envíos y el gas que queda para pagarlos.
+async function loadMonedasAdmin() {
+  const card = document.getElementById("monedasAdminCard");
+  let d = null;
+  try {
+    const r = await fetch(API + "/api/admin/puntos/status", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ adminPin }) });
+    d = r.ok ? await r.json() : null;
+  } catch {}
+  if (!d || !d.activas) { card.style.display = "none"; return; }
+  card.style.display = "block";
+  const n = (x) => Number(x || 0).toLocaleString("es-MX");
+  const ok = d.lotes.filter((l) => l.status === "ok");
+  const last = d.lotes[0];
+  const fecha = (t) => t ? new Date(String(t).replace(" ", "T") + "Z").toLocaleString("es-MX", { timeZone: "America/Merida", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "";
+  const gas = d.gasBnb != null ? Number(d.gasBnb) : null;
+  let html = "";
+  if (!d.on) html += `<div>Blockchain <b>apagada</b>: las monedas se ganan en la app y se anotarán cuando se prenda.</div>`;
+  else html += `<div>Red: <b>${escapeHtml(d.network || "")}</b> · monedas en la blockchain: <b>${n(d.totalSupply)}</b></div>`;
+  html += `<div>Por anotar: <b>${n(d.porAnotar.monedas)}</b> monedas${d.on ? " · se anotan solas cada noche (3 a.m.)" : ""}</div>`;
+  if (gas != null) html += `<div>Gas para anotar: <b style="color:${gas < 0.01 ? "var(--danger)" : "inherit"}">${gas.toFixed(4)} BNB</b>${gas < 0.01 ? " · ¡recarga pronto!" : ""}</div>`;
+  if (d.chainError) html += `<div style="color:var(--danger);">No contesta la blockchain: ${escapeHtml(d.chainError)}</div>`;
+  if (last) html += `<div>Último envío: ${fecha(last.createdAt)} · ${last.status === "ok" ? "✅ anotado" : "⏳ " + escapeHtml(last.status)} · ${n(last.total)} monedas a ${n(last.personas)} personas${last.status !== "ok" && last.error ? ` <span style="color:var(--danger);">(${escapeHtml(last.error.slice(0, 80))})</span>` : ""}</div>`;
+  else html += `<div style="color:var(--text-dim);">Todavía no hay envíos.</div>`;
+  document.getElementById("monedasAdminBody").innerHTML = html;
+  document.getElementById("monedasAnotarBtn").style.display = d.on ? "" : "none";
+  if (d.porQuemar && d.porQuemar.monedas) document.getElementById("monedasAdminBody").insertAdjacentHTML("beforeend", `<div>Canjeadas por quitar de la blockchain: <b>${n(d.porQuemar.monedas)}</b></div>`);
+  loadPremios();
+}
+
+let premiosCache = new Map();
+async function premiosPost(path, body, group = "premios") {
+  const r = await fetch(API + "/api/admin/puntos/" + group + "/" + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ adminPin, ...body }) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || "No se pudo");
+  return d;
+}
+async function loadPremios() {
+  let d;
+  try { d = await premiosPost("list", {}); } catch { return; }
+  const aud = { all: "todos", driver: "choferes", rider: "pasajeros", business: "negocios" };
+  premiosCache = new Map(d.premios.map((p) => [String(p.id), p]));
+  // Propuestas de negocios (12-nov-2026): arriba, con precio sugerido de 5 monedas
+  // por peso, redondeado a 10 (un premio de $45 = 230 monedas ≈ 23 viajes en moto).
+  // El dueño decidió empezar bajo e ir subiendo poco a poco. Mínimo 50.
+  const MONEDAS_POR_PESO = 5;
+  const props = d.premios.filter((p) => p.estado === "propuesto");
+  const sug = (p) => Math.max(50, Math.round(((Number(p.valor_pesos) || 0) * MONEDAS_POR_PESO) / 10) * 10);
+  const propsHtml = props.map((p) => `<div style="padding:8px;margin:6px 0;border:1px solid var(--gold, #d4a017);border-radius:10px;">
+    <div><b>Nuevo: ${escapeHtml(p.title)}</b> <span style="color:var(--text-dim);font-size:12px;">propuesto por ${escapeHtml(p.business_name || "")}</span></div>
+    <div style="color:var(--text-dim);font-size:12.5px;">${p.detail ? escapeHtml(p.detail) + " · " : ""}vale ~$${Number(p.valor_pesos) || "?"} · para ${aud[p.audience] || escapeHtml(p.audience)}${p.monthly_stock ? ` · ${Number(p.monthly_stock)} al mes` : ""}</div>
+    <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:6px;">
+      <input type="number" min="10" value="${sug(p)}" data-pzcost="${p.id}" style="width:80px;"> monedas
+      <input type="checkbox" data-pzon="${p.id}" checked style="display:none;">
+      <button class="btn-sm" onclick="guardarPremio(this.dataset.pz)" data-pz="${Number(p.id)}">Aprobar</button>
+      <input maxlength="120" placeholder="Motivo (si lo rechazas)" data-pzmot="${p.id}" style="flex:1;min-width:120px;">
+      <button class="btn-sm" onclick="rechazarPremio(this.dataset.pz)" data-pz="${Number(p.id)}">Rechazar</button>
+    </div></div>`).join("");
+  if (props.length) document.getElementById("premiosBox").open = true;
+  document.getElementById("premiosList").innerHTML = propsHtml + d.premios.filter((p) => p.estado !== "propuesto").map((p) => `<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:6px 0;border-bottom:1px solid var(--border);">
+    <span style="flex:1;min-width:150px;">${p.active ? "" : "⏸ "}<b>${escapeHtml(p.title)}</b><br><span style="color:var(--text-dim);font-size:12px;">${["cuota", "destacado", "servicio"].includes(p.kind) ? "MotoVecino" : escapeHtml(p.business_name || "")} · ${aud[p.audience] || p.audience} · usados: ${Number(p.usados) || 0}</span></span>
+    <input type="number" min="10" value="${Number(p.cost)}" data-pzcost="${p.id}" style="width:80px;"> monedas
+    <label style="font-size:12.5px;"><input type="checkbox" data-pzon="${p.id}" ${p.active ? "checked" : ""}> activo</label>
+    <button class="btn-sm" onclick="guardarPremio(this.dataset.pz)" data-pz="${Number(p.id)}">Guardar</button>
+  </div>`).join("") || `<div style="color:var(--text-dim);">Sin premios.</div>`;
+  loadServicios();
+  document.getElementById("pzBiz").innerHTML = `<option value="">Elige el negocio aliado…</option>` +
+    d.businesses.map((b) => `<option value="${b.id}">${escapeHtml(b.name)} (${escapeHtml(b.city || "")})</option>`).join("");
+}
+async function guardarPremio(id) {
+  const msg = document.getElementById("pzMsg");
+  const p = id ? premiosCache.get(String(id)) : null;
+  const cur = p ? { id: p.id, title: p.title, detail: p.detail, audience: p.audience, minLevel: p.min_level, monthlyPerPerson: p.monthly_per_person, monthlyStock: p.monthly_stock, city: p.city } : null;
+  let body;
+  if (cur) {
+    body = { ...cur, cost: document.querySelector(`[data-pzcost="${cur.id}"]`).value, active: document.querySelector(`[data-pzon="${cur.id}"]`).checked };
+  } else {
+    body = { businessId: document.getElementById("pzBiz").value, title: document.getElementById("pzTitle").value, detail: document.getElementById("pzDetail").value,
+      cost: document.getElementById("pzCost").value, audience: document.getElementById("pzAud").value, monthlyStock: document.getElementById("pzStock").value };
+  }
+  try {
+    await premiosPost("save", body);
+    msg.textContent = cur ? "✅ Guardado." : "✅ Premio agregado.";
+    if (!cur) ["pzTitle", "pzDetail", "pzCost", "pzStock"].forEach((id) => (document.getElementById(id).value = ""));
+    loadPremios();
+  } catch (e) { msg.textContent = "❌ " + e.message; }
+}
+
+// Negocios que canjearon "Sale en los Estados" (lo hace el equipo a mano).
+async function loadServicios() {
+  let d;
+  try { d = await premiosPost("list", {}, "servicios"); } catch { return; }
+  const box = document.getElementById("serviciosList");
+  const pend = d.servicios.filter((x) => !x.atendidoAt);
+  box.innerHTML = d.servicios.length ? `<b>Por atender${pend.length ? ` · ${pend.length}` : ""}</b>` + d.servicios.map((x) => `<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:6px 0;border-bottom:1px solid var(--border);${x.atendidoAt ? "opacity:.55;" : ""}">
+    <span style="flex:1;min-width:150px;"><b>${escapeHtml(x.business || "")}</b> (${escapeHtml(x.city || "")})<br><span style="color:var(--text-dim);font-size:12px;">${escapeHtml(x.title)} · ${escapeHtml(String(x.usedAt || "").slice(0, 10))}${x.whatsapp ? " · WhatsApp " + escapeHtml(x.whatsapp) : ""}</span></span>
+    ${x.atendidoAt ? `<span style="font-size:12px;">✓ Hecho</span>` : `<button class="btn-sm" onclick="servicioHecho(this.dataset.sv)" data-sv="${Number(x.id)}">Marcar hecho</button>`}
+  </div>`).join("") : "";
+}
+async function servicioHecho(id) {
+  try { await premiosPost("hecho", { id }, "servicios"); loadServicios(); } catch (e) { document.getElementById("pzMsg").textContent = "❌ " + e.message; }
+}
+
+async function rechazarPremio(id) {
+  const msg = document.getElementById("pzMsg");
+  try {
+    await premiosPost("rechazar", { id, motivo: document.querySelector(`[data-pzmot="${Number(id)}"]`).value });
+    msg.textContent = "Propuesta rechazada. El negocio ve el motivo en Mi negocio.";
+    loadPremios();
+  } catch (e) { msg.textContent = "❌ " + e.message; }
+}
+
+async function anotarMonedasAhora() {
+  const btn = document.getElementById("monedasAnotarBtn"), msg = document.getElementById("monedasAdminMsg");
+  btn.disabled = true; msg.textContent = "Anotando… (puede tardar un minuto)";
+  try {
+    const r = await fetch(API + "/api/admin/puntos/anotar-ahora", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ adminPin }) });
+    const d = await r.json();
+    const res = d.results || [];
+    msg.textContent = d.enCurso ? "⏳ La red va lenta: se sigue anotando sola. Revisa en unos minutos."
+      : d.skipped ? (d.skipped === "ocupado" ? "Ya se está anotando, espera un momento." : "La blockchain está apagada.")
+      : !res.length ? "No había monedas nuevas por anotar."
+      : res.every((x) => x.status === "ok") ? `✅ Listo: ${res.reduce((s, x) => s + (x.total || 0), 0).toLocaleString("es-MX")} monedas anotadas.`
+      : "⏳ No se pudo anotar todo; se reintenta solo cada hora.";
+  } catch { msg.textContent = "Sin conexión."; }
+  btn.disabled = false;
+  loadMonedasAdmin();
+}
+
 // Conteo por municipio (solo el dueño). "Sin chofer" en rojo si hubo alguno:
 // gente que pidió y nadie la tomó → ahí falta reclutar.
 function renderByCity(list) {
@@ -3634,6 +3791,7 @@ async function loadStats() {
   renderOtpCap(s.otpToday);
   renderCapacity(s.capacity);
   renderByCity(s.byCity);
+  if (Array.isArray(s.byCity)) loadMonedasAdmin();
 
   launchRankingCache = s.launchRanking || [];
   const medals = ["1.", "2.", "3.", "4.", "5."];
