@@ -937,7 +937,7 @@
   </div>
   <div id="monedasAdminCard" style="display:none;margin:10px 0 6px;padding:12px 14px;border-radius:12px;border:1px solid rgba(250,204,21,.35);font-size:13.5px;line-height:1.45;">
     <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap;">
-      <b>Monedas MotoVecino · blockchain</b>
+      <b>Monedas MotoVecino</b>
       <span style="color:var(--text-dim);font-size:12px;">solo tú lo ves</span>
     </div>
     <div id="monedasAdminBody" style="margin-top:6px;"></div>
@@ -3619,8 +3619,17 @@ async function loadMonedasAdmin() {
   const fecha = (t) => t ? new Date(String(t).replace(" ", "T") + "Z").toLocaleString("es-MX", { timeZone: "America/Merida", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "";
   const gas = d.gasBnb != null ? Number(d.gasBnb) : null;
   let html = "";
-  if (!d.on) html += `<div>Blockchain <b>apagada</b>: las monedas se ganan en la app y se anotarán cuando se prenda.</div>`;
-  else html += `<div>Red: <b>${escapeHtml(d.network || "")}</b> · monedas en la blockchain: <b>${n(d.totalSupply)}</b></div>`;
+  // Sin blockchain (lo normal, decisión 18-dic-2026): solo lo que pasa en la app.
+  // Las monedas "por anotar" son todas las entregadas; "por quitar", las canjeadas.
+  if (!d.on) {
+    html += `<div>Se ganan en cada viaje y se canjean dentro de la app.</div>`;
+    html += `<div>Monedas entregadas: <b>${n(d.porAnotar.monedas)}</b> · canjeadas: <b>${n(d.porQuemar && d.porQuemar.monedas)}</b></div>`;
+    document.getElementById("monedasAdminBody").innerHTML = html;
+    document.getElementById("monedasAnotarBtn").style.display = "none";
+    loadPremios();
+    return;
+  }
+  html += `<div>Red: <b>${escapeHtml(d.network || "")}</b> · monedas en la blockchain: <b>${n(d.totalSupply)}</b></div>`;
   html += `<div>Por anotar: <b>${n(d.porAnotar.monedas)}</b> monedas${d.on ? " · se anotan solas cada noche (3 a.m.)" : ""}</div>`;
   if (gas != null) html += `<div>Gas para anotar: <b style="color:${gas < 0.01 ? "var(--danger)" : "inherit"}">${gas.toFixed(4)} BNB</b>${gas < 0.01 ? " · ¡recarga pronto!" : ""}</div>`;
   if (d.chainError) html += `<div style="color:var(--danger);">No contesta la blockchain: ${escapeHtml(d.chainError)}</div>`;
