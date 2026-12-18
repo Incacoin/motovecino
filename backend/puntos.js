@@ -44,6 +44,10 @@ const PUNTOS = {
 };
 
 const isOn = () => process.env.PUNTOS_ACTIVOS === "1";
+// Monedas de NEGOCIOS (ganar por envíos, destacado, premios de aliados):
+// apagadas aunque las monedas estén prendidas. 18-dic-2026 el dueño decidió
+// empezar solo con pasajeros y choferes. Se prende con PUNTOS_NEGOCIOS=1.
+const negociosOn = () => isOn() && process.env.PUNTOS_NEGOCIOS === "1";
 
 // Mínimos del viaje. Se pueden bajar SOLO en la copia de prueba (variables
 // PUNTOS_VIAJE_MIN_SEG / PUNTOS_VIAJE_MIN_METROS en el .env de prueba, para que
@@ -199,7 +203,7 @@ async function awardEnvio(db, ride, driver) {
     await db.prepare("SELECT id FROM drivers WHERE id = ? FOR UPDATE").get(driver.id);
     if ((await pairNegocioToday(db, biz.id, driver.id)) >= PUNTOS.PAIR_CAP_NEGOCIO) return none;
     const out = {
-      business: await give(db, "business", biz.id, ride.id, PUNTOS.NEGOCIO, PUNTOS.NEGOCIO_DAILY_CAP),
+      business: negociosOn() ? await give(db, "business", biz.id, ride.id, PUNTOS.NEGOCIO, PUNTOS.NEGOCIO_DAILY_CAP) : 0,
       driver: await give(db, "driver", driver.id, ride.id, PUNTOS.ENVIO),
       rider: 0,
     };
@@ -367,4 +371,4 @@ function startPuntosRepaso(db) {
   }, 60 * 60 * 1000);
 }
 
-module.exports = { PUNTOS, isOn, awardRide, summary, levelOf, viajeNoValido, metrosEntre, repasoPuntos, startPuntosRepaso, vencerMonedas, venceInfo };
+module.exports = { PUNTOS, isOn, negociosOn, awardRide, summary, levelOf, viajeNoValido, metrosEntre, repasoPuntos, startPuntosRepaso, vencerMonedas, venceInfo };

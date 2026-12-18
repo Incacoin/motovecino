@@ -14,7 +14,7 @@ const { checkAdminPin } = require("./admin");
 const { saveImage, imageUrl } = require("../menuImages");
 const { BUSINESS_FOUNDER_UNTIL, BUSINESS_MIN_PRODUCTS, BUSINESS_RULES_FROM, BUSINESS_GRACE_UNTIL } = require("../constants");
 const push = require("../push");
-const { isOn: puntosOn } = require("../puntos");
+const { negociosOn: puntosOn } = require("../puntos");
 const { aliadosDe } = require("../puntosPremios");
 
 const router = express.Router();

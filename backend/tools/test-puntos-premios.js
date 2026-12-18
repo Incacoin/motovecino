@@ -1,5 +1,5 @@
 // Prueba (11-nov-2026) de Monedas MotoVecino parte 3 (puntosPremios.js): canjear premios.
-//  - "10 viajes sin cuota" (chofer, 300): descuenta monedas y deja saldo a favor
+//  - "$20 de saldo a favor" (chofer, 500; antes se llamaba "10 viajes sin cuota"): descuenta monedas y deja saldo a favor
 //  - sin monedas suficientes no se canjea; el pasajero no ve premios de chofer
 //  - tope por mes por persona; dos toques a la vez no canjean dos veces
 //  - premio de aliado: código de 6 números; las monedas se reservan y se
@@ -81,7 +81,7 @@ async function main() {
   // --- Premio de MotoVecino: cuota ---
   let s = await summ("driver", chofer);
   const cuota = s.canje?.premios?.find((p) => p.kind === "cuota");
-  check("chofer ve '10 viajes sin cuota'", cuota && cuota.cost === 500, s.canje);
+  check("chofer ve '$20 de saldo a favor'", cuota && cuota.cost === 500, s.canje);
   check("sin monedas: bloqueado 'monedas'", cuota?.blocked === "monedas" && cuota.faltan === 500, cuota);
   const sp = await summ("rider", pasajero);
   check("pasajero NO ve el premio de cuota", !sp.canje.premios.some((p) => p.kind === "cuota"), sp.canje.premios);
@@ -101,7 +101,7 @@ async function main() {
   check("saldo: 1050 − 1000 = 50", s.balance === 50, s.balance);
   check("nivel NO baja al canjear (ganó 1050 → de oro)", s.level === "Vecino de oro" && s.earned === 1050, [s.level, s.earned]);
   check("saldo a favor: +$40 (2 × $20)", (await creditBalance(db, chofer.id)) - credAntes === 40, await creditBalance(db, chofer.id));
-  check("movimiento dice el premio", s.moves[0].amount === -500 && /sin cuota/.test(s.moves[0].premio || ""), s.moves[0]);
+  check("movimiento dice el premio", s.moves[0].amount === -500 && /saldo a favor/.test(s.moves[0].premio || ""), s.moves[0]);
   await give("driver", chofer.id, 500);
   const r3 = await canje("driver", chofer, cuota.id);
   check("tope del mes (2) = no", r3.status === 409 && /mes/.test(r3.data.error), r3);

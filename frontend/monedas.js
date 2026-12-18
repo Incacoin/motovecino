@@ -188,13 +188,16 @@
       return `<div class="mvm-card"><div class="mvm-soon"><i>MUY PRONTO</i> Canjea tus monedas por premios</div>${note}</div>`;
     }
     const rows = c.premios.map((p) => `<div class="mvm-pz">
-  <div class="ic">${p.kind === "cuota" ? "🛵" : p.kind === "destacado" ? "⭐" : p.kind === "servicio" ? "📣" : "🎁"}</div>
+  <div class="ic">${p.kind === "viaje" ? "🛺" : p.kind === "cuota" ? "🛵" : p.kind === "destacado" ? "⭐" : p.kind === "servicio" ? "📣" : "🎁"}</div>
   <div class="t"><b>${esc(p.title)}</b>${p.detail ? `<span>${esc(p.detail)}</span>` : ""}${p.business ? `<em>En ${esc(p.business)}</em>` : ""}</div>
   <div class="r"><div class="cost"><img src="icons/moneda-mv-chica.webp?v=1" alt="" width="18" height="18">${fmtN(p.cost)}</div>
   ${p.blocked ? `<button class="mvm-btn" disabled>Canjear</button><span class="mvm-why">${WHY[p.blocked](p)}</span>`
     : `<button class="mvm-btn" data-canje="${p.id}">Canjear</button>`}</div>
 </div>`).join("");
-    return `<div class="mvm-card"><h3>Canjea tus monedas</h3>${rows}${note}</div>`;
+    // Pasajero: cuántos "viaje sin cuota" ya tiene listos (se aplican solos).
+    const listos = Number(c.viajesSinCuota) || 0;
+    const listosHtml = listos ? `<div class="mvm-note" style="font-weight:700">🛺 Tienes ${listos} viaje${listos === 1 ? "" : "s"} sin la cuota de $2 listo${listos === 1 ? "" : "s"}. Se aplica solo en tu siguiente viaje en mototaxi.</div>` : "";
+    return `<div class="mvm-card"><h3>Canjea tus monedas</h3>${listosHtml}${rows}${note}</div>`;
   }
   function codesHtml(c) {
     if (!c || !c.codes || !c.codes.length) return "";
@@ -223,8 +226,10 @@
   async function doCanje(ov, who, d, id) {
     const p = d.canje.premios.find((x) => String(x.id) === String(id));
     if (!p) return;
-    const msg = p.kind === "cuota"
-      ? `Se descuentan ${fmtN(p.cost)} monedas y se aplica en tu siguiente pago de cuotas.`
+    const msg = p.kind === "viaje"
+      ? `Se descuentan ${fmtN(p.cost)} monedas. En tu siguiente viaje en mototaxi pagas $2 menos, y tu chofer gana lo mismo.`
+      : p.kind === "cuota"
+      ? `Se descuentan ${fmtN(p.cost)} monedas y queda como saldo a favor: se descuenta solo de lo que entregas a MotoVecino.`
       : p.kind === "destacado"
       ? `Se descuentan ${fmtN(p.cost)} monedas y tu negocio sale hasta arriba en la lista de tu municipio desde hoy.`
       : p.kind === "servicio"
@@ -241,8 +246,10 @@
     } catch { data = { error: "Sin conexión. Intenta otra vez." }; }
     if (!r || !r.ok) {
       await sheet(`<h3>No se pudo</h3><p>${esc(data.error || "Intenta otra vez.")}</p><div class="row"><button class="si">Entendido</button></div>`);
+    } else if (data.kind === "viaje") {
+      await sheet(`<h3>¡Listo! 🎉</h3><p>Tu siguiente viaje en mototaxi va sin la cuota de $2: pagas $2 menos. Se aplica solo, no tienes que hacer nada.</p><div class="row"><button class="si">Perfecto</button></div>`);
     } else if (data.kind === "cuota") {
-      await sheet(`<h3>¡Listo! 🎉</h3><p>${esc(data.title)}. Ya quedó como saldo a favor y se descuenta solo cuando pagues tus cuotas.</p><div class="row"><button class="si">Perfecto</button></div>`);
+      await sheet(`<h3>¡Listo! 🎉</h3><p>${esc(data.title)}. Ya quedó como saldo a favor y se descuenta solo de lo que entregas a MotoVecino.</p><div class="row"><button class="si">Perfecto</button></div>`);
     } else if (data.kind === "destacado") {
       await sheet(`<h3>¡Ya eres destacado! ⭐</h3><p>Tu negocio sale hasta arriba en la lista de tu municipio hasta el ${esc(fmtDia(data.hasta))}.</p><div class="row"><button class="si">Perfecto</button></div>`);
     } else if (data.kind === "servicio") {

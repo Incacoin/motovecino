@@ -981,7 +981,7 @@ ALTER TABLE rides ADD COLUMN IF NOT EXISTS end_lat DOUBLE PRECISION;
 ALTER TABLE rides ADD COLUMN IF NOT EXISTS end_lng DOUBLE PRECISION;
 ALTER TABLE rides ADD COLUMN IF NOT EXISTS puntos_revisado INTEGER;
 CREATE INDEX IF NOT EXISTS idx_rides_puntos_revisado ON rides(puntos_revisado) WHERE puntos_revisado = 0;
--- El premio "10 viajes sin cuota" lo crea puntosPremios.seedPremios() al arrancar
+-- Los premios de MotoVecino los crea puntosPremios.seedPremios() al arrancar
 -- (no aquí: restaurar un respaldo necesita las tablas vacías).
 -- Monedas (12-nov-2026): el NEGOCIO propone su premio desde "Mi negocio" y el
 -- dueño de MotoVecino lo aprueba y le pone el precio en monedas.
@@ -1011,3 +1011,11 @@ CREATE TABLE IF NOT EXISTS puntos_avisos_vence (
   created_at TEXT NOT NULL DEFAULT sl_datetime('now'),
   UNIQUE (owner_type, owner_id, vence_el)
 );
+
+-- Monedas (18-dic-2026, al final a propósito: así el orden de columnas es el
+-- mismo en una base nueva y en una que ya existía; lo compara el respaldo): "1 viaje sin la cuota de $2" para el pasajero.
+-- rides.sin_cuota = 1: ese viaje no paga cuota (fees.js). puntos_canjes.ride_id:
+-- a qué viaje se pegó el premio (si el viaje se cancela, queda libre otra vez).
+ALTER TABLE rides ADD COLUMN IF NOT EXISTS sin_cuota INTEGER;
+ALTER TABLE puntos_canjes ADD COLUMN IF NOT EXISTS ride_id INTEGER;
+CREATE INDEX IF NOT EXISTS idx_puntos_canjes_ride ON puntos_canjes(ride_id) WHERE ride_id IS NOT NULL;

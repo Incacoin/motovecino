@@ -6,7 +6,7 @@
 const express = require("express");
 const db = require("../db");
 const { isRateLimited, recordFailedAttempt, clearAttempts, RATE_LIMIT_MESSAGE } = require("../pinRateLimit");
-const { isOn, summary } = require("../puntos");
+const { isOn, negociosOn, summary } = require("../puntos");
 const { runLote, chainStatus } = require("../puntosChain");
 const { catalog, canjear, confirmar, businessSummary, proponer, pausar, CanjeError } = require("../puntosPremios");
 const push = require("../push");
@@ -87,14 +87,14 @@ for (const ownerType of ["rider", "driver"]) {
 
 // --- Negocio aliado: ver sus premios y confirmar el código del cliente ---
 router.post("/business/puntos", async (req, res) => {
-  if (!isOn()) return res.json({ active: false });
+  if (!negociosOn()) return res.json({ active: false });
   const a = await authBusiness(req, res);
   if (!a) return;
   if (!a.business) return res.json({ active: true, premios: [] });
   res.json({ active: true, ...(await businessSummary(db, a.business.id)) });
 });
 router.post("/business/puntos/confirmar", async (req, res) => {
-  if (!isOn()) return res.status(409).json({ error: "Las monedas todavía no están disponibles" });
+  if (!negociosOn()) return res.status(409).json({ error: "Las monedas todavía no están disponibles" });
   const a = await authBusiness(req, res);
   if (!a) return;
   if (!a.business) return res.status(403).json({ error: "Esta cuenta no es negocio" });
@@ -112,7 +112,7 @@ router.post("/business/puntos/confirmar", async (req, res) => {
 // canjea por visibilidad de MotoVecino o premios de otros aliados. Entra con
 // el teléfono + PIN de su dueño, igual que "Mi negocio". ---
 router.post("/puntos/business", async (req, res) => {
-  if (!isOn()) return res.json({ active: false });
+  if (!negociosOn()) return res.json({ active: false });
   const a = await authBusiness(req, res);
   if (!a) return;
   if (!a.business) return res.status(403).json({ error: "Esta cuenta no es negocio" });
@@ -121,7 +121,7 @@ router.post("/puntos/business", async (req, res) => {
   res.json({ ...s, destacadoHasta: hasta, canje: await catalog(db, "business", a.business.id, s) });
 });
 router.post("/puntos/business/canjear", async (req, res) => {
-  if (!isOn()) return res.status(409).json({ error: "Las monedas todavía no están disponibles" });
+  if (!negociosOn()) return res.status(409).json({ error: "Las monedas todavía no están disponibles" });
   const a = await authBusiness(req, res);
   if (!a) return;
   if (!a.business) return res.status(403).json({ error: "Esta cuenta no es negocio" });
@@ -141,7 +141,7 @@ const propuestaAviso = new Map(); // businessId -> último aviso al dueño (ms)
 // El negocio propone su premio (12-nov-2026). No sale en la app hasta que el
 // dueño lo aprueba y le pone el precio en monedas.
 router.post("/business/puntos/proponer", async (req, res) => {
-  if (!isOn()) return res.status(409).json({ error: "Las monedas todavía no están disponibles" });
+  if (!negociosOn()) return res.status(409).json({ error: "Las monedas todavía no están disponibles" });
   const a = await authBusiness(req, res);
   if (!a) return;
   if (!a.business) return res.status(403).json({ error: "Esta cuenta no es negocio" });
@@ -162,7 +162,7 @@ router.post("/business/puntos/proponer", async (req, res) => {
 });
 // Pausar / volver a prender un premio aprobado, o retirar uno propuesto.
 router.post("/business/puntos/pausar", async (req, res) => {
-  if (!isOn()) return res.status(409).json({ error: "Las monedas todavía no están disponibles" });
+  if (!negociosOn()) return res.status(409).json({ error: "Las monedas todavía no están disponibles" });
   const a = await authBusiness(req, res);
   if (!a) return;
   if (!a.business) return res.status(403).json({ error: "Esta cuenta no es negocio" });

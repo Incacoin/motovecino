@@ -1,0 +1,183 @@
+// Prueba del premio "1 viaje sin la cuota de $2" (Monedas, 18-dic-2026) y de
+// que las monedas de negocios quedan apagadas sin PUNTOS_NEGOCIOS.
+// Necesita la app corriendo en BASE (con PUNTOS_ACTIVOS=1) y DATABASE_URL de
+// esa misma base de prueba.
+//   BASE=http://localhost:3077 node tools/test-viaje-sin-cuota.js
+const path = require("node:path");
+process.loadEnvFile(path.join(__dirname, "..", ".env"));
+const BASE = process.env.BASE || "http://localhost:3077";
+for (const u of [BASE, process.env.DATABASE_URL]) {
+  if (!/^(https?|postgres):\/\/([^@/]*@)?(localhost|127\.0\.0\.1)[:/]/.test(String(u))) throw new Error("Esto solo se corre en localhost: " + u);
+}
+const db = require("../db");
+const { rideFee } = require("../fees");
+
+const ADMIN = process.env.ADMIN_PIN;
+const T = { lat: 20.2071, lng: -89.2809 };
+let pass = 0;
+let fail = 0;
+function check(label, cond, extra) {
+  if (cond) pass++;
+  else {
+    fail++;
+    console.log("✗", label, extra !== undefined ? JSON.stringify(extra).slice(0, 300) : "");
+  }
+}
+async function post(u, b) {
+  const r = await fetch(BASE + "/api" + u, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b) });
+  return { status: r.status, data: await r.json().catch(() => null) };
+}
+const stamp = String(Date.now()).slice(-6);
+const phone = (p) => `${p}0${stamp}`.slice(0, 10);
+
+async function mkDriver(tag, vehicleType = "moto") {
+  const r = await post("/admin/drivers", { adminPin: ADMIN, name: `SinCuota ${tag} ${stamp}`, phone: phone(tag), acceptedLegal: true, vehicleType });
+  if (r.status !== 201 && r.status !== 200) throw new Error("no se creó chofer " + JSON.stringify(r.data));
+  return r.data;
+}
+// Directo en la base: no gasta el límite de registros por hora de las otras pruebas.
+async function mkRider(tag) {
+  const pin = String(10000000 + Math.floor(Math.random() * 89999999));
+  const r = await db.prepare("INSERT INTO riders (name, phone, pin, city) VALUES (?, ?, ?, 'tekax')").run(`Pasajero ${tag}`, phone(tag), pin);
+  return { id: Number(r.lastInsertRowid), phone: phone(tag), pin };
+}
+const give = (type, id, n) =>
+  db.prepare("INSERT INTO puntos_movimientos (owner_type, owner_id, kind, amount) VALUES (?, ?, 'prueba', ?)").run(type, id, n);
+const summ = (type, who) => post(`/puntos/${type}`, { phone: who.phone, pin: who.pin }).then((r) => r.data);
+const pedir = (rider, type = "moto", extra = {}) =>
+  post("/rides", {
+    rider_phone: rider.phone, rider_pin: rider.pin, pickup_lat: T.lat, pickup_lng: T.lng,
+    dest_lat: T.lat + 0.01, dest_lng: T.lng, ride_type: type, offer_price: type === "taxi" ? 120 : 25, ...extra,
+  });
+async function terminar(id, driver, type = "moto") {
+  const D = { driverId: driver.id, pin: driver.pin };
+  const acc = await post(`/rides/${id}/accept`, type === "taxi" ? { ...D, agreedPrice: 120 } : D);
+  if (acc.status !== 200) return { step: "aceptar", ...acc };
+  await post(`/rides/${id}/arrived`, D);
+  await post(`/rides/${id}/start`, D);
+  return post(`/rides/${id}/complete`, type === "taxi" ? { ...D, agreedPrice: 120 } : D);
+}
+const pendientes = (driver) => post(`/admin/drivers/${driver.id}/pending-fees`, { adminPin: ADMIN }).then((r) => r.data);
+
+async function main() {
+  // ---------- La cuenta (fees.js) ----------
+  check("cuota normal moto = 2", rideFee({ ride_type: "moto", agreed_price: 25 }) === 2);
+  check("moto sin cuota = 0", rideFee({ ride_type: "moto", agreed_price: 25, sin_cuota: 1 }) === 0);
+  check("taxi no usa el premio", rideFee({ ride_type: "taxi", agreed_price: 100, sin_cuota: 1 }) === 6);
+
+  const rider = await mkRider("971");
+  const moto = await mkDriver("972");
+  await give("rider", rider.id, 250);
+
+  // ---------- Catálogo del pasajero ----------
+  let s = await summ("rider", rider);
+  check("monedas prendidas", s && s.active === true, s);
+  const premio = s.canje.premios.find((p) => p.kind === "viaje");
+  check("sale el premio '1 viaje sin la cuota de $2' a 100", premio && premio.cost === 100 && /sin la cuota de \$2/.test(premio.title), s.canje.premios);
+  check("el pasajero no ve el premio de choferes", !s.canje.premios.some((p) => p.kind === "cuota"));
+  check("todavía no tiene viajes sin cuota", s.canje.viajesSinCuota === 0, s.canje);
+
+  // Un viaje sin premio paga cuota normal.
+  const r0 = await pedir(rider);
+  check("viaje sin premio: sin_cuota vacío", r0.status === 201 && !Number(r0.data.sin_cuota), r0.data);
+  await post(`/rides/${r0.data.id}/cancel`, { riderPhone: rider.phone, riderPin: rider.pin });
+
+  // ---------- Canjear ----------
+  const c1 = await post("/puntos/rider/canjear", { phone: rider.phone, pin: rider.pin, premioId: premio.id });
+  check("canje ok", c1.status === 200 && c1.data.kind === "viaje" && c1.data.listos === 1, c1.data);
+  s = await summ("rider", rider);
+  check("se descontaron 100 (quedan 150)", s.balance === 150, s);
+  check("1 viaje sin cuota listo", s.canje.viajesSinCuota === 1, s.canje);
+
+  // ---------- Se pega al siguiente viaje; si se cancela, queda libre ----------
+  const r1 = await pedir(rider);
+  check("viaje con premio: sin_cuota = 1", r1.status === 201 && Number(r1.data.sin_cuota) === 1, r1.data);
+  check("ya no está libre mientras el viaje sigue", (await summ("rider", rider)).canje.viajesSinCuota === 0);
+  await post(`/rides/${r1.data.id}/cancel`, { riderPhone: rider.phone, riderPin: rider.pin });
+  check("viaje cancelado: el premio vuelve a estar libre", (await summ("rider", rider)).canje.viajesSinCuota === 1);
+
+  const r2 = await pedir(rider);
+  check("el siguiente viaje toma el premio", Number(r2.data.sin_cuota) === 1, r2.data);
+  const done = await terminar(r2.data.id, moto);
+  check("viaje con premio se completa", done.status === 200, done);
+  const ride2 = await db.prepare("SELECT agreed_price, driver_earnings, sin_cuota FROM rides WHERE id = ?").get(r2.data.id);
+  check("chofer gana lo mismo (25 - 2 = 23)", Number(ride2.driver_earnings) === 23 && Number(ride2.sin_cuota) === 1, ride2);
+  const canje = await db.prepare("SELECT status, used_at FROM puntos_canjes WHERE ride_id = ?").get(r2.data.id);
+  check("el premio quedó usado", canje && canje.status === "usado" && canje.used_at, canje);
+  check("ya no le quedan viajes sin cuota", (await summ("rider", rider)).canje.viajesSinCuota === 0);
+  let pf = await pendientes(moto);
+  check("el chofer no debe cuota de ese viaje", pf && pf.count === 1 && pf.amount === 0, pf);
+
+  // Viaje normal después: vuelve a pagar $2.
+  const r3 = await pedir(rider);
+  check("sin premio: viaje normal", r3.status === 201 && !Number(r3.data.sin_cuota), r3.data);
+  await terminar(r3.data.id, moto);
+  pf = await pendientes(moto);
+  check("ese sí debe $2", pf.count === 2 && pf.amount === 2, pf);
+  const list = await post("/admin/drivers/list", { adminPin: ADMIN });
+  const row = (list.data?.drivers || list.data || []).find?.((d) => d.id === moto.id);
+  check("lista de choferes del admin: debe $2", row && Number(row.pending_fee_amount) === 2 && Number(row.pending_rides) === 2, row && { a: row.pending_fee_amount, n: row.pending_rides });
+  const pay = await post(`/admin/drivers/${moto.id}/register-trip-fees`, { adminPin: ADMIN });
+  check("cobrar cuotas: se cobran $2 por los 2 viajes", pay.status === 200, pay.data);
+  const pago = await db.prepare("SELECT amount FROM driver_payments WHERE driver_id = ? ORDER BY id DESC LIMIT 1").get(moto.id);
+  check("el pago anotado es de $2", pago && Number(pago.amount) === 2, pago);
+
+  // ---------- Taxi no usa el premio ----------
+  await post("/puntos/rider/canjear", { phone: rider.phone, pin: rider.pin, premioId: premio.id });
+  const taxi = await mkDriver("973", "taxi");
+  const rt = await pedir(rider, "taxi");
+  check("taxi: no toma el premio", rt.status === 201 && !Number(rt.data.sin_cuota), rt.data);
+  check("y el premio sigue libre", (await summ("rider", rider)).canje.viajesSinCuota === 1);
+  await post(`/rides/${rt.data.id}/cancel`, { riderPhone: rider.phone, riderPin: rider.pin });
+
+  // ---------- Tope de 4 al mes ----------
+  await give("rider", rider.id, 1000);
+  let last;
+  // ya lleva 2 (el del viaje y el del taxi): 2 más = 4
+  for (let i = 0; i < 2; i++) last = await post("/puntos/rider/canjear", { phone: rider.phone, pin: rider.pin, premioId: premio.id });
+  check("4 canjes en el mes: ok", last.status === 200, last.data);
+  const quinto = await post("/puntos/rider/canjear", { phone: rider.phone, pin: rider.pin, premioId: premio.id });
+  check("el 5º del mes no se puede", quinto.status === 409, quinto.data);
+
+  // ---------- Chofer: no puede canjear el premio del pasajero; el suyo es $20 de saldo ----------
+  await give("driver", moto.id, 600);
+  const sd = await summ("driver", moto);
+  check("el chofer no ve el premio del pasajero", !sd.canje.premios.some((p) => p.kind === "viaje"), sd.canje.premios);
+  const dp = sd.canje.premios.find((p) => p.kind === "cuota");
+  check("premio chofer: 500 = $20 de saldo a favor", dp && dp.cost === 500 && /\$20 de saldo a favor/.test(dp.title), dp);
+  const robo = await post("/puntos/driver/canjear", { phone: moto.phone, pin: moto.pin, premioId: premio.id });
+  check("chofer no canjea el premio del pasajero", robo.status === 404 || robo.status === 409, robo);
+  const cd = await post("/puntos/driver/canjear", { phone: moto.phone, pin: moto.pin, premioId: dp.id });
+  check("chofer canjea $20", cd.status === 200 && cd.data.credit === 20, cd.data);
+  const cred = await db.prepare("SELECT COALESCE(SUM(amount), 0) AS s FROM driver_credits WHERE driver_id = ?").get(moto.id);
+  check("quedó $20 de saldo a favor", Number(cred.s) === 20, cred);
+
+  // ---------- Negocios apagados sin PUNTOS_NEGOCIOS (en este proceso) ----------
+  const { catalog } = require("../puntosPremios");
+  const guard = process.env.PUNTOS_NEGOCIOS;
+  const biz = await db.prepare("SELECT id FROM businesses LIMIT 1").get();
+  const pz = await db
+    .prepare("INSERT INTO puntos_premios (kind, audience, title, cost, business_id, estado) VALUES ('aliado', 'all', ?, 50, ?, 'aprobado')")
+    .run(`Aliado prueba ${stamp}`, biz ? biz.id : null);
+  delete process.env.PUNTOS_NEGOCIOS;
+  const sinNeg = await catalog(db, "rider", rider.id);
+  check("sin PUNTOS_NEGOCIOS: no se ven premios de aliados", !sinNeg.premios.some((p) => p.id === Number(pz.lastInsertRowid)), sinNeg.premios.map((p) => p.title));
+  check("sin PUNTOS_NEGOCIOS: el pasajero sí ve su premio", sinNeg.premios.some((p) => p.kind === "viaje"));
+  if (biz) {
+    const bizCat = await catalog(db, "business", biz.id);
+    check("sin PUNTOS_NEGOCIOS: el negocio no tiene premios", bizCat.premios.length === 0, bizCat.premios);
+  }
+  process.env.PUNTOS_NEGOCIOS = "1";
+  process.env.PUNTOS_ACTIVOS = "1";
+  if (biz) {
+    const conNeg = await catalog(db, "rider", rider.id);
+    check("con PUNTOS_NEGOCIOS=1: sí se ve el aliado", conNeg.premios.some((p) => p.id === Number(pz.lastInsertRowid)), conNeg.premios.map((p) => p.title));
+  }
+  if (guard === undefined) delete process.env.PUNTOS_NEGOCIOS; else process.env.PUNTOS_NEGOCIOS = guard;
+  await db.prepare("DELETE FROM puntos_premios WHERE id = ?").run(pz.lastInsertRowid);
+
+  console.log(`\n${pass} bien, ${fail} mal`);
+  await db.close();
+  process.exit(fail ? 1 : 0);
+}
+main().catch(async (e) => { console.error(e); try { await db.close(); } catch {} process.exit(1); });

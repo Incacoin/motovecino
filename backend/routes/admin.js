@@ -352,7 +352,8 @@ router.post("/admin/drivers/list", checkAdminPin, async (req, res) => {
               (SELECT paid_at FROM driver_payments WHERE driver_id = d.id ORDER BY paid_at DESC LIMIT 1) AS last_payment_at,
               (SELECT COUNT(*) FROM rides WHERE driver_id = d.id AND status = 'completado' AND fee_settled_at IS NULL) AS pending_rides,
               (SELECT COALESCE(SUM(
-                 CASE WHEN ride_type = 'taxi' THEN LEAST(COALESCE(agreed_price, 0) * CAST(? AS double precision), CAST(? AS double precision)) ELSE CAST(? AS double precision) END
+                 CASE WHEN ride_type = 'taxi' THEN LEAST(COALESCE(agreed_price, 0) * CAST(? AS double precision), CAST(? AS double precision))
+                      WHEN COALESCE(sin_cuota, 0) = 1 THEN 0 ELSE CAST(? AS double precision) END
                ), 0) FROM rides WHERE driver_id = d.id AND status = 'completado' AND fee_settled_at IS NULL) AS pending_fee_amount,
               (SELECT MAX(connected_at) FROM driver_activity_log WHERE driver_id = d.id) AS last_connected_at
        FROM drivers d
@@ -503,7 +504,7 @@ router.post("/admin/drivers/:id/pending-fees", checkAdminPin, async (req, res) =
   if (!await assertOwnCity("drivers", req, res)) return;
   const rides = await db
     .prepare(
-      "SELECT ride_type, agreed_price FROM rides WHERE driver_id = ? AND status = 'completado' AND fee_settled_at IS NULL"
+      "SELECT ride_type, agreed_price, sin_cuota FROM rides WHERE driver_id = ? AND status = 'completado' AND fee_settled_at IS NULL"
     )
     .all(req.params.id);
   const amount = rides.reduce((sum, r) => sum + rideFee(r), 0);
@@ -515,7 +516,7 @@ router.post("/admin/drivers/:id/register-trip-fees", checkAdminPin, async (req, 
   if (!await assertOwnCity("drivers", req, res)) return;
   const pendingRides = await db
     .prepare(
-      "SELECT id, ride_type, agreed_price FROM rides WHERE driver_id = ? AND status = 'completado' AND fee_settled_at IS NULL"
+      "SELECT id, ride_type, agreed_price, sin_cuota FROM rides WHERE driver_id = ? AND status = 'completado' AND fee_settled_at IS NULL"
     )
     .all(req.params.id);
 

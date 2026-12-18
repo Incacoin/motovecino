@@ -58,7 +58,7 @@ function setDriverTheme(pref) {
 <script src="vehiculos-mapa.js?v=4"></script>
 <script src="huella.js?v=2"></script>
 <script src="calle-cercana.js?v=3"></script>
-<script src="monedas.js?v=4"></script>
+<script src="monedas.js?v=5"></script>
 <style>
   #login {
     display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; overflow-y: auto; gap: 16px; padding: 24px 24px 90px; text-align: center;
@@ -1601,7 +1601,22 @@ function isNightFare() {
   return h >= 22 || h < 6;
 }
 
+// Monedas (18-dic-2026): el pasajero usó su premio "1 viaje sin la cuota de
+// $2". Cobra $2 menos y no paga cuota de ese viaje: gana lo mismo.
 function estimateFare(ride) {
+  const f = estimateFareBase(ride);
+  if (ride.ride_type === "taxi" || Number(ride.sin_cuota) !== 1 || f.total == null) return f;
+  const total = Math.max(0, f.total - SERVICE_FEE);
+  return { total, text: `Cobra $${total} (premio del pasajero: $${SERVICE_FEE} menos) · ganas $${total} · ${f.text.split(" · ").slice(-1)[0]}` };
+}
+function sinCuotaHtml(r) {
+  if (r.ride_type === "taxi" || Number(r.sin_cuota) !== 1) return "";
+  const price = Number(r.agreed_price || r.offer_price) || 0;
+  return `<div class="for-other"><b>🪙 Premio de Monedas del pasajero</b>
+    <div class="for-other-by">${price ? `Cóbrale <b>$${Math.max(0, price - SERVICE_FEE)}</b> (no $${price}).` : `Cóbrale $${SERVICE_FEE} menos.`}
+      En este viaje no pagas la cuota de $${SERVICE_FEE} a MotoVecino: ganas lo mismo.</div></div>`;
+}
+function estimateFareBase(ride) {
   const passengers = ride.passengers || 1;
   const children = ride.children || 0;
   const totalPeople = passengers + children;
@@ -2916,7 +2931,7 @@ function farRequestHtml(r, accepted) {
 }
 
 function forOtherHtml(r, accepted) {
-  return farRequestHtml(r, accepted) + courtesyHtml(r, accepted) + forOtherBody(r, accepted);
+  return farRequestHtml(r, accepted) + courtesyHtml(r, accepted) + sinCuotaHtml(r) + forOtherBody(r, accepted);
 }
 
 // "Invita a tu vecino" (25-nov-2026): el pasajero usa su viaje cortesía.

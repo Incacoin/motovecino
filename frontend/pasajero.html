@@ -67,7 +67,7 @@ function toggleRiderTheme() {
 <script src="buscador.js?v=5"></script>
 <script src="huella.js?v=2"></script>
 <script src="turismo.js?v=1"></script>
-<script src="monedas.js?v=4"></script>
+<script src="monedas.js?v=5"></script>
 <style>
   .screen { display: none; flex-direction: column; height: 100vh; overflow-y: auto; }
   .screen.active { display: flex; }
@@ -3844,6 +3844,8 @@ async function requestRide() {
     return;
   }
   ride = await res.json();
+  // Monedas: su premio "1 viaje sin la cuota de $2" se aplicó solo a este viaje.
+  if (Number(ride.sin_cuota) === 1) showToast(`🪙 Este viaje va con tu premio de Monedas: pagas $${SERVICE_FEE} menos`);
   if (wantsCourtesy) {
     document.getElementById("courtesyChk").checked = false;
     loadVecino().catch(() => {});
@@ -4523,7 +4525,14 @@ function startPickupWaitTicker() {
 function renderAgreedPrice(agreedPrice) {
   const box = document.getElementById("agreedPriceBox");
   if (box && agreedPrice > 0) {
-    box.innerHTML = `
+    // Monedas: con su premio "1 viaje sin la cuota de $2" paga $2 menos.
+    const premio = ride && ride.ride_type !== "taxi" && Number(ride.sin_cuota) === 1;
+    box.innerHTML = premio ? `
+      <div class="agreed-box">
+        <div class="lbl">Pagas con tu premio de Monedas</div>
+        <div class="amt">$${Math.max(0, agreedPrice - SERVICE_FEE)}<span class="mxn">MXN</span> <s style="font-size:15px;font-weight:600;opacity:.55">$${agreedPrice}</s></div>
+        <div class="lbl">🪙 Sin la cuota de $${SERVICE_FEE}. Tu chofer ya lo sabe.</div>
+      </div>` : `
       <div class="agreed-box">
         <div class="lbl">Precio acordado</div>
         <div class="amt">$${agreedPrice}<span class="mxn">MXN</span></div>

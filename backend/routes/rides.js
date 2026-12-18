@@ -17,7 +17,8 @@ const { photoUrls } = require("../photos");
 const { ABANDONED_AFTER_MIN_TAXI, TAXI_OFFER_TTL_SEC, MOTO_OFFER_MAX_UP, TAXI_OFFER_MAX_UP } = require("../constants");
 const { suggestTaxiFare } = require("../taxiFares");
 const { driverEarnings, LOCAL_DONE_DATE, LOCAL_TODAY } = require("../earnings");
-const { awardRide } = require("../puntos");
+const { awardRide, isOn: puntosOn } = require("../puntos");
+const { aplicarViajeSinCuota, usarViajeSinCuota } = require("../puntosPremios");
 const { checkReferralReward } = require("../referrals");
 const { checkRiderReferralForRide, checkRiderFriendForRide, claimCourtesy, payCourtesy, courtesyAmountFor, pendingCourtesiesForDriver, chooseCourtesy } = require("../riderReferrals");
 const { cleanForOther } = require("./familyRides");
@@ -261,6 +262,13 @@ async function insertRide(rider, body, checked, bookingId = null) {
   // Domicilio pedido desde la app: lleva clave de entrega (ver driverRide).
   if (cleanServiceKind === "domicilio") {
     await db.prepare("UPDATE rides SET delivery_code = ? WHERE id = ?").run(newDeliveryCode(), result.lastInsertRowid);
+  }
+
+  // Monedas: "1 viaje sin la cuota de $2" (puntosPremios.js). Solo pasaje en
+  // mototaxi, y no en un viaje cortesía ("Invita a tu vecino", ese ya lo paga
+  // MotoVecino). Nunca debe tumbar el pedido: si falla, el viaje sale normal.
+  if (puntosOn() && ride_type !== "taxi" && cleanServiceKind === "pasaje" && !(body && body.use_courtesy === true)) {
+    try { await aplicarViajeSinCuota(db, rider.id, result.lastInsertRowid); } catch (e) { console.error("[monedas] viaje sin cuota:", e.message); }
   }
 
   // Sin GPS del celular no se sabe: no se marca nada.
@@ -1133,6 +1141,11 @@ router.post("/rides/:id/complete", async (req, res) => {
     const rp2 = await db.prepare("SELECT rider_phone FROM rides WHERE id = ?").get(rideId);
     await checkRiderFriendForRide(db, rp2 && rp2.rider_phone);
   } catch (e) { console.error("[invita-vecino]", e.message); }
+
+  // "1 viaje sin la cuota de $2": el premio queda usado (si no, el viaje paga cuota normal).
+  if (ride && ride.sin_cuota) {
+    try { await usarViajeSinCuota(db, rideId); } catch (e) { console.error("[monedas] usar viaje sin cuota:", e.message); }
+  }
 
   // Monedas MotoVecino (puntos.js): pasajero y chofer ganan por el viaje.
   // Igual que el premio de arriba: nunca debe tumbar el cierre del viaje.

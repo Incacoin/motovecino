@@ -343,7 +343,7 @@ router.post("/drivers/profile", async (req, res) => {
   const pendingFeeRows = SERVICE_FEE
     ? await db
         .prepare(
-          "SELECT ride_type, agreed_price FROM rides WHERE driver_id = ? AND status = 'completado' AND fee_settled_at IS NULL"
+          "SELECT ride_type, agreed_price, sin_cuota FROM rides WHERE driver_id = ? AND status = 'completado' AND fee_settled_at IS NULL"
         )
         .all(driver.id)
     : [];

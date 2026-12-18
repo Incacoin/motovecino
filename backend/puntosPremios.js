@@ -1,4 +1,9 @@
 // Monedas MotoVecino, parte 3 (nov-2026): canjear premios.
+//  - 'viaje' (lo da MotoVecino, solo pasajeros, 18-dic-2026): "1 viaje sin la
+//    cuota de $2". Queda 'listo' y se pega solo a su siguiente viaje en moto
+//    (rides.sin_cuota = 1): el pasajero paga $2 menos y el chofer no le debe
+//    la cuota de ese viaje a MotoVecino (fees.js). El chofer gana lo mismo.
+//    Si ese viaje se cancela, el premio queda libre para el siguiente.
 //  - 'cuota' (lo da MotoVecino, solo choferes): se aplica al instante como
 //    saldo a favor (driver_credits). El saldo a favor ya se descuenta solo al
 //    liquidar la cuota (register-trip-fees en routes/admin.js). Nunca sale efectivo.
@@ -18,7 +23,7 @@
 //    dos toques al mismo tiempo no canjean dos veces.
 // Las monedas canjeadas se queman en la blockchain en el envío de la noche (puntosChain.js).
 const crypto = require("node:crypto");
-const { PUNTOS, levelOf } = require("./puntos");
+const { PUNTOS, levelOf, negociosOn } = require("./puntos");
 const { LOCAL_OFFSET } = require("./earnings");
 
 const CODE_MIN = 15;
@@ -61,7 +66,7 @@ async function usedThisMonth(db, premioId, ownerType, ownerId) {
   const r = await db
     .prepare(
       `SELECT COUNT(*) AS n FROM puntos_canjes WHERE premio_id = ? AND owner_type = ? AND owner_id = ?
-       AND (status = 'usado' OR (status = 'pendiente' AND expires_at >= datetime('now')))
+       AND (status IN ('usado', 'listo') OR (status = 'pendiente' AND expires_at >= datetime('now')))
        AND date(created_at, '${LOCAL_OFFSET}') >= ${MONTH}`
     )
     .get(premioId, ownerType, ownerId);
@@ -72,7 +77,7 @@ async function stockUsedThisMonth(db, premioId) {
   const r = await db
     .prepare(
       `SELECT COUNT(*) AS n FROM puntos_canjes WHERE premio_id = ?
-       AND (status = 'usado' OR (status = 'pendiente' AND expires_at >= datetime('now')))
+       AND (status IN ('usado', 'listo') OR (status = 'pendiente' AND expires_at >= datetime('now')))
        AND date(created_at, '${LOCAL_OFFSET}') >= ${MONTH}`
     )
     .get(premioId);
@@ -94,7 +99,7 @@ async function catalog(db, ownerType, ownerId, pre) {
   const lvl = levelIndex(bal.earned);
   const rows = await db
     .prepare(
-      `SELECT p.id, p.kind, p.title, p.detail, p.cost, p.min_level, p.monthly_per_person, p.monthly_stock, b.name AS business_name
+      `SELECT p.id, p.kind, p.title, p.detail, p.cost, p.min_level, p.monthly_per_person, p.monthly_stock, p.business_id, b.name AS business_name
        FROM puntos_premios p LEFT JOIN businesses b ON b.id = p.business_id
        WHERE p.active = 1 AND p.estado = 'aprobado' AND p.audience IN (?, ?) AND (COALESCE(p.city, b.city) IS NULL OR COALESCE(p.city, b.city) = ?)
          AND (p.business_id IS NULL OR (b.active = 1 AND b.status = 'aprobado'))
@@ -118,7 +123,7 @@ async function catalog(db, ownerType, ownerId, pre) {
       .prepare(
         `SELECT premio_id, COUNT(*) AS total, SUM(CASE WHEN owner_type = ? AND owner_id = ? THEN 1 ELSE 0 END) AS mio
          FROM puntos_canjes WHERE premio_id IN (${ids.map(() => "?").join(", ")})
-           AND (status = 'usado' OR (status = 'pendiente' AND expires_at >= datetime('now')))
+           AND (status IN ('usado', 'listo') OR (status = 'pendiente' AND expires_at >= datetime('now')))
            AND date(created_at, '${LOCAL_OFFSET}') >= ${MONTH}
          GROUP BY premio_id`
       )
@@ -127,6 +132,8 @@ async function catalog(db, ownerType, ownerId, pre) {
   }
   const out = [];
   for (const p of rows) {
+    // Monedas de negocios apagadas (PUNTOS_NEGOCIOS): ni premios de aliados ni los de negocio.
+    if (!negociosOn() && (p.business_id || ownerType === "business")) continue;
     const uso = usos.get(p.id) || { total: 0, mio: 0 };
     const used = uso.mio;
     const stockLeft = p.monthly_stock == null ? null : Math.max(0, p.monthly_stock - uso.total);
@@ -138,7 +145,7 @@ async function catalog(db, ownerType, ownerId, pre) {
       blocked, faltan: blocked === "monedas" ? p.cost - bal.available : 0,
     });
   }
-  return { ...bal, premios: out, codes };
+  return { ...bal, premios: out, codes, ...(ownerType === "rider" ? { viajesSinCuota: await viajesSinCuota(db, ownerId) } : {}) };
 }
 
 class CanjeError extends Error {
@@ -163,6 +170,7 @@ async function canjear(db, ownerType, ownerId, premioId) {
     // Candado también sobre el premio: dos personas no se llevan a la vez el último del cupo.
     const p = await db.prepare("SELECT * FROM puntos_premios WHERE id = ? AND active = 1 AND estado = 'aprobado' FOR UPDATE").get(Number(premioId) || 0);
     if (!p || !(p.audience === ownerType || (p.audience === "all" && ownerType !== "business"))) throw new CanjeError("Ese premio ya no está disponible", 404);
+    if (!negociosOn() && (p.business_id || ownerType === "business")) throw new CanjeError("Ese premio ya no está disponible", 404);
     if (ownerType === "business" && p.business_id === ownerId) throw new CanjeError("Ese premio es de tu negocio", 409);
     const pBiz = p.business_id ? await db.prepare("SELECT city, active, status FROM businesses WHERE id = ?").get(p.business_id) : null;
     const pCity = p.city || (pBiz && pBiz.city) || null;
@@ -173,6 +181,17 @@ async function canjear(db, ownerType, ownerId, premioId) {
     if (bal.available < p.cost) throw new CanjeError(`Te faltan ${p.cost - bal.available} monedas`, 409);
     if ((await usedThisMonth(db, p.id, ownerType, ownerId)) >= p.monthly_per_person) throw new CanjeError("Ya usaste este premio este mes", 409);
     if (p.monthly_stock != null && (await stockUsedThisMonth(db, p.id)) >= p.monthly_stock) throw new CanjeError("Se acabaron los de este mes", 409);
+
+    if (p.kind === "viaje") {
+      if (ownerType !== "rider") throw new CanjeError("Ese premio es para pasajeros", 409);
+      const c = await db
+        .prepare("INSERT INTO puntos_canjes (premio_id, owner_type, owner_id, cost, status) VALUES (?, ?, ?, ?, 'listo')")
+        .run(p.id, ownerType, ownerId, p.cost);
+      await db
+        .prepare("INSERT INTO puntos_movimientos (owner_type, owner_id, kind, amount, canje_id) VALUES (?, ?, 'canje', ?, ?)")
+        .run(ownerType, ownerId, -p.cost, c.lastInsertRowid);
+      return { ok: true, kind: "viaje", title: p.title, listos: await viajesSinCuota(db, ownerId) };
+    }
 
     if (p.kind === "cuota") {
       if (ownerType !== "driver" || !(p.credit_amount > 0)) throw new CanjeError("Ese premio es para choferes", 409);
@@ -347,14 +366,30 @@ async function aliadosDe(db, city, businessId) {
   return out;
 }
 
-// El premio de MotoVecino para choferes: 500 monedas = 10 viajes sin cuota
-// ($20 de saldo a favor). Se crea al arrancar si no existe.
+// Los premios de MotoVecino (18-dic-2026, decisión del dueño):
+//  - chofer: 500 monedas = $20 de saldo a favor.
+//  - pasajero: 100 monedas = 1 viaje sin la cuota de $2 (hasta 4 al mes).
+// Se crean al arrancar si no existen.
 async function seedPremios(db) {
   await db
     .prepare(
       `INSERT INTO puntos_premios (kind, audience, title, detail, cost, credit_amount, monthly_per_person)
-       SELECT 'cuota', 'driver', '10 viajes sin cuota', 'Tus siguientes 10 viajes no pagan la cuota de $2 (en taxi: $20 menos de comisión).', 500, 20, 2
+       SELECT 'cuota', 'driver', '$20 de saldo a favor', 'Se descuenta solo de lo que entregas a MotoVecino por tus viajes.', 500, 20, 2
        WHERE NOT EXISTS (SELECT 1 FROM puntos_premios WHERE kind = 'cuota')`
+    )
+    .run();
+  // Nombre viejo (nov-2026) → el de ahora. Mismo premio: 500 monedas = $20.
+  await db
+    .prepare(
+      `UPDATE puntos_premios SET title = '$20 de saldo a favor', detail = 'Se descuenta solo de lo que entregas a MotoVecino por tus viajes.'
+       WHERE kind = 'cuota' AND title = '10 viajes sin cuota'`
+    )
+    .run();
+  await db
+    .prepare(
+      `INSERT INTO puntos_premios (kind, audience, title, detail, cost, monthly_per_person)
+       SELECT 'viaje', 'rider', '1 viaje sin la cuota de $2', 'Se aplica solo en tu siguiente viaje en mototaxi: pagas $2 menos.', 100, 4
+       WHERE NOT EXISTS (SELECT 1 FROM puntos_premios WHERE kind = 'viaje')`
     )
     .run();
   // Para negocios (12-nov-2026): visibilidad que da MotoVecino (no cuesta dinero).
@@ -374,4 +409,36 @@ async function seedPremios(db) {
     .run();
 }
 
-module.exports = { catalog, canjear, confirmar, businessSummary, proponer, pausar, aliadosDe, seedPremios, CanjeError, CODE_MIN, MAX_PREMIOS_NEGOCIO };
+// --- "1 viaje sin la cuota de $2" (kind 'viaje') ---
+// Premios 'listo' del pasajero que todavía no están pegados a un viaje vivo
+// (sin viaje, o su viaje se canceló).
+const LIBRE_SQL = `FROM puntos_canjes c JOIN puntos_premios p ON p.id = c.premio_id LEFT JOIN rides r ON r.id = c.ride_id
+  WHERE c.owner_type = 'rider' AND c.owner_id = ? AND c.status = 'listo' AND p.kind = 'viaje' AND (c.ride_id IS NULL OR r.status = 'cancelado')`;
+async function viajesSinCuota(db, riderId) {
+  const r = await db.prepare(`SELECT COUNT(*) AS n ${LIBRE_SQL}`).get(riderId);
+  return Number(r && r.n) || 0;
+}
+// Al pedir un viaje en moto: si el pasajero tiene uno, se pega a este viaje.
+// Regresa true si este viaje va sin cuota. Nunca debe tumbar el pedido.
+async function aplicarViajeSinCuota(db, riderId, rideId) {
+  if (!riderId || !rideId) return false;
+  return db.tx(async () => {
+    await db.prepare("SELECT id FROM riders WHERE id = ? FOR UPDATE").get(riderId);
+    const c = await db.prepare(`SELECT c.id ${LIBRE_SQL} ORDER BY c.id LIMIT 1`).get(riderId);
+    if (!c) return false;
+    await db.prepare("UPDATE puntos_canjes SET ride_id = ? WHERE id = ?").run(rideId, c.id);
+    await db.prepare("UPDATE rides SET sin_cuota = 1 WHERE id = ?").run(rideId);
+    return true;
+  });
+}
+// Al terminar el viaje: el premio queda 'usado'. Si por algo ya no estaba
+// pegado a este viaje, el viaje vuelve a pagar cuota normal (nunca gratis sin premio).
+async function usarViajeSinCuota(db, rideId) {
+  const u = await db
+    .prepare("UPDATE puntos_canjes SET status = 'usado', used_at = datetime('now') WHERE ride_id = ? AND status = 'listo'")
+    .run(rideId);
+  if (!u.changes) await db.prepare("UPDATE rides SET sin_cuota = 0 WHERE id = ? AND sin_cuota = 1").run(rideId);
+  return u.changes > 0;
+}
+
+module.exports = { viajesSinCuota, aplicarViajeSinCuota, usarViajeSinCuota, catalog, canjear, confirmar, businessSummary, proponer, pausar, aliadosDe, seedPremios, CanjeError, CODE_MIN, MAX_PREMIOS_NEGOCIO };
