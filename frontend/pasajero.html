@@ -4529,9 +4529,10 @@ function renderAgreedPrice(agreedPrice) {
     const premio = ride && ride.ride_type !== "taxi" && Number(ride.sin_cuota) === 1;
     box.innerHTML = premio ? `
       <div class="agreed-box">
-        <div class="lbl">Pagas con tu premio de Monedas</div>
-        <div class="amt">$${Math.max(0, agreedPrice - SERVICE_FEE)}<span class="mxn">MXN</span> <s style="font-size:15px;font-weight:600;opacity:.55">$${agreedPrice}</s></div>
-        <div class="lbl">🪙 Sin la cuota de $${SERVICE_FEE}. Tu chofer ya lo sabe.</div>
+        <div><div class="lbl">🪙 Pagas con tu premio de Monedas</div>
+          <div class="lbl" style="font-weight:500;margin-top:2px">Sin la cuota de $${SERVICE_FEE} · tu chofer ya lo sabe</div></div>
+        <div class="amt" style="text-align:right;flex-shrink:0;margin-left:10px">$${Math.max(0, agreedPrice - SERVICE_FEE)}<span class="mxn">MXN</span>
+          <div style="font-size:13px;font-weight:600;opacity:.55"><s>$${agreedPrice}</s></div></div>
       </div>` : `
       <div class="agreed-box">
         <div class="lbl">Precio acordado</div>
