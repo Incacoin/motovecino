@@ -20,13 +20,26 @@
 .mvm-hero{position:relative;margin-top:10px;padding:22px 20px 20px;border-radius:26px;overflow:hidden;
  background:radial-gradient(120% 90% at 85% 0%,rgba(250,204,21,.16),transparent 55%),linear-gradient(160deg,#10151b,#0b0f14);
  border:1px solid rgba(250,204,21,.22)}
-.mvm-coin{position:absolute;right:8px;top:6px;width:132px;height:160px;pointer-events:none}
-.mvm-coin img{width:100%;height:100%;object-fit:contain;display:block;filter:drop-shadow(0 10px 24px rgba(0,0,0,.55)) drop-shadow(0 0 22px rgba(250,204,21,.18));
- animation:mvmIn 1.1s cubic-bezier(.2,.8,.2,1) .1s both,mvmFloat 3.2s ease-in-out 1.2s 3}
-@keyframes mvmIn{from{transform:translateY(-14px) scale(.7) rotate(-8deg);opacity:0}to{transform:none;opacity:1}}
-@keyframes mvmFloat{0%,100%{transform:none}50%{transform:translateY(-5px)}}
+.mvm-coin{position:absolute;right:8px;top:6px;width:132px;height:160px;pointer-events:none;perspective:520px}
+.mvm-c{position:absolute;transform-style:preserve-3d}
+.mvm-c.b{width:78px;height:78px;right:2px;top:0}
+.mvm-c.f{width:110px;height:110px;left:4px;top:44px}
+.mvm-in{position:relative;width:100%;height:100%;transform-style:preserve-3d;transform:rotateY(-30deg) rotateX(14deg);
+ animation:mvmSpin 1.5s cubic-bezier(.18,.85,.25,1) .15s both,mvmTilt 5.5s ease-in-out 1.7s infinite}
+.mvm-c.b .mvm-in{animation-delay:.4s,2.4s}
+.mvm-in img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block;backface-visibility:visible}
+.mvm-in img.e1{transform:translateZ(-2px);filter:brightness(.62)}
+.mvm-in img.e2{transform:translateZ(-4px);filter:brightness(.5)}
+.mvm-in img.e3{transform:translateZ(-6px);filter:brightness(.38) drop-shadow(0 12px 18px rgba(0,0,0,.6))}
+.mvm-shine{position:absolute;inset:0;transform:translateZ(.5px);pointer-events:none;
+ -webkit-mask:url(icons/moneda-mv.webp?v=4) center/contain no-repeat;mask:url(icons/moneda-mv.webp?v=4) center/contain no-repeat;
+ background:linear-gradient(115deg,transparent 38%,rgba(255,250,220,.75) 50%,transparent 62%) no-repeat;background-size:260% 100%;background-position:160% 0;
+ animation:mvmShine 5s ease-in-out 1.6s infinite}
+@keyframes mvmSpin{from{transform:translateY(-34px) rotateY(-750deg) rotateX(14deg) scale(.55);opacity:0}35%{opacity:1}to{transform:rotateY(-30deg) rotateX(14deg);opacity:1}}
+@keyframes mvmTilt{0%,100%{transform:rotateY(-30deg) rotateX(14deg) translateY(0)}50%{transform:rotateY(-16deg) rotateX(9deg) translateY(-5px)}}
+@keyframes mvmShine{0%,55%{background-position:160% 0}85%,100%{background-position:-60% 0}}
 .mvm-lab,.mvm-bal{max-width:calc(100% - 118px)}
-@media (prefers-reduced-motion:reduce){.mvm-coin img{animation:none}}
+@media (prefers-reduced-motion:reduce){.mvm-in,.mvm-shine{animation:none}}
 .mvm-lab{font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#facc15}
 .mvm-bal{font-size:54px;font-weight:800;letter-spacing:-.04em;line-height:1;margin-top:8px}
 .mvm-bal small{font-size:17px;font-weight:600;color:#a3abb7;letter-spacing:0;margin-left:6px}
@@ -296,7 +309,7 @@
     return `<div class="mvm-wrap">
 <div class="mvm-top"><button class="mvm-back" data-close aria-label="Regresar">‹</button><h2>${biz ? "Monedas de tu negocio" : "Mis monedas"}</h2></div>
 <div class="mvm-hero${biz ? " biz" : ""}">
-  <div class="mvm-coin"><img src="icons/monedas-mv-par.webp?v=4" alt="Monedas MotoVecino: frente y reverso" width="132" height="160"></div>
+  <div class="mvm-coin" role="img" aria-label="Monedas MotoVecino"><div class="mvm-c b"><div class="mvm-in"><img class="e3" src="icons/moneda-mv.webp?v=4" alt=""><img class="e2" src="icons/moneda-mv.webp?v=4" alt=""><img class="e1" src="icons/moneda-mv.webp?v=4" alt=""><img src="icons/moneda-mv.webp?v=4" alt=""><span class="mvm-shine"></span></div></div><div class="mvm-c f"><div class="mvm-in"><img class="e3" src="icons/moneda-mv.webp?v=4" alt=""><img class="e2" src="icons/moneda-mv.webp?v=4" alt=""><img class="e1" src="icons/moneda-mv.webp?v=4" alt=""><img src="icons/moneda-mv.webp?v=4" alt=""><span class="mvm-shine"></span></div></div></div>
   <div class="mvm-lab">Monedas MotoVecino</div>
   <div class="mvm-bal">${fmtN(d.balance)}<small>monedas</small></div>
   ${biz ? `<div class="mvm-bizsub">+${fmtN(pt.negocio)} por cada envío entregado</div>` + (d.destacadoHasta ? `<div class="mvm-dest">⭐ Destacado hasta el ${esc(fmtDia(d.destacadoHasta))}</div>` : "")
