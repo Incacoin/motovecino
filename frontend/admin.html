@@ -4557,6 +4557,15 @@ async function loadRides() {
   renderRideRows(await res.json());
 }
 
+// Hora del viaje en hora de Yucatán (11-dic). La base guarda UTC (6 h
+// adelante); si llega en otro formato se muestra tal cual con «(hora UTC)».
+function rideLocalTime(utc) {
+  if (!utc) return "";
+  const d = new Date(String(utc).replace(" ", "T") + (/[zZ]|[+-]\d\d:?\d\d$/.test(String(utc)) ? "" : "Z"));
+  if (isNaN(d)) return utc + " (hora UTC)";
+  return d.toLocaleString("es-MX", { timeZone: "America/Merida", day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" }) + " (hora de Yucatán)";
+}
+
 // Buscar viaje por número (14-oct): quejas y sugerencias llegan con "(viaje #N)".
 async function searchRideById() {
   const id = Number(document.getElementById("rideSearchInput").value);
@@ -4578,7 +4587,7 @@ async function searchRideById() {
   box.innerHTML = `<table style="font-size:14px;border-collapse:collapse;">
     ${row("Viaje", `#${r.id} · ${escapeHtml(r.city)} · ${r.ride_type === "taxi" ? "Taxi" : "Mototaxi"}${r.service_kind && r.service_kind !== "pasaje" ? " · " + escapeHtml(r.service_kind) : ""}`)}
     ${row("Estado", escapeHtml(status) + (r.cancelled_by ? ` (canceló: ${escapeHtml(r.cancelled_by)}${r.cancel_reason ? " · " + escapeHtml(r.cancel_reason) : ""})` : ""))}
-    ${row("Fecha", escapeHtml(r.created_at || "") + " (hora UTC)")}
+    ${row("Fecha", escapeHtml(rideLocalTime(r.created_at)))}
     ${row("Pasajero", `${escapeHtml(r.rider_name || "")}${r.rider_phone ? " · " + escapeHtml(r.rider_phone) : ""}${r.rider_trips != null ? ` · ${r.rider_trips} viajes` : ""}`)}
     ${row("Para", r.for_name ? escapeHtml(r.for_name) + (r.for_note ? " · " + escapeHtml(r.for_note) : "") : "")}
     ${row("Chofer", r.driver_name ? `${escapeHtml(r.driver_name)}${r.driver_phone ? " · " + escapeHtml(r.driver_phone) : ""}${r.driver_vehicle ? " · " + escapeHtml(r.driver_vehicle) : ""}` : "Sin chofer")}
