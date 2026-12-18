@@ -552,7 +552,7 @@ function monedasNegocioCard(m) {
   const vence = m.vence && m.vence.dias <= 30 ? `<div style="font-size:12px;color:var(--gold);margin-top:4px">⌛ Se vencen en ${Number(m.vence.dias)} días si no pides envíos</div>` : "";
   return `<button onclick="abrirMonedasNegocio()" style="all:unset;box-sizing:border-box;cursor:pointer;display:flex;gap:14px;align-items:center;width:100%;padding:14px;margin:2px 0 14px;border-radius:18px;
       background:linear-gradient(135deg,rgba(250,204,21,.16),rgba(250,204,21,.03) 60%);border:1px solid rgba(250,204,21,.45)">
-    <img src="icons/monedas-mv-par.webp?v=2" alt="" width="58" height="70" style="flex-shrink:0;filter:drop-shadow(0 6px 14px rgba(0,0,0,.45))">
+    <img src="icons/monedas-mv-par.webp?v=4" alt="" width="58" height="70" style="flex-shrink:0;filter:drop-shadow(0 6px 14px rgba(0,0,0,.45))">
     <div style="flex:1;min-width:0">
       <div style="font-size:11.5px;font-weight:800;letter-spacing:.12em;color:var(--gold)">MONEDAS DE TU NEGOCIO</div>
       <div style="font-size:28px;font-weight:900;line-height:1.1;color:var(--text)">${n.toLocaleString("es-MX")} <span style="font-size:14px;font-weight:700;color:var(--dim)">monedas</span></div>

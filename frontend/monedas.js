@@ -190,7 +190,7 @@
     const rows = c.premios.map((p) => `<div class="mvm-pz">
   <div class="ic">${p.kind === "viaje" ? "🛺" : p.kind === "cuota" ? "🛵" : p.kind === "destacado" ? "⭐" : p.kind === "servicio" ? "📣" : "🎁"}</div>
   <div class="t"><b>${esc(p.title)}</b>${p.detail ? `<span>${esc(p.detail)}</span>` : ""}${p.business ? `<em>En ${esc(p.business)}</em>` : ""}</div>
-  <div class="r"><div class="cost"><img src="icons/moneda-mv-chica.webp?v=2" alt="" width="18" height="18">${fmtN(p.cost)}</div>
+  <div class="r"><div class="cost"><img src="icons/moneda-mv-chica.webp?v=4" alt="" width="18" height="18">${fmtN(p.cost)}</div>
   ${p.blocked ? `<button class="mvm-btn" disabled>Canjear</button><span class="mvm-why">${WHY[p.blocked](p)}</span>`
     : `<button class="mvm-btn" data-canje="${p.id}">Canjear</button>`}</div>
 </div>`).join("");
@@ -281,7 +281,7 @@
         : m.serviceKind === "mandado" ? "Mandado"
         : m.serviceKind === "domicilio" ? "Envío a domicilio"
         : m.rideType === "taxi" ? "Viaje en taxi" : "Viaje en mototaxi";
-      return `<div class="mvm-mv"><div class="ic">${m.kind === "vencidas" ? "⌛" : neg ? "🎁" : `<img src="icons/moneda-mv-chica.webp?v=2" alt="" width="36" height="36">`}</div><div class="t"><b>${title}</b><span>${esc(fmtDate(m.createdAt))}</span></div>
+      return `<div class="mvm-mv"><div class="ic">${m.kind === "vencidas" ? "⌛" : neg ? "🎁" : `<img src="icons/moneda-mv-chica.webp?v=4" alt="" width="36" height="36">`}</div><div class="t"><b>${title}</b><span>${esc(fmtDate(m.createdAt))}</span></div>
 <div class="a${neg ? " neg" : ""}">${neg ? "" : "+"}${fmtN(m.amount)}</div></div>`;
     }).join("");
     const biz = who.type === "business";
@@ -296,7 +296,7 @@
     return `<div class="mvm-wrap">
 <div class="mvm-top"><button class="mvm-back" data-close aria-label="Regresar">‹</button><h2>${biz ? "Monedas de tu negocio" : "Mis monedas"}</h2></div>
 <div class="mvm-hero${biz ? " biz" : ""}">
-  <div class="mvm-coin"><img src="icons/monedas-mv-par.webp?v=2" alt="Monedas MotoVecino: frente y reverso" width="132" height="160"></div>
+  <div class="mvm-coin"><img src="icons/monedas-mv-par.webp?v=4" alt="Monedas MotoVecino: frente y reverso" width="132" height="160"></div>
   <div class="mvm-lab">Monedas MotoVecino</div>
   <div class="mvm-bal">${fmtN(d.balance)}<small>monedas</small></div>
   ${biz ? `<div class="mvm-bizsub">+${fmtN(pt.negocio)} por cada envío entregado</div>` + (d.destacadoHasta ? `<div class="mvm-dest">⭐ Destacado hasta el ${esc(fmtDia(d.destacadoHasta))}</div>` : "")
@@ -365,7 +365,7 @@ ${premiosHtml(d.canje)}
     if (d && d.active) {
       remember(who, d.earned ?? d.balance, true);
       // Se baja de una vez la moneda chica (5 KB) para que el aviso salga al instante.
-      try { new Image().src = "icons/moneda-mv-chica.webp?v=2"; } catch {}
+      try { new Image().src = "icons/moneda-mv-chica.webp?v=4"; } catch {}
       onActive && onActive(d);
     }
     return d;
@@ -389,7 +389,7 @@ ${premiosHtml(d.canje)}
     const g = d && d.canje ? nextGoal(d.canje) : null;
     const t = document.createElement("div");
     t.className = "mvm-toast" + (g ? " meta" : "");
-    t.innerHTML = `<img src="icons/moneda-mv-chica.webp?v=2" alt="" width="36" height="36"><span>+${fmtN(n)} monedas MotoVecino${g ? `<small>${esc(goalText(g, false))}</small>` : ""}</span>`;
+    t.innerHTML = `<img src="icons/moneda-mv-chica.webp?v=4" alt="" width="36" height="36"><span>+${fmtN(n)} monedas MotoVecino${g ? `<small>${esc(goalText(g, false))}</small>` : ""}</span>`;
     document.body.appendChild(t);
     requestAnimationFrame(() => t.classList.add("on"));
     setTimeout(() => { t.classList.remove("on"); setTimeout(() => t.remove(), 400); }, 3200);
