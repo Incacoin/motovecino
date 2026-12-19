@@ -208,6 +208,46 @@ async function main() {
   if (guard === undefined) delete process.env.PUNTOS_NEGOCIOS; else process.env.PUNTOS_NEGOCIOS = guard;
   await db.prepare("DELETE FROM puntos_premios WHERE id = ?").run(pz.lastInsertRowid);
 
+  // ---------- Fecha de fin (18-dic): ganar hasta 31-mar-2027, canjear hasta 30-abr-2027 ----------
+  {
+    const P = require("../puntos");
+    const PP = require("../puntosPremios");
+    const f = P.finInfo();
+    check("fin: ganar hasta el 31 de marzo de 2027", f.ganarHasta === "31 de marzo de 2027", f);
+    check("fin: canjear hasta el 30 de abril de 2027", f.canjeHasta === "30 de abril de 2027", f);
+    check("fin: 31-mar 23:59 en Yucatán todavía da monedas", P.ganarAbierto(Date.parse("2027-04-01T05:59:00Z")) === true);
+    check("fin: 1-abr 00:00 en Yucatán ya no da", P.ganarAbierto(Date.parse("2027-04-01T06:00:00Z")) === false);
+    check("fin: 30-abr todavía se canjea", P.canjeAbierto(Date.parse("2027-05-01T05:59:00Z")) === true && P.canjeAbierto(Date.parse("2027-05-01T06:00:00Z")) === false);
+    const s0 = await summ("rider", rider);
+    check("Mis monedas trae la fecha de fin", s0 && s0.fin && s0.fin.ganarHasta === "31 de marzo de 2027", s0 && s0.fin);
+    // Pasajero y chofer nuevos (sin topes del día). Antes de la fecha sí da monedas.
+    const r9 = await mkRider("981");
+    const d9 = await mkDriver("982");
+    const rf = await pedir(r9);
+    const dn = await terminar(rf.data.id, d9);
+    check("fin: viaje para la prueba se completa", dn.status === 200, dn);
+    check("fin: antes de la fecha el viaje sí da monedas", dn.data && dn.data.coinsEarned === 10, dn.data);
+    // Simula que ya pasó la fecha (solo en este proceso de prueba).
+    const gG = process.env.PUNTOS_FIN_GANAR, gC = process.env.PUNTOS_FIN_CANJE;
+    process.env.PUNTOS_FIN_GANAR = "2020-01-01T00:00:00Z";
+    process.env.PUNTOS_FIN_CANJE = "2020-01-01T00:00:00Z";
+    await db.prepare("DELETE FROM puntos_movimientos WHERE ride_id = ?").run(rf.data.id);
+    await db.prepare("UPDATE rides SET puntos_revisado = 0 WHERE id = ?").run(rf.data.id);
+    const aw = await P.awardRide(db, rf.data.id);
+    check("fin: después del 31-mar el viaje no da monedas", aw.rider === 0 && aw.driver === 0, aw);
+    let msg = "";
+    try { await PP.canjear(db, "rider", rider.id, premio.id); } catch (e) { msg = e.message; }
+    check("fin: después del 30-abr no se puede canjear", /terminó/.test(msg), msg);
+    const catFin = await PP.catalog(db, "rider", rider.id);
+    check("fin: los premios salen apagados («Terminó la promoción»)", catFin.premios.length > 0 && catFin.premios.every((p) => p.blocked === "fin"), catFin.premios.map((p) => p.blocked));
+    const vf = await P.vencerMonedas(db, null);
+    check("fin: ya no se avisa ni se vencen monedas", vf.avisos === 0 && vf.vencidas === 0, vf);
+    const sf = await P.summary(db, "rider", rider.id);
+    check("fin: sin aviso de «se vencen»", sf.vence === null && sf.fin.ganarAbierto === false, { vence: sf.vence, fin: sf.fin });
+    if (gG === undefined) delete process.env.PUNTOS_FIN_GANAR; else process.env.PUNTOS_FIN_GANAR = gG;
+    if (gC === undefined) delete process.env.PUNTOS_FIN_CANJE; else process.env.PUNTOS_FIN_CANJE = gC;
+  }
+
   console.log(`\n${pass} bien, ${fail} mal`);
   await db.close();
   process.exit(fail ? 1 : 0);

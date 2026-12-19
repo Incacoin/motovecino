@@ -2,7 +2,7 @@
 // pasajero y el chofer. La usan pasajero.html y chofer.html:
 //   MVMonedas.check(who, onActive)  → pregunta si están prendidas y muestra la fila del menú
 //   MVMonedas.open(who)             → abre la pantalla
-//   MVMonedas.celebrate(n)          → aviso "+10 monedas" al terminar un viaje
+//   MVMonedas.celebrate(n)          → la moneda cae girando al centro con "+10" al terminar un viaje
 // who = { type: "rider" | "driver" | "business", phone, pin } (negocio = teléfono y PIN de su dueño).
 // Si el servidor tiene las monedas apagadas (PUNTOS_ACTIVOS), no se muestra nada.
 (function () {
@@ -121,6 +121,37 @@
  background:linear-gradient(135deg,rgba(250,204,21,.12),rgba(250,204,21,.03));border:1px solid rgba(250,204,21,.4);font-size:13.5px;line-height:1.4}
 .mvm-vence .ic{flex-shrink:0;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:rgba(250,204,21,.18);color:#facc15}
 .mvm-vence b{color:#fff}
+.mvm-fin{margin-top:12px;padding:11px 14px;border-radius:14px;background:rgba(250,204,21,.07);border:1px solid rgba(250,204,21,.28);font-size:13px;line-height:1.4;color:#d7dbe0}
+.mvm-fin b{color:#facc15}
+/* Al terminar el viaje: la moneda cae girando al centro (18-dic-2026) */
+.mvm-win{position:fixed;inset:0;z-index:10002;display:grid;place-items:center;background:rgba(4,6,9,.62);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);
+ opacity:0;transition:opacity .3s;pointer-events:none}
+.mvm-win.on{opacity:1}
+.mvm-win.off{opacity:0}
+.mvm-win-box{position:relative;display:flex;flex-direction:column;align-items:center;text-align:center;padding:0 24px}
+.mvm-win-glow{position:absolute;left:50%;top:95px;width:300px;height:300px;margin:-150px 0 0 -150px;border-radius:50%;
+ background:radial-gradient(circle,rgba(250,204,21,.45),rgba(250,204,21,.08) 45%,transparent 70%);animation:mvmGlow 1.6s ease-out .55s both}
+.mvm-win-ring{position:absolute;left:50%;top:95px;width:180px;height:180px;margin:-90px 0 0 -90px;border-radius:50%;border:3px solid rgba(250,214,90,.9);
+ opacity:0;animation:mvmRing .9s ease-out .95s}
+.mvm-win-coin{position:relative;width:190px;height:190px;perspective:700px}
+.mvm-win-coin .mvm-in{animation:mvmDrop 1.25s cubic-bezier(.2,.9,.25,1) both,mvmTilt 4s ease-in-out 1.3s infinite}
+.mvm-win-coin .mvm-in img.e1{transform:translateZ(-3px)}.mvm-win-coin .mvm-in img.e2{transform:translateZ(-6px)}.mvm-win-coin .mvm-in img.e3{transform:translateZ(-9px)}
+.mvm-win-coin .mvm-shine{animation:mvmShine 2.4s ease-in-out 1.1s infinite}
+.mvm-win-n{margin-top:18px;font-size:54px;font-weight:900;letter-spacing:-.04em;line-height:1;color:#facc15;text-shadow:0 4px 24px rgba(250,204,21,.45);
+ animation:mvmUp .5s cubic-bezier(.2,.9,.3,1.3) 1s both}
+.mvm-win-t{margin-top:6px;font-size:17px;font-weight:800;color:#fff;animation:mvmUp .5s ease-out 1.15s both}
+.mvm-win-g{margin-top:12px;max-width:290px;padding:8px 14px;border-radius:12px;background:rgba(250,204,21,.12);border:1px solid rgba(250,204,21,.4);font-size:13.5px;font-weight:600;color:#fff;
+ animation:mvmUp .5s ease-out 1.3s both}
+.mvm-win-g b{color:#facc15}
+.mvm-win i{position:absolute;left:50%;top:95px;width:8px;height:8px;margin:-4px;border-radius:50%;background:#ffe28a;box-shadow:0 0 12px 3px rgba(255,210,90,.8);
+ opacity:0;animation:mvmSpark .9s ease-out 1s both}
+@keyframes mvmDrop{0%{transform:translateY(-70vh) rotateY(-1440deg) rotateX(30deg) scale(.6);opacity:0}12%{opacity:1}
+ 78%{transform:translateY(8px) rotateY(-40deg) rotateX(16deg) scale(1.04)}100%{transform:rotateY(-30deg) rotateX(14deg) scale(1)}}
+@keyframes mvmGlow{from{transform:scale(.3);opacity:0}to{transform:scale(1);opacity:1}}
+@keyframes mvmRing{0%{transform:scale(.7);opacity:.9}100%{transform:scale(1.9);opacity:0}}
+@keyframes mvmUp{from{transform:translateY(14px) scale(.9);opacity:0}to{transform:none;opacity:1}}
+@keyframes mvmSpark{0%{transform:translate(0,0) scale(1);opacity:1}100%{transform:translate(var(--x),var(--y)) scale(.3);opacity:0}}
+@media (prefers-reduced-motion:reduce){.mvm-win-coin .mvm-in,.mvm-win-coin .mvm-shine,.mvm-win-glow,.mvm-win-n,.mvm-win-t,.mvm-win-g{animation:none}.mvm-win i,.mvm-win-ring{display:none}}
 `;
 
   let styled = false;
@@ -191,10 +222,18 @@
   const WHY = {
     nivel: (p) => `Desde nivel ${esc(p.minLevel)}`,
     codigo: () => "Tu código está arriba",
+    fin: () => "Terminó la promoción",
     mes: () => "Ya lo usaste este mes",
     agotado: () => "Se acabaron los de este mes",
     monedas: (p) => `Te faltan ${fmtN(p.faltan)}`,
   };
+  // Fecha de fin de la promoción (la manda el servidor, puntos.js finInfo).
+  function finHtml(f) {
+    if (!f) return "";
+    if (f.ganarAbierto) return `<div class="mvm-fin">📅 Promoción válida hasta el <b>${esc(f.ganarHasta)}</b>. Puedes canjear tus monedas hasta el ${esc(f.canjeHasta)}.</div>`;
+    if (f.canjeAbierto) return `<div class="mvm-fin">📅 La promoción terminó el ${esc(f.ganarHasta)}: los viajes ya no dan monedas. <b>Canjea las tuyas antes del ${esc(f.canjeHasta)}.</b></div>`;
+    return `<div class="mvm-fin">📅 La promoción de monedas terminó. Gracias por viajar con MotoVecino.</div>`;
+  }
   function premiosHtml(c) {
     const note = `<div class="mvm-note">Las monedas son un premio por usar MotoVecino: no se venden ni se cambian por dinero.</div>`;
     if (!c || !c.premios || !c.premios.length) {
@@ -319,6 +358,7 @@
   ${(() => { const g = nextGoal(d.canje); return g ? `<div class="mvm-goal">🎁 ${goalText(g, true)}</div>` : ""; })()}
 </div>
 ${vence}
+${finHtml(d.fin)}
 <div class="mvm-card"><h3>Cómo ganas monedas</h3>
   ${how}
   <div class="mvm-note">Ganas monedas ${role}. Cuentan hasta ${d.dailyCap} ${biz ? "envíos" : "viajes"} al día (hoy llevas ${d.todayTrips}). Se vencen solo si no usas la app en ${d.venceMeses || 3} meses.</div>
@@ -400,12 +440,23 @@ ${premiosHtml(d.canje)}
     if (n <= 0) return;
     style();
     const g = d && d.canje ? nextGoal(d.canje) : null;
-    const t = document.createElement("div");
-    t.className = "mvm-toast" + (g ? " meta" : "");
-    t.innerHTML = `<img src="icons/moneda-mv-chica.webp?v=4" alt="" width="36" height="36"><span>+${fmtN(n)} monedas MotoVecino${g ? `<small>${esc(goalText(g, false))}</small>` : ""}</span>`;
-    document.body.appendChild(t);
-    requestAnimationFrame(() => t.classList.add("on"));
-    setTimeout(() => { t.classList.remove("on"); setTimeout(() => t.remove(), 400); }, 3200);
+    // La moneda cae girando al centro, brilla y sale "+10". Se quita sola; no
+    // atrapa toques (debajo puede estar «Aceptar» de un viaje nuevo o la calificación).
+    const img = `<img src="icons/moneda-mv.webp?v=4" alt="">`;
+    const sparks = [[-120, -70], [115, -85], [-140, 40], [140, 30], [-60, -130], [70, -125], [-95, 110], [100, 105]]
+      .map(([x, y]) => `<i style="--x:${x}px;--y:${y}px"></i>`).join("");
+    const w = document.createElement("div");
+    w.className = "mvm-win";
+    w.setAttribute("role", "status");
+    w.innerHTML = `<div class="mvm-win-box"><div class="mvm-win-glow"></div><div class="mvm-win-ring"></div>${sparks}
+<div class="mvm-win-coin"><div class="mvm-in"><img class="e3" src="icons/moneda-mv.webp?v=4" alt=""><img class="e2" src="icons/moneda-mv.webp?v=4" alt=""><img class="e1" src="icons/moneda-mv.webp?v=4" alt="">${img}<span class="mvm-shine"></span></div></div>
+<div class="mvm-win-n">+${fmtN(n)}</div><div class="mvm-win-t">monedas MotoVecino</div>
+${g ? `<div class="mvm-win-g">🎁 ${goalText(g, true)}</div>` : ""}</div>`;
+    let gone = false;
+    const close = () => { if (gone) return; gone = true; w.classList.add("off"); setTimeout(() => w.remove(), 320); };
+    document.body.appendChild(w);
+    requestAnimationFrame(() => w.classList.add("on"));
+    setTimeout(close, g ? 3600 : 3000);
   }
 
   // Pasajero: el aviso del viaje terminado no trae cuánto ganó; se compara el

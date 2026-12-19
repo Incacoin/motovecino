@@ -44,6 +44,25 @@ const PUNTOS = {
 };
 
 const isOn = () => process.env.PUNTOS_ACTIVOS === "1";
+
+// Fecha de fin (18-dic-2026, decisión del dueño): los viajes dan monedas hasta
+// el 31-mar-2027 (fin del día en Yucatán) y se pueden canjear un mes más, hasta
+// el 30-abr-2027. Los premios ya canjeados se respetan siempre. Para alargar la
+// promoción: PUNTOS_FIN_GANAR / PUNTOS_FIN_CANJE en Render (fecha ISO en UTC).
+const FIN_DEF = { ganar: "2027-04-01T06:00:00Z", canje: "2027-05-01T06:00:00Z" };
+function finMs(k) {
+  const v = Date.parse(process.env[k === "ganar" ? "PUNTOS_FIN_GANAR" : "PUNTOS_FIN_CANJE"] || "");
+  return Number.isFinite(v) ? v : Date.parse(FIN_DEF[k]);
+}
+const ganarAbierto = (atMs = Date.now()) => atMs < finMs("ganar");
+const canjeAbierto = (atMs = Date.now()) => atMs < finMs("canje");
+// "31 de marzo de 2027": el último día (en Yucatán) antes del fin.
+function finTexto(k) {
+  return new Date(finMs(k) - 1).toLocaleDateString("es-MX", { timeZone: "America/Merida", day: "numeric", month: "long", year: "numeric" });
+}
+function finInfo() {
+  return { ganarHasta: finTexto("ganar"), canjeHasta: finTexto("canje"), ganarAbierto: ganarAbierto(), canjeAbierto: canjeAbierto() };
+}
 // Monedas de NEGOCIOS (ganar por envíos, destacado, premios de aliados):
 // apagadas aunque las monedas estén prendidas. 18-dic-2026 el dueño decidió
 // empezar solo con pasajeros y choferes. Se prende con PUNTOS_NEGOCIOS=1.
@@ -136,6 +155,10 @@ async function awardRideInner(db, rideId) {
     )
     .get(rideId);
   if (!ride || ride.status !== "completado" || !ride.driver_id) return none;
+  // Terminó la promoción: cuenta la hora en que terminó el viaje (el repaso
+  // de cada hora puede llegar después de medianoche para un viaje del 31-mar).
+  const doneMs = Date.parse(String(ride.completed_at || "").replace(" ", "T") + "Z");
+  if (!ganarAbierto(Number.isFinite(doneMs) ? doneMs : Date.now())) return none;
   if (!["pasaje", "domicilio", "mandado"].includes(ride.service_kind || "pasaje")) return none;
   if (viajeNoValido(ride)) return none;
 
@@ -235,7 +258,9 @@ const OWNER_LOCK = { rider: "riders", driver: "drivers", business: "businesses" 
 // Corre cada hora: avisa (una vez) a quien le faltan AVISO_DIAS o menos, y vence
 // a quien ya pasó VENCE_DIAS. No vence si tiene un código de canje vivo.
 async function vencerMonedas(db, push) {
-  if (!isOn()) return { avisos: 0, vencidas: 0 };
+  // Terminada la promoción (31-mar) ya no se avisa ni se vence: un viaje ya no
+  // "salva" las monedas y lo que queda se canjea hasta el 30-abr.
+  if (!isOn() || !ganarAbierto()) return { avisos: 0, vencidas: 0 };
   const owners = await db
     .prepare(
       `SELECT o.* FROM (
@@ -337,8 +362,9 @@ async function summary(db, ownerType, ownerId) {
     todayTrips: await earnedToday(db, ownerType, ownerId),
     dailyCap: ownerType === "business" ? PUNTOS.NEGOCIO_DAILY_CAP : PUNTOS.DAILY_CAP,
     perTrip: { moto: PUNTOS.MOTO, taxi: PUNTOS.TAXI, envio: PUNTOS.ENVIO, negocio: PUNTOS.NEGOCIO },
-    vence: venceInfo(await lastActivity(db, ownerType, ownerId), balance),
+    vence: ganarAbierto() ? venceInfo(await lastActivity(db, ownerType, ownerId), balance) : null,
     venceMeses: Math.round(PUNTOS.VENCE_DIAS / 30),
+    fin: finInfo(),
     moves,
     // Parte 2: su billetera en la blockchain (null si esa parte está apagada).
     wallet: await walletInfo(db, ownerType, ownerId).catch(() => null),
@@ -371,4 +397,4 @@ function startPuntosRepaso(db) {
   }, 60 * 60 * 1000);
 }
 
-module.exports = { PUNTOS, isOn, negociosOn, awardRide, summary, levelOf, viajeNoValido, metrosEntre, repasoPuntos, startPuntosRepaso, vencerMonedas, venceInfo };
+module.exports = { PUNTOS, isOn, negociosOn, ganarAbierto, canjeAbierto, finInfo, awardRide, summary, levelOf, viajeNoValido, metrosEntre, repasoPuntos, startPuntosRepaso, vencerMonedas, venceInfo };

@@ -23,7 +23,7 @@
 //    dos toques al mismo tiempo no canjean dos veces.
 // Las monedas canjeadas se queman en la blockchain en el envío de la noche (puntosChain.js).
 const crypto = require("node:crypto");
-const { PUNTOS, levelOf, negociosOn } = require("./puntos");
+const { PUNTOS, levelOf, negociosOn, canjeAbierto, finInfo } = require("./puntos");
 const { LOCAL_OFFSET } = require("./earnings");
 
 const CODE_MIN = 15;
@@ -137,7 +137,7 @@ async function catalog(db, ownerType, ownerId, pre) {
     const uso = usos.get(p.id) || { total: 0, mio: 0 };
     const used = uso.mio;
     const stockLeft = p.monthly_stock == null ? null : Math.max(0, p.monthly_stock - uso.total);
-    const blocked = conCodigo.has(p.id) ? "codigo" : ownerType !== "business" && lvl < p.min_level ? "nivel" : used >= p.monthly_per_person ? "mes" : stockLeft === 0 ? "agotado" : bal.available < p.cost ? "monedas" : null;
+    const blocked = !canjeAbierto() ? "fin" : conCodigo.has(p.id) ? "codigo" : ownerType !== "business" && lvl < p.min_level ? "nivel" : used >= p.monthly_per_person ? "mes" : stockLeft === 0 ? "agotado" : bal.available < p.cost ? "monedas" : null;
     out.push({
       id: p.id, kind: p.kind, title: p.title, detail: p.detail, cost: p.cost,
       business: p.business_name || null,
@@ -163,6 +163,8 @@ async function newCode(db) {
 // La persona toca "Canjear".
 async function canjear(db, ownerType, ownerId, premioId) {
   if (!OWNER_TABLE[ownerType]) throw new CanjeError("Tipo de cuenta no válido");
+  // Fin de la promoción (puntos.js): después del 30-abr-2027 ya no se canjea.
+  if (!canjeAbierto()) throw new CanjeError(`El canje de monedas terminó el ${finInfo().canjeHasta}`, 409);
   await expireOld(db, ownerType, ownerId);
   return db.tx(async () => {
     // Bloquea a la persona mientras canjea (dos toques a la vez no pasan los dos).
