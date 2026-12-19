@@ -44,6 +44,7 @@
   .phoneRow input { flex: 1; }
   .fieldHint { font-size: 12.5px; color: var(--text-dim); line-height: 1.45; margin: 0 0 8px; }
   .fieldHint a { color: var(--accent); }
+  .inePreview { display: none; width: 100%; max-height: 220px; object-fit: contain; border-radius: var(--radius-sm); margin-top: 10px; border: 1px solid var(--border); }
   #photoPreview, #photoPlacaPreview { display: none; width: 100%; max-height: 220px; object-fit: cover; border-radius: var(--radius-sm); margin-top: 10px; border: 1px solid var(--border); }
   #err { color: var(--danger); min-height: 18px; font-size: 13.5px; margin-top: 4px; }
   .legalCheck { display: flex; align-items: flex-start; gap: 8px; font-size: 12.5px; color: var(--text-dim); line-height: 1.5; cursor: pointer; }
@@ -349,6 +350,34 @@
       <p class="camHint" id="photoPlacaCamHint"></p>
       <img id="photoPlacaPreview" />
     </div>
+    <div class="field ineNota">
+      <label>Tu INE</label>
+      <p class="fieldHint">Para confirmar que eres tú. <b>Solo la ve el equipo de MotoVecino</b>: el pasajero nunca la ve. Se borra sola 30 días después de revisar tu solicitud; solo queda anotado que ya la revisamos.</p>
+    </div>
+    <div class="field">
+      <label>INE de frente</label>
+      <p class="fieldHint">Que se lea bien tu nombre y se vea tu foto. Sin reflejos de luz.</p>
+      <input type="file" class="photoInput" id="ineFrente" accept="image/*" capture="environment" onchange="handlePhoto(event, 'ineFrentePreview')" />
+      <input type="file" class="photoInput" id="ineFrenteGal" accept="image/*" onchange="handlePhoto(event, 'ineFrentePreview')" />
+      <div class="photoRow">
+        <label for="ineFrente" class="photoBtn" id="ineFrenteBtn"></label>
+        <label for="ineFrenteGal" class="photoBtn photoGalBtn" id="ineFrenteGalBtn"></label>
+      </div>
+      <p class="camHint" id="ineFrenteCamHint"></p>
+      <img id="ineFrentePreview" class="inePreview" />
+    </div>
+    <div class="field">
+      <label>INE de atrás</label>
+      <p class="fieldHint">La parte de atrás, completa.</p>
+      <input type="file" class="photoInput" id="ineReverso" accept="image/*" capture="environment" onchange="handlePhoto(event, 'ineReversoPreview')" />
+      <input type="file" class="photoInput" id="ineReversoGal" accept="image/*" onchange="handlePhoto(event, 'ineReversoPreview')" />
+      <div class="photoRow">
+        <label for="ineReverso" class="photoBtn" id="ineReversoBtn"></label>
+        <label for="ineReversoGal" class="photoBtn photoGalBtn" id="ineReversoGalBtn"></label>
+      </div>
+      <p class="camHint" id="ineReversoCamHint"></p>
+      <img id="ineReversoPreview" class="inePreview" />
+    </div>
     </div>
     <div class="qs-card">
     <div class="qs-card-h"><span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-4.5-9.5-9A5.5 5.5 0 0 1 12 6a5.5 5.5 0 0 1 9.5 6c-2.5 4.5-9.5 9-9.5 9z"/></svg></span>Contacto de emergencia</div>
@@ -508,6 +537,9 @@ window.addEventListener("message", (e) => {
 
 let photoDataUrl = "";
 let photoPlacaDataUrl = "";
+// INE (19-dic-2026): a propósito NO se guarda en el borrador del celular.
+let ineFrenteDataUrl = "";
+let ineReversoDataUrl = "";
 
 // Ciudad detectada por GPS al momento de aplicar — así el admin ya ve de
 // entrada a qué ciudad pertenece este chofer al revisar la solicitud, en vez
@@ -778,6 +810,17 @@ function updateVehicleLabels() {
 setPhotoBtn(document.getElementById("photoBtn"), "Tomar selfie");
 setPhotoBtn(document.getElementById("photoGalBtn"), "Galería", GAL_SVG);
 setPhotoBtn(document.getElementById("photoPlacaGalBtn"), "Galería", GAL_SVG);
+["ineFrente", "ineReverso"].forEach((k) => {
+  setPhotoBtn(document.getElementById(k + "Btn"), "Tomar foto");
+  setPhotoBtn(document.getElementById(k + "GalBtn"), "Galería", GAL_SVG);
+});
+// Cada foto: su botón de cámara, el de galería, su aviso y dónde se guarda.
+const PHOTO_SLOTS = {
+  photoPreview: { key: "photo", set: (v) => (photoDataUrl = v) },
+  photoPlacaPreview: { key: "photoPlaca", set: (v) => (photoPlacaDataUrl = v) },
+  ineFrentePreview: { key: "ineFrente", set: (v) => (ineFrenteDataUrl = v) },
+  ineReversoPreview: { key: "ineReverso", set: (v) => (ineReversoDataUrl = v) },
+};
 syncVehicleCards();
 updateVehicleLabels();
 
@@ -785,7 +828,7 @@ function handlePhoto(event, previewId) {
   const file = event.target.files[0];
   const err = document.getElementById("err");
   err.textContent = "";
-  const setUrl = previewId === "photoPlacaPreview" ? (v) => (photoPlacaDataUrl = v) : (v) => (photoDataUrl = v);
+  const setUrl = PHOTO_SLOTS[previewId].set;
   camOpening = "";
   if (!file) { saveDraft(); return; } // canceló la cámara: se queda la foto que ya tenía
   const input = event.target;
@@ -805,13 +848,13 @@ function showPhoto(previewId, dataUrl) {
   const preview = document.getElementById(previewId);
   preview.src = dataUrl;
   preview.style.display = "block";
-  const placa = previewId === "photoPlacaPreview";
-  const btn = document.getElementById(placa ? "photoPlacaBtn" : "photoBtn");
-  const gal = document.getElementById(placa ? "photoPlacaGalBtn" : "photoGalBtn");
+  const k = PHOTO_SLOTS[previewId].key;
+  const btn = document.getElementById(k + "Btn");
+  const gal = document.getElementById(k + "GalBtn");
   setPhotoBtn(btn, "✓ Lista · Tomar otra");
   btn.classList.add("done");
   gal.classList.add("done");
-  document.getElementById(placa ? "photoPlacaCamHint" : "photoCamHint").style.display = "none";
+  document.getElementById(k + "CamHint").style.display = "none";
 }
 
 // ---- Borrador (22-nov-2026) ----
@@ -887,9 +930,11 @@ function restoreDraft() {
   if (d.vehicleType) pickVehicle(d.vehicleType);
   if (d.photo) { photoDataUrl = d.photo; showPhoto("photoPreview", d.photo); }
   if (d.photoPlaca) { photoPlacaDataUrl = d.photoPlaca; showPhoto("photoPlacaPreview", d.photoPlaca); }
-  const camLost = (d.cam === "photoPreview" && !d.photo) || (d.cam === "photoPlacaPreview" && !d.photoPlaca);
+  // La INE no va en el borrador: si se perdió al abrir la cámara, también avisa.
+  const camLost = (d.cam === "photoPreview" && !d.photo) || (d.cam === "photoPlacaPreview" && !d.photoPlaca)
+    || d.cam === "ineFrentePreview" || d.cam === "ineReversoPreview";
   if (camLost) {
-    const hint = document.getElementById(d.cam === "photoPlacaPreview" ? "photoPlacaCamHint" : "photoCamHint");
+    const hint = document.getElementById(PHOTO_SLOTS[d.cam].key + "CamHint");
     hint.textContent = "Tu celular cerró la página al abrir la cámara. Toma la foto con la app de cámara de tu celular y luego escógela aquí con «Galería».";
     hint.style.display = "block";
     setTimeout(() => hint.scrollIntoView({ block: "center" }), 300);
@@ -955,7 +1000,8 @@ document.getElementById("formScreen").addEventListener("input", saveDraftSoon);
 document.getElementById("formScreen").addEventListener("change", (e) => { if (e.target.type !== "file") saveDraft(); });
 document.getElementById("photoBtn").addEventListener("click", () => { camOpening = "photoPreview"; saveDraft(); });
 document.getElementById("photoPlacaBtn").addEventListener("click", () => { camOpening = "photoPlacaPreview"; saveDraft(); });
-["photoGalBtn", "photoPlacaGalBtn"].forEach((id) => document.getElementById(id).addEventListener("click", () => { camOpening = ""; saveDraft(); }));
+["ineFrente", "ineReverso"].forEach((k) => document.getElementById(k + "Btn").addEventListener("click", () => { camOpening = k + "Preview"; saveDraft(); }));
+["photoGalBtn", "photoPlacaGalBtn", "ineFrenteGalBtn", "ineReversoGalBtn"].forEach((id) => document.getElementById(id).addEventListener("click", () => { camOpening = ""; saveDraft(); }));
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) { saveDraft(); return; }
   // Regresó y la página sigue viva: la cámara no la cerró.
@@ -1089,6 +1135,11 @@ async function submitApplication() {
     err.textContent = "Falta la foto de ti con tu " + vehicleWord();
     return;
   }
+  if (!ineFrenteDataUrl || !ineReversoDataUrl) {
+    err.textContent = "Falta la foto de tu INE (de frente y de atrás)";
+    document.getElementById(ineFrenteDataUrl ? "ineReversoBtn" : "ineFrenteBtn").scrollIntoView({ behavior: "smooth", block: "center" });
+    return;
+  }
   const emergencyName = document.getElementById("emergencyName").value.trim();
   const emergencyPhone = document.getElementById("emergencyPhone").value.trim();
   if (!emergencyName || !emergencyPhone) {
@@ -1127,7 +1178,7 @@ async function submitApplication() {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      name, phone, photo: photoDataUrl, photoPlaca: photoPlacaDataUrl, acceptedLegal: true,
+      name, phone, photo: photoDataUrl, photoPlaca: photoPlacaDataUrl, ineFrente: ineFrenteDataUrl, ineReverso: ineReversoDataUrl, acceptedLegal: true,
       signature: sigCanvas.toDataURL("image/png"), vehicleType, city: detectedCity,
       grupo: grupoSel ? grupoSel.value : null,
       grupoOtro: otraSel ? grupoOtro : null,

@@ -1104,6 +1104,13 @@
     <div id="driverCityDisplay" style="padding:10px 0;color:var(--accent);font-weight:700;">Tekax</div>
   </div>
   <div id="pendingPhotoPreview" class="pendingPhotoPreview"></div>
+  <div class="field legalField" id="ineRevisadaField" style="display:none">
+    <label class="legalCheck">
+      <input type="checkbox" id="driverIneRevisada" />
+      Revisé su INE: es la misma persona de la selfie y el nombre coincide
+    </label>
+    <button type="button" class="btn-sm" style="margin-top:6px" onclick="viewIne(pendingApplicationId)">🪪 Ver INE</button>
+  </div>
   <div class="field legalField">
     <label class="legalCheck">
       <input type="checkbox" id="driverAcceptedLegal" />
@@ -1784,9 +1791,10 @@ const AUDIT_LABELS = {
   "/admin/drivers/:id/paid-until": "Cambió la fecha de pago",
   "/admin/drivers/:id/vouch": "Avaló a un chofer",
   "/admin/drivers/:id/agrupacion-confirmar": "Confirmó/rechazó la agrupación de un chofer",
-  "/admin/drivers/:id/entrega": "Marcó una entrega a un chofer (QR, tríptico o grupo)",
+  "/admin/drivers/:id/entrega": "Marcó una entrega a un chofer (QR, tríptico, grupo o INE)",
   "/admin/drivers/:id/test-account": "Marcó cuenta de prueba (chofer)",
   "/admin/chofer-solicitudes/:id/dismiss": "Descartó una solicitud",
+  "/admin/chofer-solicitudes/:id/ine": "Vio la INE de una solicitud",
   "/admin/riders/:id/delete": "Eliminó un pasajero",
   "/admin/riders/:id/reset-pin": "Cambió el PIN de un pasajero",
   "/admin/riders/:id/test-account": "Marcó cuenta de prueba (pasajero)",
@@ -2103,7 +2111,8 @@ const PADRON_COLS = {
   invito: ["Lo invitó", (d) => quienInvito(d) || "—"],
 };
 // Entregas (26-nov-2026): [qué, columna, texto]. Solo las ve el admin.
-const ENTREGAS = [["qr", "qr_entregado_at", "QR"], ["triptico", "triptico_entregado_at", "Tríptico"], ["grupo", "grupo_wa_at", "Grupo WhatsApp"]];
+// 19-dic-2026: «INE» = ya vimos su INE (en su solicitud o en persona). Solo queda la fecha.
+const ENTREGAS = [["qr", "qr_entregado_at", "QR"], ["triptico", "triptico_entregado_at", "Tríptico"], ["grupo", "grupo_wa_at", "Grupo WhatsApp"], ["ine", "ine_verificada_at", "INE"]];
 const faltaEntrega = (d) => ENTREGAS.some(([, col]) => !d[col]);
 let padronTab = 0;
 let padronFaltan = false;
@@ -3019,6 +3028,37 @@ function showToast(msg) {
 // nueva con window.open y el celular la bloqueaba con el admin instalado como app.
 // Zoom: pellizcar con dos dedos o doble toque; arrastrar para moverse; ✕ o tocar
 // el fondo para cerrar.
+// INE de una solicitud (19-dic-2026): se pide al servidor solo al tocar
+// «Ver INE» (queda en Movimientos) y no se guarda en el admin.
+async function viewIne(id) {
+  if (!id) return;
+  const res = await fetch(API + `/api/admin/chofer-solicitudes/${id}/ine`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ adminPin }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) { showToast(data.error || "No se pudo abrir la INE"); return; }
+  const ok = (s) => typeof s === "string" && /^data:image\/(jpeg|png|webp);base64,/.test(s);
+  let box = document.getElementById("ineViewer");
+  if (!box) {
+    box = document.createElement("div");
+    box.id = "ineViewer";
+    box.style.cssText = "position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.92);overflow:auto;padding:calc(70px + env(safe-area-inset-top)) 16px 24px;text-align:center";
+    box.innerHTML = `<button type="button" aria-label="Cerrar" style="position:fixed;top:calc(14px + env(safe-area-inset-top));right:14px;width:48px;height:48px;border-radius:50%;border:0;background:rgba(0,0,0,.7);color:#fff;font-size:24px;cursor:pointer">✕</button>
+      <div style="color:#fff;font-weight:700;margin-bottom:8px">INE de frente</div><img id="ineViewerF" alt="INE de frente" style="max-width:100%;border-radius:10px;cursor:zoom-in" />
+      <div style="color:#fff;font-weight:700;margin:18px 0 8px">INE de atrás</div><img id="ineViewerR" alt="INE de atrás" style="max-width:100%;border-radius:10px;cursor:zoom-in" />
+      <div style="color:rgba(255,255,255,.7);font-size:13px;margin-top:14px">Toca una foto para acercar. Compara con la selfie y el nombre de la solicitud.</div>`;
+    document.body.appendChild(box);
+    const close = () => { box.style.display = "none"; box.querySelector("#ineViewerF").src = ""; box.querySelector("#ineViewerR").src = ""; };
+    box.querySelector("button").onclick = close;
+    ["ineViewerF", "ineViewerR"].forEach((i) => { box.querySelector("#" + i).onclick = (e) => viewImage(e.target.src); });
+  }
+  box.querySelector("#ineViewerF").src = ok(data.frente) ? data.frente : "";
+  box.querySelector("#ineViewerR").src = ok(data.reverso) ? data.reverso : "";
+  box.style.display = "block";
+}
+
 function viewImage(src) {
   let box = document.getElementById("imgViewer");
   if (!box) {
@@ -3413,6 +3453,7 @@ function renderApplications(apps) {
             <span class="name">${escapeHtml(a.name)}</span>
             <span class="meta">${escapeHtml(a.phone)} · ${timeAgo(a.created_at)} · ${vehicleTypeBadge(a.vehicle_type)}</span>
             <span class="meta">${a.phone_verified ? "Teléfono verificado" : "Teléfono sin verificar"}</span>
+            <span class="meta">${a.tiene_ine ? `<a href="#" onclick="viewIne(${Number(a.id)});return false">🪪 Ver INE</a>` : "Sin INE (se registró antes de pedirla)"}</span>
             <span class="meta">${a.city ? cityLabel(a.city) : "ciudad no detectada"}${a.zone ? " · " + escapeHtml(comisariaLabel(a.zone)) : ""}</span>
             ${a.inviter_name
               ? `<span class="meta">Invitado por ${escapeHtml(a.inviter_name)} (chofer, con su link)</span>`
@@ -3462,6 +3503,8 @@ function useApplication(id) {
   // firma, todo) si el alta fallaba después (ej. nombre duplicado) o el
   // admin nunca llegaba a terminarla.
   pendingApplicationId = id;
+  document.getElementById("ineRevisadaField").style.display = app.tiene_ine ? "" : "none";
+  document.getElementById("driverIneRevisada").checked = false;
   if (app.zone && document.getElementById("driverZone")) document.getElementById("driverZone").value = app.zone;
   renderPendingPhotoPreview();
   setSubTab("choferes", "alta");
@@ -3858,6 +3901,7 @@ async function registerDriver() {
       // Si la solicitud llegó con el link de invitación de un chofer.
       // Para guardar la versión del aviso que aceptó en SU solicitud, no la de hoy.
       applicationId: pendingApplicationId || null,
+      ineRevisada: !!pendingApplicationId && document.getElementById("driverIneRevisada").checked,
       referredByDriverId: pendingApplicationId ? applicationsCache.find((a) => a.id === pendingApplicationId)?.referred_by_driver_id ?? null : null,
     }),
   });
@@ -3886,6 +3930,8 @@ async function registerDriver() {
   document.getElementById("driverGrupoOtro").value = "";
   document.getElementById("driverVehicleType").value = "moto";
   document.getElementById("driverAcceptedLegal").checked = false;
+  document.getElementById("driverIneRevisada").checked = false;
+  document.getElementById("ineRevisadaField").style.display = "none";
   pendingDriverPhoto = null;
   pendingDriverPhotoPlaca = null;
   pendingDriverSignature = null;

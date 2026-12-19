@@ -31,6 +31,7 @@ const TESTS = [
   ["padron", ["DATABASE_URL"]],
   ["agrupacion", ["DATABASE_URL"]],
   ["entregas", ["DATABASE_URL"]],
+  ["ine", ["ADMIN_PIN", "DATABASE_URL"]],
   ["numero", ["DATABASE_URL"]],
   ["invito", ["DATABASE_URL"]],
   ["premio-chofer", ["ADMIN_PIN", "DATABASE_URL"]],

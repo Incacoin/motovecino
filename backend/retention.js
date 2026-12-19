@@ -11,6 +11,11 @@ const RECEIPT_RETENTION_DAYS = 90;
 // Mensajes del chat de viajes agendados (booking_messages): solo sirven para
 // coordinar ese viaje y aclarar una queja reciente.
 const BOOKING_CHAT_RETENTION_DAYS = 30;
+// INE de solicitudes de chofer (Aviso de Privacidad, punto 06): 30 días después
+// de aprobar/descartar la solicitud; si nadie la resuelve, a los 90 de llegar.
+// Si se cambia aquí, cambiarlo allá.
+const INE_RETENTION_DAYS = 30;
+const INE_PENDIENTE_MAX_DAYS = 90;
 
 // Una vez al día basta — el plazo se mide en días, no en minutos.
 const PURGE_INTERVAL_MS = 24 * 60 * 60 * 1000;
@@ -76,6 +81,12 @@ async function purgeOldPersonalData() {
         "UPDATE rides SET delivery_photo = NULL WHERE delivery_photo IS NOT NULL AND julianday('now') - julianday(created_at) > ?"
       )
       .run(RECEIPT_RETENTION_DAYS);
+
+    // INE de solicitudes de chofer: solo sirve para revisar al chofer al darlo
+    // de alta. Después queda la fecha de «INE verificada», no la foto.
+    await db.prepare(
+      "DELETE FROM ine_fotos WHERE (resolved_at IS NOT NULL AND julianday('now') - julianday(resolved_at) > ?) OR julianday('now') - julianday(created_at) > ?"
+    ).run(INE_RETENTION_DAYS, INE_PENDIENTE_MAX_DAYS);
 
     // Fotos de perfil que ya nadie usa (cambiaron su foto o se borró la
     // cuenta): fuera del disco, y el respaldo las quita también de GitHub.

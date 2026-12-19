@@ -38,7 +38,7 @@ const telefonos = [];
 async function main() {
   // ---- Registro público ----
   const base = {
-    photo: JPG, photoPlaca: JPG, signature: PNG, acceptedLegal: true, vehicleType: "moto", city: "ticul", lat: TI.lat, lng: TI.lng,
+    photo: JPG, photoPlaca: JPG, ineFrente: JPG, ineReverso: JPG, signature: PNG, acceptedLegal: true, vehicleType: "moto", city: "ticul", lat: TI.lat, lng: TI.lng,
     emergencyContactName: "Mamá", emergencyContactPhone: "9990000000", vehicleColor: "Rojo", numeroUnidad: "77",
   };
   const r1 = { ...base, name: `Agr Otra ${stamp}`, phone: tel("97100"), grupo: "Por su cuenta", grupoOtro: "x" };

@@ -140,7 +140,7 @@ const PROGRESO_ALLOWED = new RegExp("^/admin/(" + [
   "login", "logout", "logout-all", "stats",
   "drivers", "drivers/list", "photos/list",
   "drivers/[0-9]+/(paid-until|register-payment|pending-fees|register-trip-fees|payments|activity|reset-pin|vouch|update)",
-  "chofer-solicitudes/list", "chofer-solicitudes/[0-9]+/(dismiss|reject)",
+  "chofer-solicitudes/list", "chofer-solicitudes/[0-9]+/(dismiss|reject|ine)",
   "rides/list", "rides/[0-9]+/delivery-photo", "reports/cancelaciones",
   "businesses/list", "businesses/save", "businesses/[0-9]+/active", "food/status",
   "ally-ads/list", "ally-ads/save", "ally-ads/[0-9]+/active",
@@ -246,7 +246,7 @@ router.post("/admin/login", checkAdminPin, async (req, res) => {
 router.post("/admin/drivers", checkAdminPin, async (req, res) => {
   const {
     name, phone, vehicle, tipo, acceptedLegal, photo, photoPlaca, signature, vehicleType, vehicleColor, grupo, grupoOtro, numeroUnidad,
-    emergencyContactName, emergencyContactPhone, referredBy, referredByDriverId, applicationId,
+    emergencyContactName, emergencyContactPhone, referredBy, referredByDriverId, applicationId, ineRevisada,
   } = req.body;
   if (!name || !phone) {
     return res.status(400).json({ error: "Falta nombre o teléfono" });
@@ -320,6 +320,10 @@ router.post("/admin/drivers", checkAdminPin, async (req, res) => {
       name, phone, vehicle || null, pin, tipo === "formal" ? "formal" : "informal", legalVersion, toStored(photo), toStored(photoPlaca), toStored(signature), vehicleType === "taxi" && !zoned ? "taxi" : "moto", colorAlta, grupoAlta, grupoOtroAlta, numeroAlta, cityId,
       emergencyContactName || null, emergencyContactPhone || null, referredBy || null, inviterId, 0, zone ? zone.id : null
     );
+  // «Revisé su INE»: solo cuenta si la solicitud de este municipio sí traía INE.
+  if (ineRevisada === true && fromApp && await db.prepare("SELECT id FROM ine_fotos WHERE application_id = ? AND city = ?").get(applicationId, cityId)) {
+    await db.prepare("UPDATE drivers SET ine_verificada_at = datetime('now') WHERE id = ?").run(result.lastInsertRowid);
+  }
   await ensureInviteCode(db, result.lastInsertRowid);
   // Insignia de "chofer fundador" (simbólica, por haberse sumado temprano):
   // la decide recomputeFounders, que no cuenta las cuentas de prueba.
@@ -338,7 +342,7 @@ router.post("/admin/drivers/list", checkAdminPin, async (req, res) => {
     .prepare(
       `SELECT d.id, d.name, d.phone, d.vehicle, d.pin, d.status, d.last_seen, d.paid_until, d.vouched_by, d.vouched_at,
               d.tipo, d.photo, d.photo_placa, d.signature, d.vehicle_type, d.vehicle_color, d.numero_unidad, d.cancel_count, d.cooldown_until, d.grupo, d.grupo_otro, d.grupo_por_confirmar, d.suspended_at, d.suspended_reason, d.suspended_note, d.city, d.zone, d.created_at,
-              d.qr_entregado_at, d.triptico_entregado_at, d.grupo_wa_at,
+              d.qr_entregado_at, d.triptico_entregado_at, d.grupo_wa_at, d.ine_verificada_at,
               d.emergency_contact_name, d.emergency_contact_phone, d.referred_by, d.es_fundador, d.es_prueba,
               d.play_last_open, d.play_opens,
               d.referred_by_driver_id, (SELECT name FROM drivers WHERE id = d.referred_by_driver_id) AS inviter_name,
@@ -634,7 +638,8 @@ router.post("/admin/drivers/:id/agrupacion-confirmar", checkAdminPin, async (req
 
 // Entregas (26-nov-2026): casillas «QR entregado», «Tríptico entregado» y
 // «En grupo de WhatsApp» por chofer. Solo el admin las ve; guardan la fecha.
-const ENTREGA_COLS = { qr: "qr_entregado_at", triptico: "triptico_entregado_at", grupo: "grupo_wa_at" };
+// 19-dic-2026: + «INE» (el admin vio su INE, en la solicitud o en persona).
+const ENTREGA_COLS = { qr: "qr_entregado_at", triptico: "triptico_entregado_at", grupo: "grupo_wa_at", ine: "ine_verificada_at" };
 router.post("/admin/drivers/:id/entrega", checkAdminPin, async (req, res) => {
   if (!await assertOwnCity("drivers", req, res)) return;
   const { que, hecho } = req.body;
@@ -829,7 +834,7 @@ router.post("/admin/drivers/:id/move-city", checkAdminPin, async (req, res) => {
 router.post("/admin/chofer-solicitudes/list", checkAdminPin, async (req, res) => {
   const apps = await db
     .prepare(
-      "SELECT a.id, a.name, a.phone, a.photo, a.photo_placa, a.signature, a.status, a.created_at, a.accepted_legal_at, a.accepted_legal_version, a.vehicle_type, a.vehicle_color, a.grupo, a.grupo_otro, a.numero_unidad, a.tipo, a.city, a.emergency_contact_name, a.emergency_contact_phone, a.referred_by, a.referred_by_driver_id, a.phone_verified, a.zone, inv.name AS inviter_name FROM driver_applications a LEFT JOIN drivers inv ON inv.id = a.referred_by_driver_id WHERE a.status = 'pendiente' AND a.city = ? ORDER BY a.created_at DESC"
+      "SELECT a.id, a.name, a.phone, a.photo, a.photo_placa, a.signature, a.status, a.created_at, a.accepted_legal_at, a.accepted_legal_version, a.vehicle_type, a.vehicle_color, a.grupo, a.grupo_otro, a.numero_unidad, a.tipo, a.city, a.emergency_contact_name, a.emergency_contact_phone, a.referred_by, a.referred_by_driver_id, a.phone_verified, a.zone, inv.name AS inviter_name, EXISTS (SELECT 1 FROM ine_fotos f WHERE f.application_id = a.id) AS tiene_ine FROM driver_applications a LEFT JOIN drivers inv ON inv.id = a.referred_by_driver_id WHERE a.status = 'pendiente' AND a.city = ? ORDER BY a.created_at DESC"
     )
     .all(req.adminCity);
   res.json(req.body.photoRefs ? apps : apps.map((a) => inflateRow(a, DRIVER_IMG_COLS)));
@@ -858,11 +863,24 @@ router.post("/admin/photos/list", checkAdminPin, async (req, res) => {
   res.json({ photos });
 });
 
+// INE de una solicitud (19-dic-2026): se pide aparte, una por una, solo del
+// municipio de ese PIN. No termina en /list → queda en Movimientos quién la vio.
+router.post("/admin/chofer-solicitudes/:id/ine", checkAdminPin, async (req, res) => {
+  if (!await assertOwnCity("driver_applications", req, res)) return;
+  const f = await db.prepare("SELECT frente, reverso FROM ine_fotos WHERE application_id = ? ORDER BY id DESC LIMIT 1").get(req.params.id);
+  if (!f) return res.status(404).json({ error: "Esta solicitud no trae INE (o ya se borró)" });
+  res.set("Cache-Control", "no-store");
+  res.json({ frente: f.frente, reverso: f.reverso });
+});
+
+// Descartada (o ya aprobada: el admin la descarta al dar de alta): la INE se
+// queda 30 días más por si hay una aclaración y luego retention.js la borra.
 router.post("/admin/chofer-solicitudes/:id/dismiss", checkAdminPin, async (req, res) => {
   if (!await assertOwnCity("driver_applications", req, res)) return;
   await db.prepare("UPDATE driver_applications SET status = 'descartada' WHERE id = ?").run(
     req.params.id
   );
+  await db.prepare("UPDATE ine_fotos SET resolved_at = datetime('now') WHERE application_id = ? AND resolved_at IS NULL").run(req.params.id);
   res.json({ ok: true });
 });
 
@@ -875,6 +893,8 @@ router.post("/admin/chofer-solicitudes/:id/reject", checkAdminPin, async (req, r
   await db.prepare("UPDATE driver_applications SET status = 'rechazada', reject_reason = ? WHERE id = ?").run(
     reason, req.params.id
   );
+  // Rechazada: su INE ya no sirve de nada, se borra en el momento.
+  await db.prepare("DELETE FROM ine_fotos WHERE application_id = ?").run(req.params.id);
   res.json({ ok: true });
 });
 

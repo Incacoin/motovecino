@@ -37,7 +37,7 @@ const JPG = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgH
 
 async function main() {
   const base = {
-    name: `Chofer Número ${stamp}`, phone: tel("97100"), photo: JPG, photoPlaca: JPG, signature: PNG,
+    name: `Chofer Número ${stamp}`, phone: tel("97100"), photo: JPG, photoPlaca: JPG, ineFrente: JPG, ineReverso: JPG, signature: PNG,
     acceptedLegal: true, vehicleType: "moto", city: "ticul", lat: TI.lat, lng: TI.lng,
     emergencyContactName: "Mamá", emergencyContactPhone: "9990000000", vehicleColor: "Rojo", grupo: "Alcones Alfa",
   };

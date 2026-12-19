@@ -44,7 +44,7 @@ async function main() {
   check("Tekax: sin agrupaciones", Array.isArray(tk.data?.agrupaciones) && tk.data.agrupaciones.length === 0, tk.data);
 
   const base = {
-    name: `Chofer Padrón ${stamp}`, phone: `98100${stamp}`.slice(0, 10), photo: JPG, photoPlaca: JPG, signature: PNG,
+    name: `Chofer Padrón ${stamp}`, phone: `98100${stamp}`.slice(0, 10), photo: JPG, photoPlaca: JPG, ineFrente: JPG, ineReverso: JPG, signature: PNG,
     acceptedLegal: true, vehicleType: "moto", city: "ticul", lat: TI.lat, lng: TI.lng,
     emergencyContactName: "Mamá", emergencyContactPhone: "9990000000", vehicleColor: "Rojo",
   };

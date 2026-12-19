@@ -632,10 +632,10 @@ router.post("/chofer-solicitudes", async (req, res) => {
     return res.status(429).json({ error: RATE_LIMIT_MESSAGE });
   }
   const {
-    name, phone, photo, photoPlaca, acceptedLegal, signature, vehicleType, vehicleColor, grupo, grupoOtro, numeroUnidad, viaLiderLink, formalIntent, city,
+    name, phone, photo, photoPlaca, ineFrente, ineReverso, acceptedLegal, signature, vehicleType, vehicleColor, grupo, grupoOtro, numeroUnidad, viaLiderLink, formalIntent, city,
     emergencyContactName, emergencyContactPhone, referredBy, inviteCode, lat, lng,
   } = req.body;
-  for (const img of [photo, photoPlaca, signature]) {
+  for (const img of [photo, photoPlaca, signature, ineFrente, ineReverso]) {
     if (typeof img === "string" && img.length > MAX_APPLICATION_IMAGE_LENGTH) {
       return res.status(413).json({ error: "Una de las fotos pesa demasiado, intenta con otra" });
     }
@@ -643,7 +643,7 @@ router.post("/chofer-solicitudes", async (req, res) => {
   // Este formulario es público (sin PIN) — sin este chequeo, cualquiera
   // podía mandar cualquier texto en `photo`/`photoPlaca` (no solo una
   // imagen) y quedaba guardado tal cual en driver_applications.
-  for (const img of [photo, photoPlaca]) {
+  for (const img of [photo, photoPlaca, ineFrente, ineReverso]) {
     if (img && (typeof img !== "string" || !/^data:image\/(jpeg|png|webp);base64,/.test(img))) {
       return res.status(400).json({ error: "Una de las fotos no es válida, intenta con otra" });
     }
@@ -723,6 +723,11 @@ router.post("/chofer-solicitudes", async (req, res) => {
   if (!photoPlaca) {
     return res.status(400).json({ error: "Falta la foto de ti con tu moto" });
   }
+  // INE (19-dic-2026): ya llegan choferes de municipios donde no los conocemos
+  // en persona. Se guarda aparte (tabla ine_fotos, sin respaldo) y se borra sola.
+  if (!ineFrente || !ineReverso) {
+    return res.status(400).json({ error: "Falta la foto de tu INE (de frente y de atrás)" });
+  }
 
   // Vino con el link de invitación de un chofer: se guarda quién fue. Nadie
   // puede invitarse a sí mismo (mismo teléfono).
@@ -749,7 +754,7 @@ router.post("/chofer-solicitudes", async (req, res) => {
     phoneVerified = 1;
   }
 
-  await db.prepare(
+  const inserted = await db.prepare(
     "INSERT INTO driver_applications (name, phone, photo, photo_placa, accepted_legal_at, accepted_legal_version, vehicle_type, vehicle_color, grupo, grupo_otro, numero_unidad, tipo, signature, city, emergency_contact_name, emergency_contact_phone, referred_by, referred_by_driver_id, phone_verified, zone) VALUES (?, ?, ?, ?, datetime('now'), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
   ).run(
     // Comisarías (Progreso): solo motocarro, y queda en la comisaría donde se registró.
@@ -760,6 +765,9 @@ router.post("/chofer-solicitudes", async (req, res) => {
     phoneVerified,
     cityCfg?.zones ? openZoneAt(cityId, lat, lng)?.id || null : null
   );
+  // Tal cual (data URL), sin toStored: así no cae en data/img ni en el respaldo.
+  await db.prepare("INSERT INTO ine_fotos (application_id, city, frente, reverso) VALUES (?, ?, ?, ?)")
+    .run(inserted.lastInsertRowid, cityId, ineFrente, ineReverso);
   recordSubmission(req.ip);
   res.status(201).json({ ok: true });
 });
