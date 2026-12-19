@@ -93,6 +93,15 @@ function toggleRiderTheme() {
   .otp-hint { color: var(--text-dim); font-size: 13px; width: 260px; line-height: 1.4; }
   .otp-actions { gap: 8px; flex-wrap: wrap; justify-content: center; width: 260px; }
   .otp-actions .btn-sm:disabled { opacity: 0.45; cursor: default; }
+  /* 18-dic-2026: si al minuto no llegó el código, se explica por qué y la llamada va en grande
+     (en Twilio, casi todos los que no reciben es porque ese número no tiene WhatsApp o está mal escrito). */
+  .otp-nollega { width: 260px; box-sizing: border-box; padding: 12px 14px; border-radius: 14px; background: #fff7e0; border: 1px solid #f0cf7a; color: #4a3a10; font-size: 13px; line-height: 1.45; text-align: left; }
+  .otp-nollega b { color: #2b2106; }
+  .otp-nollega ul { margin: 6px 0 10px; padding-left: 18px; }
+  .otp-nollega li { margin: 3px 0; }
+  .otp-nollega .btn { width: 100%; margin: 0 0 6px; }
+  .otp-nollega .btn-sm { width: 100%; }
+  #form .entry-card .otp-nollega { width: 100%; }
   .pill-row { display: flex; gap: 10px; width: 260px; margin-top: 6px; }
   .pill-row .btn-sm { flex: 1; display: flex; align-items: center; justify-content: center; gap: 7px; }
   .installBanner { position: absolute; top: 14px; left: 14px; right: 66px; padding: 12px 14px; display: flex; align-items: center; gap: 10px; text-align: left; font-size: 13.5px; }
@@ -1229,6 +1238,15 @@ function closeXmas() {
     <button class="btn-sm" id="otpResendBtn" onclick="resendOtp()" disabled>Reenviar código</button>
     <button class="btn-sm" id="otpCallBtn" onclick="resendOtp(true)" disabled><svg class="li" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/></svg> Recibir llamada</button>
     <button class="btn-sm" onclick="otpHelp()">¿No te llegó? Escríbenos</button>
+  </div>
+  <div id="otpNoLlega" class="otp-nollega" style="display:none;" role="status">
+    <b>¿No te llegó el código?</b>
+    <ul>
+      <li>Revisa que <b id="otpNoLlegaNum"></b> sea el número donde <b>tienes WhatsApp</b> y que esté bien escrito.</li>
+      <li>Si ese número no tiene WhatsApp, te llamamos y una voz te dicta el código.</li>
+    </ul>
+    <button class="btn" id="otpCallBigBtn" onclick="resendOtp(true)">📞 Recibir el código por llamada</button>
+    <button class="btn-sm" onclick="otpChangeNumber()">Cambiar número</button>
   </div>
   <button class="btn wb-cont" onclick="goToMap()">Continuar</button>
   <button class="btn btn-secondary wb-hide" id="huellaLoginBtn" style="display:none;" onclick="riderHuellaLogin()"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px;margin-right:8px;"><path d="M12 11v3a8 8 0 0 1-1.5 4.7"/><path d="M8.5 7.5A5 5 0 0 1 17 11v2"/><path d="M7 11v1a12 12 0 0 1-1 4.5"/><path d="M12 3a8 8 0 0 1 8 8v1"/><path d="M4 11a8 8 0 0 1 2.3-5.6"/><path d="M16 15a14 14 0 0 1-1 5"/></svg>Entrar con mi huella</button>
@@ -3131,6 +3149,7 @@ function showPinLogin(phone) {
 let otpPhone = null; // a qué teléfono se le mandó el último código
 let otpIsLogin = false; // ese teléfono ya tiene cuenta: el código es para entrar
 let otpResendTimer = null;
+let otpLastChannel = null; // "whatsapp" | "sms" | "call": por dónde se mandó el último código
 
 // Regresa "sent" (se mandó, hay que escribirlo), "skip" (el servidor no pide
 // código), "login" (ese teléfono ya tiene cuenta) o "error".
@@ -3166,6 +3185,8 @@ async function requestOtp(phone, call = false) {
 
   otpPhone = phone;
   otpIsLogin = !!data.login;
+  otpLastChannel = data.channel || "whatsapp";
+  document.getElementById("otpNoLlega").style.display = "none";
   document.getElementById("form").classList.add("wb-code");
   document.getElementById("otpRow").style.display = "flex";
   document.getElementById("otpActions").style.display = "flex";
@@ -3176,7 +3197,7 @@ async function requestOtp(phone, call = false) {
   const prettyPhone = /^\d{10}$/.test(phone) ? phone.replace(/(\d{3})(\d{3})(\d{4})/, "$1 $2 $3") : phone;
   hint.textContent = (otpIsLogin ? "Ese teléfono ya tiene cuenta. " : "") + (data.channel === "call"
     ? `Te estamos llamando al ${prettyPhone}. Contesta y una voz te dirá tu código. Escríbelo y toca Continuar.`
-    : `Te mandamos un código por ${via} al ${prettyPhone}. Escríbelo y toca Continuar. Si no te llega, escríbenos desde ese mismo número.`) +
+    : `Te mandamos un código por ${via} al ${prettyPhone}. Escríbelo y toca Continuar. Revisa que sea el número donde tienes WhatsApp.`) +
     (data.devCode ? ` (Prueba: tu código es ${data.devCode})` : "");
   err.textContent = "";
   document.getElementById("otpInput").value = "";
@@ -3201,6 +3222,7 @@ function startResendCountdown(seconds) {
       btn.disabled = false;
       callBtn.disabled = false;
       btn.textContent = "Reenviar código";
+      showOtpNoLlega();
     } else {
       btn.textContent = `Reenviar código (${left})`;
     }
@@ -3226,11 +3248,32 @@ function otpHelp() {
   window.open(waLink(SOPORTE_WHATSAPP_NUMBER, msg), "_blank");
 }
 
+// Pasó el minuto y no escribió el código: se le explica por qué pudo no
+// llegar y la llamada sale en grande. Solo si sigue esperando un código.
+function showOtpNoLlega() {
+  if (!otpPhone || document.getElementById("otpRow").style.display === "none") return;
+  const pretty = /^\d{10}$/.test(otpPhone) ? otpPhone.replace(/(\d{3})(\d{3})(\d{4})/, "$1 $2 $3") : otpPhone;
+  document.getElementById("otpNoLlegaNum").textContent = pretty;
+  document.getElementById("otpCallBigBtn").textContent = otpLastChannel === "call" ? "📞 Llamarme otra vez" : "📞 Recibir el código por llamada";
+  document.getElementById("otpNoLlega").style.display = "block";
+}
+
+// "Cambiar número": regresa a escribir el teléfono.
+function otpChangeNumber() {
+  if (document.getElementById("form").classList.contains("wb")) return wbOtherNumber();
+  hideOtp();
+  document.getElementById("formError").textContent = "";
+  const input = document.getElementById("phoneInput");
+  input.focus();
+  input.select();
+}
+
 function hideOtp() {
   otpPhone = null;
   otpIsLogin = false;
+  otpLastChannel = null;
   clearInterval(otpResendTimer);
-  ["otpRow", "otpActions", "otpHint"].forEach((id) => (document.getElementById(id).style.display = "none"));
+  ["otpRow", "otpActions", "otpHint", "otpNoLlega"].forEach((id) => (document.getElementById(id).style.display = "none"));
 }
 
 function dismissPinScreen() {
