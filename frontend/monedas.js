@@ -359,10 +359,10 @@
 </div>
 ${vence}
 ${finHtml(d.fin)}
-<div class="mvm-card"><h3>Cómo ganas monedas</h3>
+${d.fin && d.fin.ganarAbierto === false ? "" : `<div class="mvm-card"><h3>Cómo ganas monedas</h3>
   ${how}
   <div class="mvm-note">Ganas monedas ${role}. Cuentan hasta ${d.dailyCap} ${biz ? "envíos" : "viajes"} al día (hoy llevas ${d.todayTrips}). Se vencen solo si no usas la app en ${d.venceMeses || 3} meses.</div>
-</div>
+</div>`}
 ${chainCard(d)}
 ${codesHtml(d.canje)}
 ${premiosHtml(d.canje)}
