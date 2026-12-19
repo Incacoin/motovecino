@@ -732,7 +732,9 @@ if (navigator.geolocation) {
 } else {
   showManualCityPicker();
 }
-function resizeToDataUrl(file, onDone, onError) {
+// big (INE): más grande y nítida para que se lean nombre y CURP, sin pasar
+// del límite del servidor (900 000 letras por foto).
+function resizeToDataUrl(file, onDone, onError, big) {
   // URL directa al archivo en vez de leerlo entero como texto: en celulares
   // sencillos, una foto de 12 MP leída como texto llenaba la memoria y el
   // celular cerraba la página (22-nov-2026).
@@ -743,7 +745,7 @@ function resizeToDataUrl(file, onDone, onError) {
   img.onload = () => {
     URL.revokeObjectURL(objUrl);
     let { width, height } = img;
-    const maxDim = 900;
+    const maxDim = big ? 1600 : 900;
     if (width > height && width > maxDim) { height = Math.round(height * (maxDim / width)); width = maxDim; }
     else if (height > maxDim) { width = Math.round(width * (maxDim / height)); height = maxDim; }
 
@@ -751,7 +753,8 @@ function resizeToDataUrl(file, onDone, onError) {
     canvas.width = width;
     canvas.height = height;
     canvas.getContext("2d").drawImage(img, 0, 0, width, height);
-    const out = canvas.toDataURL("image/jpeg", 0.72);
+    let out = canvas.toDataURL("image/jpeg", big ? 0.85 : 0.72);
+    for (const q of [0.75, 0.65, 0.55]) if (big && out.length > 880000) out = canvas.toDataURL("image/jpeg", q);
     canvas.width = canvas.height = 0; // suelta la memoria del dibujo
     onDone(out);
   };
@@ -840,7 +843,8 @@ function handlePhoto(event, previewId) {
       showPhoto(previewId, dataUrl);
       saveDraft();
     },
-    () => { input.value = ""; err.textContent = "No se pudo leer la foto, intenta de nuevo"; }
+    () => { input.value = ""; err.textContent = "No se pudo leer la foto, intenta de nuevo"; },
+    PHOTO_SLOTS[previewId].key.startsWith("ine")
   );
 }
 

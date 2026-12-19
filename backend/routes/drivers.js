@@ -754,6 +754,9 @@ router.post("/chofer-solicitudes", async (req, res) => {
     phoneVerified = 1;
   }
 
+  // Solicitud + INE juntas: si la INE no se guarda, tampoco la solicitud
+  // (si no, se quedaba «pendiente» sin INE y no podía volver a intentar).
+  await db.tx(async () => {
   const inserted = await db.prepare(
     "INSERT INTO driver_applications (name, phone, photo, photo_placa, accepted_legal_at, accepted_legal_version, vehicle_type, vehicle_color, grupo, grupo_otro, numero_unidad, tipo, signature, city, emergency_contact_name, emergency_contact_phone, referred_by, referred_by_driver_id, phone_verified, zone) VALUES (?, ?, ?, ?, datetime('now'), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
   ).run(
@@ -768,6 +771,7 @@ router.post("/chofer-solicitudes", async (req, res) => {
   // Tal cual (data URL), sin toStored: así no cae en data/img ni en el respaldo.
   await db.prepare("INSERT INTO ine_fotos (application_id, city, frente, reverso) VALUES (?, ?, ?, ?)")
     .run(inserted.lastInsertRowid, cityId, ineFrente, ineReverso);
+  });
   recordSubmission(req.ip);
   res.status(201).json({ ok: true });
 });

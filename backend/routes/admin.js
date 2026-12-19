@@ -320,6 +320,9 @@ router.post("/admin/drivers", checkAdminPin, async (req, res) => {
       name, phone, vehicle || null, pin, tipo === "formal" ? "formal" : "informal", legalVersion, toStored(photo), toStored(photoPlaca), toStored(signature), vehicleType === "taxi" && !zoned ? "taxi" : "moto", colorAlta, grupoAlta, grupoOtroAlta, numeroAlta, cityId,
       emergencyContactName || null, emergencyContactPhone || null, referredBy || null, inviterId, 0, zone ? zone.id : null
     );
+  // Viene de una solicitud: se aprobó → su INE se queda 30 días más (aclaraciones)
+  // y luego la borra retention.js. Las que se descartan sin aprobar se borran ya.
+  if (fromApp) await db.prepare("UPDATE ine_fotos SET resolved_at = datetime('now') WHERE application_id = ? AND resolved_at IS NULL").run(applicationId);
   // «Revisé su INE»: solo cuenta si la solicitud de este municipio sí traía INE.
   if (ineRevisada === true && fromApp && await db.prepare("SELECT id FROM ine_fotos WHERE application_id = ? AND city = ?").get(applicationId, cityId)) {
     await db.prepare("UPDATE drivers SET ine_verificada_at = datetime('now') WHERE id = ?").run(result.lastInsertRowid);
@@ -873,14 +876,15 @@ router.post("/admin/chofer-solicitudes/:id/ine", checkAdminPin, async (req, res)
   res.json({ frente: f.frente, reverso: f.reverso });
 });
 
-// Descartada (o ya aprobada: el admin la descarta al dar de alta): la INE se
-// queda 30 días más por si hay una aclaración y luego retention.js la borra.
+// Descartada: si NO se aprobó (sin resolved_at), su INE se borra en el momento.
+// Si se aprobó (el admin la descarta justo después del alta), ya trae
+// resolved_at y se queda 30 días (retention.js).
 router.post("/admin/chofer-solicitudes/:id/dismiss", checkAdminPin, async (req, res) => {
   if (!await assertOwnCity("driver_applications", req, res)) return;
   await db.prepare("UPDATE driver_applications SET status = 'descartada' WHERE id = ?").run(
     req.params.id
   );
-  await db.prepare("UPDATE ine_fotos SET resolved_at = datetime('now') WHERE application_id = ? AND resolved_at IS NULL").run(req.params.id);
+  await db.prepare("DELETE FROM ine_fotos WHERE application_id = ? AND resolved_at IS NULL").run(req.params.id);
   res.json({ ok: true });
 });
 

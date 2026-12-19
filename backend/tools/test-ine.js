@@ -95,10 +95,10 @@ async function main() {
   const enPadron = (Array.isArray(lista.data) ? lista.data : lista.data?.drivers || []).find((x) => x.id === alta2.data.id);
   check("la lista de choferes trae la fecha de INE", enPadron && !!enPadron.ine_verificada_at, enPadron && Object.keys(enPadron).length);
 
-  // Descartar (lo hace el admin al terminar el alta) → 30 días y se borra.
-  await post(`/admin/chofer-solicitudes/${app.id}/dismiss`, { adminPin: ADMIN, adminZone: "ticul" });
+  // Aprobada (y luego descartada por el admin al terminar el alta) → 30 días y se borra.
   const resuelta = await db.prepare("SELECT resolved_at FROM ine_fotos WHERE application_id = ?").get(app.id);
-  check("al descartar queda marcada como resuelta", resuelta && !!resuelta.resolved_at, resuelta);
+  check("al aprobar queda marcada como resuelta", resuelta && !!resuelta.resolved_at, resuelta);
+  await post(`/admin/chofer-solicitudes/${app.id}/dismiss`, { adminPin: ADMIN, adminZone: "ticul" });
   await purgeOldPersonalData();
   check("a los pocos días sigue (por si hay aclaración)", !!(await db.prepare("SELECT id FROM ine_fotos WHERE application_id = ?").get(app.id)));
   await db.prepare("UPDATE ine_fotos SET resolved_at = datetime('now', '-31 days') WHERE application_id = ?").run(app.id);
@@ -111,6 +111,12 @@ async function main() {
   await db.prepare("UPDATE ine_fotos SET created_at = datetime('now', '-91 days') WHERE application_id = ?").run(app3.id);
   await purgeOldPersonalData();
   check("pendiente de más de 90 días se borra", ok3.status === 201 && !(await db.prepare("SELECT id FROM ine_fotos WHERE application_id = ?").get(app3.id)));
+
+  // Descartada SIN aprobar (duplicada, spam) → se borra en el momento.
+  const ok5 = await post("/chofer-solicitudes", { ...base, name: `Descarte ${stamp}`, phone: tel("96500"), ineFrente: INE_F, ineReverso: INE_R });
+  const app5 = await db.prepare("SELECT id FROM driver_applications WHERE phone = ? ORDER BY id DESC").get(tel("96500"));
+  await post(`/admin/chofer-solicitudes/${app5.id}/dismiss`, { adminPin: ADMIN, adminZone: "ticul" });
+  check("descartada sin aprobar: INE borrada al momento", ok5.status === 201 && !(await db.prepare("SELECT id FROM ine_fotos WHERE application_id = ?").get(app5.id)));
 
   // Rechazada → se borra en el momento.
   const ok4 = await post("/chofer-solicitudes", { ...base, name: `Rechazo ${stamp}`, phone: tel("96400"), ineFrente: INE_F, ineReverso: INE_R });
