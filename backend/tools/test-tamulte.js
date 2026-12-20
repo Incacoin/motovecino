@@ -10,7 +10,7 @@ process.loadEnvFile(path.join(__dirname, "..", ".env"));
 const BASE = process.env.BASE || "http://localhost:3077";
 if (!/^https?:\/\/(localhost|127\.0\.0\.1)[:/]/.test(BASE)) throw new Error("Esto solo se corre en localhost: " + BASE);
 const ADMIN = process.env.ADMIN_PIN;
-const { serviceFeeFor, cityMinOffer, getCityById, feeFreeSqlCond, notFeeFreeSql, isFeeFreeRide } = require("../cities");
+const { serviceFeeFor, semaforoFor, cityMinOffer, getCityById, feeFreeSqlCond, notFeeFreeSql, isFeeFreeRide } = require("../cities");
 // Después del 20-ene-2027 la prueba ya terminó: lo que depende de "hoy" se
 // revisa al revés (cuota $2) para que npm test no se quede en "NO subir".
 const EN_PRUEBA = serviceFeeFor("tamulte") === 0;
@@ -45,6 +45,11 @@ const stamp = String(Date.now()).slice(-6);
 function unitChecks() {
   const tam = getCityById("tamulte");
   check("Tamulté existe en cities.js", !!tam && tam.feeFreeUntil === "2027-01-21 06:00:00");
+  // Semáforo del viaje (20-dic): Ticul y los chicos 1/2 km; Tamulté 1.2/3 km.
+  const sT = semaforoFor("ticul"), sM = semaforoFor("tamulte"), sX = semaforoFor(null), sZ = semaforoFor("no-existe");
+  check("semáforo Ticul 1 km / 2 km", sT.cercaKm === 1 && sT.lejosKm === 2, sT);
+  check("semáforo Tamulté 1.2 km / 3 km", sM.cercaKm === 1.2 && sM.lejosKm === 3, sM);
+  check("semáforo sin municipio = 1 / 2", sX.cercaKm === 1 && sX.lejosKm === 2 && sZ.cercaKm === 1 && sZ.lejosKm === 2, [sX, sZ]);
   // Cuota por fecha (texto UTC, como created_at).
   check("cuota $0 dentro de la prueba", serviceFeeFor("tamulte", "2027-01-21 05:59:59") === 0);
   check("cuota $2 al terminar la prueba", serviceFeeFor("tamulte", "2027-01-21 06:00:00") === 2);
@@ -132,6 +137,7 @@ async function main() {
   check("lista de choferes: pendiente = cuota de hoy", row && Number(row.pending_fee_amount) === FEE && Number(row.pending_rides) === 1, row);
   const prof = await post("/drivers/profile", { phone: moto.phone, pin: moto.pin });
   check("perfil del chofer: cuota de hoy", prof.status === 200 && prof.data.serviceFee === FEE && prof.data.pendingRidesAmount === FEE, prof.data);
+  check("perfil del chofer de Tamulté: semáforo 1.2 / 3 km", prof.data?.semaforo?.cercaKm === 1.2 && prof.data?.semaforo?.lejosKm === 3, prof.data?.semaforo);
 
   const stats = await post("/admin/stats", { adminPin: ADMIN, adminZone: "tamulte" });
   const t = stats.data && stats.data.trial;
@@ -149,6 +155,8 @@ async function main() {
   check("Tekax sigue: gana $15 de $17", acT.status === 200 && doneT.status === 200 && doneT.data.todayEarned === 15, doneT.data);
   const feesT = await post(`/admin/drivers/${mt.id}/pending-fees`, { adminPin: ADMIN });
   check("Tekax sigue: debe $2", feesT.status === 200 && feesT.data.amount === 2, feesT.data);
+  const profT = await post("/drivers/profile", { phone: mt.phone, pin: mt.pin });
+  check("perfil del chofer de Tekax: semáforo 1 / 2 km", profT.data?.semaforo?.cercaKm === 1 && profT.data?.semaforo?.lejosKm === 2, profT.data?.semaforo);
 
   console.log(`\n${fail ? "✗" : "✓"} ${pass} bien, ${fail} mal`);
   process.exit(fail ? 1 : 0);

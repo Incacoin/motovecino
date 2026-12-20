@@ -87,7 +87,7 @@ const CITIES = [
   //   "2027-01-21 06:00:00" UTC = 20-ene-2027 a medianoche en Tabasco (UTC-6).
   // - trialGoal: lo que enseña el contador del Inicio del admin (cuenta todo
   //   hasta feeFreeUntil: antes de esta línea no existían viajes en Tamulté).
-  { id: "tamulte", label: "Tamulté", lat: 18.15883, lng: -92.78389, serviceRadiusKm: 5, labelRadiusKm: 5, offerOnly: true, minOffer: 8, minOfferNight: 8, minChild: 8, minChildNight: 8, longTripKm: 2.5, minOfferLong: 15, minOfferLongNight: 15, maxAdults: 5, maxChildren: 0, feeFreeUntil: "2027-01-21 06:00:00", trialGoal: { drivers: 20, rides: 200 } },
+  { id: "tamulte", label: "Tamulté", lat: 18.15883, lng: -92.78389, serviceRadiusKm: 5, labelRadiusKm: 5, offerOnly: true, minOffer: 8, minOfferNight: 8, minChild: 8, minChildNight: 8, longTripKm: 2.5, minOfferLong: 15, minOfferLongNight: 15, maxAdults: 5, maxChildren: 0, feeFreeUntil: "2027-01-21 06:00:00", semaforoCercaKm: 1.2, semaforoLejosKm: 3, trialGoal: { drivers: 20, rides: 200 } },
   // TEMPORAL (3-oct-2026): Mérida solo como zona de prueba para enseñar la
   // app en una reunión. Radio 12km = igual a CITY_RADIUS_KM, para que la
   // recogida sí se etiquete "merida" (si no, cae en Tekax y se bloquea).
@@ -315,6 +315,19 @@ function utcNowStr() {
 // pasajero SIEMPRE lleva SERVICE_FEE (cityMinOffer / cityOfferRules).
 // at: created_at del viaje (texto UTC). Sin `at` = ahora (viaje nuevo).
 // Ciudad desconocida o sin dato = SERVICE_FEE (nunca regala por error).
+// Semáforo del viaje para el chofer (20-dic-2026): verde si el pasajero está a
+// cercaKm o menos, rojo si está a más de lejosKm (en línea recta). Ticul y los
+// municipios chicos 1 km / 2 km (decisión del dueño); uno extendido como
+// Tamulté lo cambia en su entrada (semaforoCercaKm / semaforoLejosKm).
+const SEMAFORO_DEFAULT = { cercaKm: 1, lejosKm: 2 };
+function semaforoFor(cityId) {
+  const city = cityId ? getCityById(cityId) : null;
+  return {
+    cercaKm: Number(city?.semaforoCercaKm) || SEMAFORO_DEFAULT.cercaKm,
+    lejosKm: Number(city?.semaforoLejosKm) || SEMAFORO_DEFAULT.lejosKm,
+  };
+}
+
 function serviceFeeFor(cityId, at) {
   const city = cityId ? getCityById(cityId) : null;
   if (!city || !city.feeFreeUntil) return SERVICE_FEE;
@@ -409,6 +422,7 @@ module.exports = {
   cityOfferRules,
   cityMinOffer,
   serviceFeeFor,
+  semaforoFor,
   feeFreeSqlCond,
   notFeeFreeSql,
   isFeeFreeRide,

@@ -774,6 +774,14 @@ function setDriverTheme(pref) {
   .req-gana { text-align: right; flex: none; }
   .req-gana b { display: block; font-size: 34px; line-height: 1; font-weight: 800; color: var(--text); }
   .req-gana small { font-size: 11px; color: var(--text-dim); }
+  /* Semáforo del viaje (solo distancias, nunca dinero) */
+  .semaf { display: flex; align-items: center; gap: 8px; margin: 8px 0 2px; padding: 7px 11px; border-radius: 12px; font-size: 13.5px; font-weight: 700; line-height: 1.25; }
+  .semaf i { width: 11px; height: 11px; border-radius: 50%; flex: none; }
+  .semaf.v { background: rgba(34,197,94,.13); color: #16a34a; } .semaf.v i { background: #22c55e; box-shadow: 0 0 8px #22c55e; }
+  .semaf.a { background: rgba(250,204,21,.16); color: #a16207; } .semaf.a i { background: #facc15; box-shadow: 0 0 8px #facc15; }
+  .semaf.r { background: rgba(248,113,113,.14); color: #dc2626; } .semaf.r i { background: #ef4444; box-shadow: 0 0 8px #ef4444; }
+  html[data-theme="dark"] .semaf.v { color: #4ade80; } html[data-theme="dark"] .semaf.a { color: #facc15; } html[data-theme="dark"] .semaf.r { color: #f87171; }
+  .semaf-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-left: 6px; vertical-align: 1px; }
   .ride-card .btn.btn-go { background: #22c55e; color: #04140a; font-size: 16px; font-weight: 800; padding: 15px; margin-top: 0; }
   .ride-card .btn.btn-go.pedir { background: #16a34a; color: #fff; }
   .ride-card .btn.btn-go:disabled { background: #2a2a2a; color: #888; }
@@ -1571,6 +1579,7 @@ let SERVICE_FEE = 2; // valor de respaldo hasta que cargue /api/config
 let driverFeeFromProfile = false;
 function applyDriverFee(p) {
   if (p && typeof p.serviceFee === "number") { SERVICE_FEE = p.serviceFee; driverFeeFromProfile = true; }
+  if (p && p.semaforo && p.semaforo.cercaKm > 0 && p.semaforo.lejosKm > 0) SEMAF = { cercaKm: p.semaforo.cercaKm, lejosKm: p.semaforo.lejosKm };
 }
 let TAXI_COMMISSION_RATE = 0.06;
 let TAXI_COMMISSION_CAP = 100;
@@ -3371,6 +3380,12 @@ function updateDistances() {
   for (const r of Object.values(pendingRides)) {
     const el = document.getElementById(`dist-${r.id}`);
     if (el) el.textContent = haversine(myPos.lat, myPos.lng, r.pickup_lat, r.pickup_lng).toFixed(1);
+    const sem = document.getElementById(`semaf-${r.id}`);
+    const s = sem && semaforoViaje(r);
+    if (s) { sem.className = `semaf ${s.c}`; sem.lastChild.textContent = s.t; }
+    const dot = document.getElementById(`semafdot-${r.id}`);
+    const sd = dot && semaforoViaje(r);
+    if (sd) { dot.style.background = SEMAF_COLOR[sd.c]; dot.title = sd.t; }
   }
 }
 
@@ -3458,6 +3473,33 @@ function onTaxiPriceInput(id) {
 function motoNet(price) {
   return Math.max(0, price - SERVICE_FEE);
 }
+// Semáforo del viaje (8-nov idea; 20-dic límites por municipio): dice en un
+// vistazo si el viaje conviene SOLO por distancias (cuánto manejas para recoger
+// vs. cuánto dura el viaje). A propósito NO mira el precio: no queremos empujar
+// a cobrar más. Solo mototaxi/motocarro con "Propón tu precio" y destino.
+// Los km llegan del perfil (semaforoFor en cities.js); Ticul 1 km / 2 km.
+let SEMAF = { cercaKm: 1, lejosKm: 2 };
+const SEMAF_COLOR = { v: "#22c55e", a: "#facc15", r: "#ef4444" };
+function semaforoViaje(r) {
+  if (!myPos || r.ride_type === "taxi" || r.offer_price == null || r.dest_lat == null) return null;
+  const rec = haversine(myPos.lat, myPos.lng, r.pickup_lat, r.pickup_lng);
+  const via = haversine(r.pickup_lat, r.pickup_lng, r.dest_lat, r.dest_lng);
+  if (!isFinite(rec) || !isFinite(via)) return null;
+  const util = via / Math.max(0.05, rec + via); // parte del camino que es viaje con pasajero
+  if (rec > SEMAF.lejosKm) return { c: "r", t: `Recoger queda lejos (${rec.toFixed(1)} km)` };
+  if (util < 0.25) return { c: "r", t: "Viaje muy corto para lo que manejas" };
+  if (rec <= SEMAF.cercaKm && util >= 0.5) return { c: "v", t: "Buen viaje · cerca y con recorrido" };
+  if (rec > SEMAF.cercaKm) return { c: "a", t: `Recoger queda a ${rec.toFixed(1)} km` };
+  return { c: "a", t: "Viaje corto" };
+}
+function semaforoHtml(r) {
+  const s = semaforoViaje(r);
+  return s ? `<div class="semaf ${s.c}" id="semaf-${r.id}"><i></i><span>${s.t}</span></div>` : "";
+}
+function semaforoDot(r) {
+  const s = semaforoViaje(r);
+  return s ? `<span class="semaf-dot" id="semafdot-${r.id}" style="background:${SEMAF_COLOR[s.c]}" title="${s.t}"></span>` : "";
+}
 // Tarjeta grande (modelo B). Taxi y viajes de precio fijo siguen con su
 // contenido de siempre (anticipo, precio a mano...); el mototaxi con "Propón
 // tu precio" lleva el diseño nuevo.
@@ -3487,6 +3529,7 @@ function featuredRideHtml(r, allPending) {
         <div class="req-sub"><span class="rq-l"><svg class="li" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.6"/></svg><span>${genStreetHtml(r.pickup_lat, r.pickup_lng, "pickup")}A <span id="dist-${r.id}">${dist}</span> km de ti${r.pickup_label ? ` · ${escapeHtml(r.pickup_label)}` : ""}</span></span>${trip}<span class="rq-l"><svg class="li" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M21.5 20a6.5 6.5 0 0 0-4-6"/></svg><span>${fare.text}</span></span></div>
         <div class="req-gana"><b>$${motoNet(r.offer_price)}</b><small>ganas</small></div>
       </div>
+      ${semaforoHtml(r)}
       ${extra ? `<div class="ride-chips">${extra}</div>` : ""}
       ${motoOfferBlockHtml(r, mine)}
     </div>`;
@@ -3528,7 +3571,7 @@ function miniRideHtml(r) {
   return `
     <div class="req-mini" onclick="selectPendingRide(${r.id})">
       <span class="req-dot" style="background:${colorForPendingRide(r.id)}"></span>
-      <div class="n">${serviceKindPrefix(r)}${escapeHtml(r.rider_name)}<small>a <span id="dist-${r.id}">${dist}</span> km${trip}${waiting}</small></div>
+      <div class="n">${serviceKindPrefix(r)}${escapeHtml(r.rider_name)}${semaforoDot(r)}<small>a <span id="dist-${r.id}">${dist}</span> km${trip}${waiting}</small></div>
       ${amount != null ? `<b>$${amount}</b>` : ""}
       <button class="btn-sm" onclick="event.stopPropagation(); selectPendingRide(${r.id})">Ver</button>
     </div>`;
