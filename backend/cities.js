@@ -139,14 +139,15 @@ const PROGRESO = {
 // Zonas que puede ver el dueño en su admin (selector arriba): Tekax y las
 // que tengan socio operador. Progreso aparece aunque esté apagada, para
 // poder ver su panel antes de abrirla.
+// state (20-dic-2026): el selector del admin agrupa los municipios por estado.
 const ADMIN_ZONES = [
-  { id: "tekax", label: "Tekax", enabled: true },
-  { id: PROGRESO.id, label: PROGRESO.label, enabled: process.env.ENABLE_PROGRESO === "1" },
-  { id: "akil", label: "Akil", enabled: true },
-  { id: "oxkutzcab", label: "Oxkutzcab", enabled: true },
-  { id: "ticul", label: "Ticul", enabled: true },
-  { id: "celestun", label: "Celestún", enabled: true },
-  { id: "tamulte", label: "Tamulté", enabled: true },
+  { id: "tekax", label: "Tekax", state: "Yucatán", enabled: true },
+  { id: PROGRESO.id, label: PROGRESO.label, state: "Yucatán", enabled: process.env.ENABLE_PROGRESO === "1" },
+  { id: "akil", label: "Akil", state: "Yucatán", enabled: true },
+  { id: "oxkutzcab", label: "Oxkutzcab", state: "Yucatán", enabled: true },
+  { id: "ticul", label: "Ticul", state: "Yucatán", enabled: true },
+  { id: "celestun", label: "Celestún", state: "Yucatán", enabled: true },
+  { id: "tamulte", label: "Tamulté", state: "Tabasco", enabled: true },
 ];
 
 // Cuánto más puede pedir un chofer sobre la oferta del pasajero.

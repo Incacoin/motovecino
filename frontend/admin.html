@@ -3309,7 +3309,12 @@ function applyAdminZone(id, label) {
   renderGrupoField();
   const wrap = document.getElementById("zoneSelectWrap");
   if (adminZones.length > 1) {
-    const opts = adminZones.map((z) => `<option value="${escapeHtml(z.id)}"${z.id === id ? " selected" : ""}>${escapeHtml(zoneTxt(z))}</option>`).join("");
+    const optOf = (z) => `<option value="${escapeHtml(z.id)}"${z.id === id ? " selected" : ""}>${escapeHtml(zoneTxt(z))}</option>`;
+    // Agrupado por estado (20-dic-2026) cuando hay más de uno: Yucatán, Tabasco…
+    const states = [...new Set(adminZones.map((z) => z.state || ""))];
+    const opts = states.length > 1
+      ? states.map((st) => `<optgroup label="${escapeHtml(st || "Otros")}">${adminZones.filter((z) => (z.state || "") === st).map(optOf).join("")}</optgroup>`).join("")
+      : adminZones.map(optOf).join("");
     if (wrap) wrap.innerHTML = `<select class="zone-select" aria-label="Zona" onchange="switchAdminZone(this.value)">${opts}</select>`;
     if (cityBadge) cityBadge.innerHTML = `<select class="zone-select" aria-label="Zona" onchange="switchAdminZone(this.value)">${opts}</select>`;
   } else {

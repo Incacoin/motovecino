@@ -196,7 +196,7 @@ async function checkAdminPin(req, res, next) {
 
 function zoneInfo(id) {
   const z = ADMIN_ZONES.find((x) => x.id === id);
-  return { id, label: z ? z.label : getCityById(id)?.label || id, enabled: z ? z.enabled : true };
+  return { id, label: z ? z.label : getCityById(id)?.label || id, state: z?.state || null, enabled: z ? z.enabled : true };
 }
 
 // Confirma que el chofer/solicitud sobre el que se va a actuar es de la

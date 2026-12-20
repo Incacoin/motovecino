@@ -96,6 +96,8 @@ async function main() {
 
   const login = await post("/admin/login", { adminPin: ADMIN, adminZone: "tamulte" });
   check("el dueño ve el cajón Tamulté", login.status === 200 && login.data.city === "tamulte" && login.data.zones.some((z) => z.id === "tamulte"), login.data);
+  const zs = login.data.zones || [];
+  check("selector por estado: Tamulté en Tabasco, Tekax en Yucatán", zs.find((z) => z.id === "tamulte")?.state === "Tabasco" && zs.find((z) => z.id === "tekax")?.state === "Yucatán", zs);
   const mc = await post("/admin/drivers", { adminPin: ADMIN, adminZone: "tamulte", name: `Moto Tamulte ${stamp}`, phone: `93200${stamp}`.slice(0, 10), acceptedLegal: true, vehicleType: "moto" });
   check("alta de mototaxista en Tamulté", mc.status === 201 || mc.status === 200, mc);
   const moto = mc.data;
