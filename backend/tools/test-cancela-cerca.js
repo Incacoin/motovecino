@@ -77,7 +77,10 @@ async function main() {
   const noShows = async () => Number((await db.prepare("SELECT no_show_count FROM riders WHERE id = ?").get(reg.data.id)).no_show_count);
 
   // Pide, el chofer acepta y se pone a `dLat` grados del punto (0.001 ≈ 111 m).
-  const viaje = async (drv, dLat, { viejo = true, llegue = false } = {}) => {
+  const viaje = async (drv, dLat, { viejo = true, llegue = false, desde = 0.006 } = {}) => {
+    // Al aceptar está a `desde` grados (0.006 ≈ 670 m) del punto.
+    drv.ws.send(JSON.stringify({ type: "location", lat: TEKAX.lat + desde, lng: TEKAX.lng }));
+    await sleep(300);
     const r = await post("/rides", { rider_phone: R.riderPhone, rider_pin: R.riderPin, pickup_lat: TEKAX.lat, pickup_lng: TEKAX.lng, dest_lat: TEKAX.lat + 0.01, dest_lng: TEKAX.lng, ride_type: "moto", offer_price: 30 });
     check("pide viaje", r.status === 201, r);
     const acc = await post(`/rides/${r.data.id}/accept`, { driverId: drv.id, pin: drv.pin });
@@ -131,14 +134,35 @@ async function main() {
   check("chofer cancela: no es falta del pasajero", c.status === 200 && !c.data.lateCancel && (await fila(id)).late_cancel_m == null, c);
   await db.prepare("UPDATE drivers SET cooldown_until = NULL, status = 'disponible' WHERE id = ?").run(d1.id);
 
-  // 6) Ya había llegado (aunque el GPS diga lejos): falta.
-  id = await viaje(d2, 0.02, { llegue: true });
+  // 6) Aceptó a ~330 m y nunca se movió (sigue a ~330 m): no hizo el camino, no es falta.
+  id = await viaje(d1, 0.003, { desde: 0.003 });
+  c = await cancelar(id);
+  check("aceptó cerca y no se movió: no es falta", c.status === 200 && c.data.lateCancel === false && (await fila(id)).late_cancel_m == null, c);
+
+  // 7) «Llegué» tocado antes de tiempo (GPS a ~2 km): no es falta.
+  id = await viaje(d2, 0.02, { llegue: true, desde: 0.02 });
+  c = await cancelar(id);
+  check("«Llegué» con GPS lejos: no es falta", c.status === 200 && c.data.lateCancel === false && (await fila(id)).late_cancel_m == null, c);
+
+  // 8) Ya llegó de verdad (GPS a ~50 m): falta. Antes, la consulta previa lo dice igual.
+  id = await viaje(d2, 0.0005, { llegue: true });
+  const chk = await post(`/rides/${id}/cancel-check`, R);
+  check("consulta previa: dice que sería falta", chk.status === 200 && chk.data.lateCancel === true && chk.data.arrived === true, chk);
+  const chkMal = await post(`/rides/${id}/cancel-check`, { riderPhone: R.riderPhone, riderPin: "0000" });
+  check("consulta previa con PIN malo: no", chkMal.status === 401, chkMal);
+  check("consulta previa no cancela nada", (await fila(id)).status === "llegue");
   c = await cancelar(id);
   f = await fila(id);
   check("ya llegó: cuenta como falta", c.status === 200 && c.data.lateCancel === true && f.late_cancel_m != null, { c, f });
   check("ya llegó: motivo", f.cancel_reason === "Pasajero canceló con el chofer ya en el punto", f);
 
-  // 7) Panel: la lista nueva.
+  // 9) Consulta previa con chofer lejos: no sería falta.
+  id = await viaje(d1, 0.01);
+  const chkLejos = await post(`/rides/${id}/cancel-check`, R);
+  check("consulta previa lejos: no sería falta", chkLejos.status === 200 && chkLejos.data.lateCancel === false, chkLejos);
+  await cancelar(id);
+
+  // 10) Panel: la lista nueva.
   const rep = await post("/admin/reports/cancelaciones", { adminPin: ADMIN });
   const mios = (rep.data?.cancelaCerca || []).filter((x) => x.rider_phone === R.riderPhone);
   check("panel: salen los 2 casos", rep.status === 200 && mios.length === 2, rep.data?.cancelaCerca);
@@ -146,7 +170,7 @@ async function main() {
   const sinPin = await post("/admin/reports/cancelaciones", { adminPin: "malo" });
   check("panel sin PIN: no", sinPin.status === 401 || sinPin.status === 403, sinPin);
 
-  // 8) Tercera falta (2 choferes distintos): la cuenta se pausa.
+  // 11) Tercera falta (2 choferes distintos): la cuenta se pausa.
   const lista = async () => (await post("/admin/riders/list", { adminPin: ADMIN })).data.find((x) => x.id === reg.data.id);
   check("con 2 faltas todavía no está pausado", (await lista())?.pausado === false);
   id = await viaje(d1, 0.003);

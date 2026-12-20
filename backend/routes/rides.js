@@ -22,7 +22,7 @@ const { aplicarViajeSinCuota, usarViajeSinCuota } = require("../puntosPremios");
 const { checkReferralReward } = require("../referrals");
 const { checkRiderReferralForRide, checkRiderFriendForRide, claimCourtesy, payCourtesy, courtesyAmountFor, pendingCourtesiesForDriver, chooseCourtesy } = require("../riderReferrals");
 const { cleanForOther } = require("./familyRides");
-const { rejectIfBlocked, LATE_CANCEL_KM, LATE_CANCEL_GRACE_S } = require("../riderBlock");
+const { rejectIfBlocked, LATE_CANCEL_KM, LATE_CANCEL_GRACE_S, LATE_CANCEL_MIN_APPROACH_M } = require("../riderBlock");
 const { rejectIfSuspended } = require("../driverSuspend");
 
 function generateShareToken() {
@@ -548,6 +548,7 @@ router.post("/rides/:id/accept", async (req, res) => {
   if (result.changes === 0) {
     return res.status(409).json({ error: "El viaje ya fue tomado" });
   }
+  await saveAcceptDist(rideId, driverId);
 
   await db.prepare("UPDATE drivers SET status = 'en_viaje' WHERE id = ?").run(
     driverId
@@ -764,6 +765,7 @@ router.post("/rides/:id/offers/:offerId/accept", async (req, res) => {
     return res.status(409).json({ error: "Ese chofer ya tomó otro viaje" });
   }
   if (result.changes === 0) return res.status(409).json({ error: "Este viaje ya no está buscando taxi" });
+  await saveAcceptDist(rideId, offer.driver_id);
 
   await db.prepare("UPDATE ride_offers SET status = 'aceptada', responded_at = datetime('now') WHERE id = ?").run(offer.id);
   await db.prepare("UPDATE drivers SET status = 'en_viaje' WHERE id = ?").run(offer.driver_id);
@@ -1182,6 +1184,64 @@ router.post("/rides/:id/complete", async (req, res) => {
   res.json({ ok: true, todayCount, todayEarned, lifetimeTrips, coinsEarned: coins.driver });
 });
 
+// Cancelar con el chofer cerca (19-dic-2026). Choferes hacían el camino y el
+// pasajero cancelaba cuando ya casi llegaban. Lo decide el servidor con la
+// ubicación en vivo del chofer (no lo que diga el navegador). Es falta si:
+//  - ya marcó «Llegué» y su GPS (si lo hay) lo pone a LATE_CANCEL_KM o menos, o
+//  - está a LATE_CANCEL_KM o menos, pasó LATE_CANCEL_GRACE_S desde que aceptó
+//    y se acercó al menos LATE_CANCEL_MIN_APPROACH_M desde donde aceptó.
+// Solo pasaje: en un envío el punto de encuentro es el negocio.
+// Regresa { m, status } o null. La usan /cancel y /cancel-check (aviso previo).
+async function lateCancelCheck(ride) {
+  if (!ride.driver_id || (ride.service_kind || "pasaje") !== "pasaje" || !["aceptado", "llegue"].includes(ride.status)) return null;
+  const p = livePos.fresh(ride.driver_id);
+  const km = p ? haversineKm(p.lat, p.lng, Number(ride.pickup_lat), Number(ride.pickup_lng)) : null;
+  if (ride.status === "llegue") {
+    // «Llegué» tocado antes de tiempo (GPS lejos) no cuenta.
+    if (km != null && km > LATE_CANCEL_KM) return null;
+    return { m: km != null ? Math.round(km * 1000) : 0, status: "llegue" };
+  }
+  if (km == null || km > LATE_CANCEL_KM) return null;
+  const m = Math.round(km * 1000);
+  if (ride.accept_dist_m == null || ride.accept_dist_m - m < LATE_CANCEL_MIN_APPROACH_M) return null;
+  // Recién aceptado no cuenta: arrepentirse en el primer minuto es normal.
+  const age = await db.prepare(
+    "SELECT CASE WHEN updated_at <= datetime('now', ?) THEN 1 ELSE 0 END AS viejo FROM rides WHERE id = ?"
+  ).get(`-${LATE_CANCEL_GRACE_S} seconds`, ride.id);
+  if (Number(age?.viejo) !== 1) return null;
+  return { m, status: "aceptado" };
+}
+
+// Al aceptar: a cuántos metros del punto estaba el chofer (para saber después
+// si de verdad se acercó). Nunca debe tumbar el aceptar.
+async function saveAcceptDist(rideId, driverId) {
+  try {
+    const r = await db.prepare("SELECT pickup_lat, pickup_lng FROM rides WHERE id = ?").get(rideId);
+    const p = livePos.fresh(driverId) || livePos.overlay(await db.prepare("SELECT lat, lng FROM drivers WHERE id = ?").get(driverId), driverId);
+    if (!r || !p || p.lat == null || p.lng == null) return;
+    const m = Math.round(haversineKm(Number(p.lat), Number(p.lng), Number(r.pickup_lat), Number(r.pickup_lng)) * 1000);
+    await db.prepare("UPDATE rides SET accept_dist_m = ? WHERE id = ?").run(m, rideId);
+  } catch (e) { console.error("[cancela-cerca] distancia al aceptar:", e.message); }
+}
+
+// Antes de cancelar, la app del pasajero pregunta si contaría como falta, así
+// el aviso dice exactamente lo que va a pasar (aunque su mapa esté atrasado).
+router.post("/rides/:id/cancel-check", async (req, res) => {
+  const rideId = Number(req.params.id);
+  const { riderPhone, riderPin } = req.body || {};
+  if (isRateLimited(req.ip, req.body)) return res.status(429).json({ error: RATE_LIMIT_MESSAGE });
+  const ride = await db.prepare("SELECT * FROM rides WHERE id = ?").get(rideId);
+  if (!ride) return res.status(404).json({ error: "Viaje no encontrado" });
+  const riderMatch = riderPhone ? await db.prepare("SELECT id FROM riders WHERE phone = ? AND pin = ?").get(riderPhone, riderPin) : null;
+  if (!riderMatch || ride.rider_phone !== riderPhone) {
+    recordFailedAttempt(req.ip, req.body);
+    return res.status(401).json({ error: "Teléfono o PIN incorrectos" });
+  }
+  clearAttempts(req.ip);
+  const late = await lateCancelCheck(ride);
+  res.json({ lateCancel: !!late, meters: late ? late.m : null, arrived: late?.status === "llegue" });
+});
+
 // Enfriamiento tras cancelación del chofer: si ya se había comprometido con un
 // pasajero (driver_id asignado) y él mismo cancela, no vuelve a recibir
 // solicitudes nuevas por unos minutos — le quita lo "gratis" a cancelar para
@@ -1222,31 +1282,10 @@ router.post("/rides/:id/cancel", async (req, res) => {
   }
   clearAttempts(req.ip);
 
-  // Cancelar con el chofer cerca (19-dic-2026): choferes que hicieron el
-  // camino y el pasajero canceló cuando ya casi llegaban. Lo decide el
-  // servidor con la ubicación en vivo del chofer (no lo que diga el
-  // navegador). Solo pasaje: en un envío el punto de encuentro es el negocio.
-  // Cuenta como falta (riderBlock.js) y el chofer se entera.
-  let lateCancelM = null;
-  let lateStatus = null;
-  if (cancelledBy === "rider" && ride.driver_id && (ride.service_kind || "pasaje") === "pasaje"
-      && ["aceptado", "llegue"].includes(ride.status)) {
-    const p = livePos.fresh(ride.driver_id);
-    const km = p ? haversineKm(p.lat, p.lng, Number(ride.pickup_lat), Number(ride.pickup_lng)) : null;
-    if (ride.status === "llegue") {
-      lateCancelM = km != null ? Math.round(km * 1000) : 0;
-      lateStatus = "llegue";
-    } else if (km != null && km <= LATE_CANCEL_KM) {
-      // Recién aceptado no cuenta: arrepentirse en el primer minuto es normal.
-      const age = await db.prepare(
-        "SELECT CASE WHEN updated_at <= datetime('now', ?) THEN 1 ELSE 0 END AS viejo FROM rides WHERE id = ?"
-      ).get(`-${LATE_CANCEL_GRACE_S} seconds`, rideId);
-      if (Number(age?.viejo) === 1) {
-        lateCancelM = Math.round(km * 1000);
-        lateStatus = "aceptado";
-      }
-    }
-  }
+  // Cancelar con el chofer cerca: cuenta como falta (ver lateCancelCheck).
+  const late = cancelledBy === "rider" ? await lateCancelCheck(ride) : null;
+  let lateCancelM = late ? late.m : null;
+  const lateStatus = late ? late.status : null;
   const finalReason = lateCancelM != null
     ? (lateStatus === "llegue" ? "Pasajero canceló con el chofer ya en el punto" : `Pasajero canceló con el chofer a ${lateCancelM} m`)
     : (reason || null);

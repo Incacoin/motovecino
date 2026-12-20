@@ -4288,12 +4288,28 @@ async function rejectTaxiOffer(offerId) {
   }).catch(() => {});
 }
 
-// Cuándo aceptó el chofer (en este celular). Igual que el servidor
-// (LATE_CANCEL_GRACE_S en riderBlock.js): cancelar en el primer minuto no es falta.
-let driverAssignedAt = 0;
-async function onDriverAssigned(driver, agreedPrice, deposit, restored = false) {
-  // Al reabrir la app no se sabe hace cuánto aceptó: se toma como viejo (0).
-  driverAssignedAt = restored ? 0 : Date.now();
+// ¿Cancelar ahora contaría como falta? (rides.js /cancel-check). Si no hay
+// conexión, se avisa igual con lo que se ve en este celular (chofer ya llegó,
+// o a 500 m o menos): así nunca se cuenta una falta sin haber avisado.
+async function checkLateCancel() {
+  const me = JSON.parse(localStorage.getItem("motoya_rider") || "null");
+  try {
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), 4000);
+    const res = await fetch(API + `/api/rides/${ride.id}/cancel-check`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, signal: ctl.signal,
+      body: JSON.stringify({ riderPhone: me?.phone, riderPin: me?.pin }),
+    });
+    clearTimeout(t);
+    if (res.ok) return await res.json();
+  } catch {}
+  const km = driverPos && pickup ? haversine(driverPos.lat, driverPos.lng, pickup.lat, pickup.lng) : null;
+  if (currentRideStatus === "llegue") return { lateCancel: true, arrived: true, meters: null };
+  if (km != null && km <= 0.5) return { lateCancel: true, arrived: false, meters: Math.round(km * 1000) };
+  return { lateCancel: false };
+}
+
+async function onDriverAssigned(driver, agreedPrice, deposit) {
   stopStatusAvailableDriversPolling();
   clearTaxiOffers();
   currentRideStatus = "aceptado";
@@ -5829,41 +5845,40 @@ async function cancelRide() {
     return;
   }
   const statusBeforeAsk = currentRideStatus;
+  // 19-dic-2026: ¿cancelar ahora contaría como falta? Lo decide el servidor
+  // (lateCancelCheck en rides.js) con el GPS en vivo del chofer, así el aviso
+  // dice lo mismo que va a pasar aunque el mapa de este celular esté atrasado.
+  let late = null;
+  if (!isDeliveryRide() && ["aceptado", "llegue"].includes(currentRideStatus)) late = await checkLateCancel();
+  const faltaTxt = "Si cancelas ahora, pierde su pasaje y te cuenta como falta. Con 3 faltas tu cuenta se pausa.";
   // Si ya hay dinero de por medio, que no se salga sin darse cuenta.
   if (currentDeposit && ["enviado", "confirmado"].includes(currentDeposit.status) && !["completado", "cancelado"].includes(currentRideStatus)) {
-    const msg = currentDeposit.status === "confirmado"
+    let msg = currentDeposit.status === "confirmado"
       ? `Tu chofer ya confirmó tu anticipo de $${currentDeposit.amount} y va por ti. Si cancelas ahora, el chofer se queda con el anticipo. ¿Cancelar el viaje?`
       : `Ya enviaste el comprobante de tu anticipo de $${currentDeposit.amount}. Como tu chofer todavía no lo confirma, si cancelas él debe devolvértelo. Mejor escríbele por el chat antes de cancelar. ¿Cancelar el viaje?`;
-    if (!(await mvConfirm(msg, "Sí, cancelar", true, "Seguir con mi viaje"))) return;
+    if (late?.lateCancel) msg += "\n\nTu chofer ya está cerca: cancelar también te cuenta como falta. Con 3 faltas tu cuenta se pausa.";
+    if (!(await mvConfirm(msg, "Sí, cancelar", true, "Seguir con mi viaje", !!late?.lateCancel))) return;
   } else if (!["completado", "cancelado"].includes(currentRideStatus)) {
     // Antes cancelaba con un solo toque y sin preguntar: hubo viajes que sí se
     // hicieron y quedaron cancelados porque el pasajero tocó «Salir» al bajarse.
     const quien = isDeliveryRide() ? "repartidor" : "chofer";
-    let msg, keep = "Seguir con mi viaje";
+    let msg, keep = "Seguir con mi viaje", keepFirst = false;
+    const etaTxt = (document.getElementById("etaMin")?.textContent || "").trim();
     if (currentRideStatus === "buscando") {
       msg = isDeliveryRide()
         ? "Los repartidores están viendo tu pedido. A veces tardan un poco en responder. ¿Seguro que quieres cancelar?"
         : "Los choferes están viendo tu viaje. A veces tardan un poco en responder. ¿Seguro que quieres cancelar?";
       keep = "Seguir esperando";
-    } else if (!isDeliveryRide() && ["aceptado", "llegue"].includes(currentRideStatus)) {
-      // 19-dic-2026: choferes hacían el camino y el pasajero cancelaba cuando
-      // ya casi llegaban. Cerca (≤500 m, como LATE_CANCEL_KM del servidor) o ya
-      // llegado = cuenta como falta; se le dice claro antes de cancelar.
-      const km = driverPos && pickup ? haversine(driverPos.lat, driverPos.lng, pickup.lat, pickup.lng) : null;
-      const fresh = Date.now() - (driverAssignedAt || 0) < 60000;
-      const etaTxt = (document.getElementById("etaMin")?.textContent || "").trim();
-      const close = currentRideStatus === "llegue" || (km != null && km <= 0.5 && !fresh);
-      if (close) {
-        const donde = currentRideStatus === "llegue"
-          ? "Tu chofer ya llegó y te está esperando."
-          : `Tu chofer ya está muy cerca${km != null ? ` (a ${Math.max(50, Math.round(km * 1000 / 50) * 50)} m${etaTxt ? `, ${etaTxt} min` : ""})` : ""} y ya hizo el camino por ti.`;
-        const ok = await mvConfirm(`${donde}\n\nSi cancelas ahora, pierde su pasaje y te cuenta como falta. Con 3 faltas tu cuenta se pausa.`, "Cancelar de todos modos", true, "Seguir esperando", true);
-        if (!ok) return;
-        msg = null;
-      } else {
-        msg = `Tu chofer ya salió por ti${etaTxt ? ` y llega en ${etaTxt} min` : ""}. Si cancelas cuando ya esté cerca, te contará como falta.\n\n¿Seguro que quieres cancelar?`;
-        keep = "Seguir esperando";
-      }
+    } else if (late?.lateCancel) {
+      const donde = late.arrived
+        ? "Tu chofer ya llegó y te está esperando."
+        : `Tu chofer ya está muy cerca${late.meters != null ? ` (a ${Math.max(50, Math.round(late.meters / 50) * 50)} m${etaTxt ? `, ${etaTxt} min` : ""})` : ""} y ya hizo el camino por ti.`;
+      if (!(await mvConfirm(`${donde}\n\n${faltaTxt}`, "Cancelar de todos modos", true, "Seguir esperando", true))) return;
+      msg = null;
+    } else if (!isDeliveryRide() && currentRideStatus === "aceptado") {
+      msg = `Tu chofer ya salió por ti${etaTxt ? ` y llega en ${etaTxt} min` : ""}. Si cancelas cuando ya esté cerca, te contará como falta.\n\n¿Seguro que quieres cancelar?`;
+      keep = "Seguir esperando";
+      keepFirst = true;
     } else if (currentRideStatus === "aceptado") {
       msg = `Tu ${quien} ya va en camino por ti. ¿Seguro que quieres cancelar?`;
     } else if (currentRideStatus === "llegue") {
@@ -5873,7 +5888,7 @@ async function cancelRide() {
         ? "Tu pedido ya va en camino. No tienes que hacer nada: tu repartidor termina la entrega desde su app. ¿Cancelar de todos modos?"
         : "¿Ya llegaste? No tienes que hacer nada: tu chofer termina el viaje desde su app. ¿Cancelar de todos modos?";
     }
-    if (msg && !(await mvConfirm(msg, "Sí, cancelar", true, keep, keep === "Seguir esperando" && !["buscando"].includes(currentRideStatus)))) return;
+    if (msg && !(await mvConfirm(msg, "Sí, cancelar", true, keep, keepFirst))) return;
   }
   // Pudo cambiar mientras la ventanita estaba abierta (un chofer aceptó, llegó,
   // terminó o canceló): no cancelar algo distinto a lo que el pasajero leyó.
@@ -6000,7 +6015,7 @@ async function restoreActiveRide() {
       bank: fetched.deposit_bank,
       account: fetched.deposit_account,
       holder: fetched.deposit_holder,
-    } : null, true);
+    } : null);
     if (fetched.status === "llegue") onDriverArrived(fetched.arrived_at_ms);
     if (fetched.status === "en_curso") {
       pickupArrivedAt = fetched.arrived_at_ms || null;

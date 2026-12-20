@@ -24,6 +24,9 @@ const AUTO_MIN_DRIVERS = 2;
 // también es falta. Cancelar recién aceptado (LATE_CANCEL_GRACE_S) no cuenta.
 const LATE_CANCEL_KM = 0.5;
 const LATE_CANCEL_GRACE_S = 60;
+// …y solo si desde que aceptó se acercó al menos esto (un chofer que aceptó
+// a 400 m y nunca se movió no «hizo el camino»).
+const LATE_CANCEL_MIN_APPROACH_M = 200;
 
 // Condición SQL de «esta cancelación es falta del pasajero», para el viaje con
 // alias `a`. Misma regla en la pausa automática y en el panel.
@@ -66,4 +69,4 @@ async function rejectIfBlocked(rider, res) {
   return true;
 }
 
-module.exports = { riderBlock, rejectIfBlocked, recentNoShows, faultSql, LATE_CANCEL_KM, LATE_CANCEL_GRACE_S, NO_SHOW_REASON, AUTO_LIMIT, AUTO_DAYS, AUTO_MIN_DRIVERS };
+module.exports = { riderBlock, rejectIfBlocked, recentNoShows, faultSql, LATE_CANCEL_KM, LATE_CANCEL_GRACE_S, LATE_CANCEL_MIN_APPROACH_M, NO_SHOW_REASON, AUTO_LIMIT, AUTO_DAYS, AUTO_MIN_DRIVERS };

@@ -1045,3 +1045,6 @@ ALTER TABLE drivers ADD COLUMN IF NOT EXISTS ine_verificada_at TEXT;
 -- cuando su chofer ya estaba a esos metros del punto de encuentro (o ya había
 -- llegado). Cuenta como falta igual que «El pasajero no llegó» (riderBlock.js).
 ALTER TABLE rides ADD COLUMN IF NOT EXISTS late_cancel_m INTEGER;
+-- rides.accept_dist_m: a cuántos metros del punto estaba el chofer al aceptar.
+-- Solo es falta si de verdad se acercó (no si aceptó cerca y nunca se movió).
+ALTER TABLE rides ADD COLUMN IF NOT EXISTS accept_dist_m INTEGER;
