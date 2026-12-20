@@ -206,7 +206,7 @@ function checkRideRequest(body, opts = {}) {
       return { error: "Revisa el precio que ofreces" };
     }
     const tripKm = haversineKm(Number(pickup_lat), Number(pickup_lng), Number(dest_lat), Number(dest_lng));
-    const min = cityMinOffer(cityCfg, Number(passengers) || 1, Number(children) || 0, tripKm, { noLong: !!opts.keepMotoDest, feeAt: opts.feeAt });
+    const min = cityMinOffer(cityCfg, Number(passengers) || 1, Number(children) || 0, tripKm, { noLong: !!opts.keepMotoDest });
     if (offerPrice < min) {
       return { error: `El precio mínimo es $${min}` };
     }
@@ -270,8 +270,9 @@ async function insertRide(rider, body, checked, bookingId = null) {
   // MotoVecino). Tampoco en agendados (bookingId): el precio ya se acordó sin
   // el premio y el pasajero no ve el aviso. Se respeta aunque se apaguen las
   // monedas (las 100 ya se gastaron). Nunca debe tumbar el pedido.
-  // Municipio en prueba sin costo (Tamulté): ya no hay cuota que quitar, así
-  // que el premio no se gasta aquí (si no, el pasajero pagaría $2 de menos).
+  // Municipio en prueba sin costo (Tamulté): el chofer ya se queda con los $2,
+  // así que el premio no aplica aquí (si no, el pasajero pagaría $2 menos y el
+  // chofer ganaría $2 que nadie pagó).
   if (!bookingId && ride_type !== "taxi" && cleanServiceKind === "pasaje" && !(body && body.use_courtesy === true) && serviceFeeFor(city) > 0) {
     try { await aplicarViajeSinCuota(db, rider.id, result.lastInsertRowid); } catch (e) { console.error("[monedas] viaje sin cuota:", e.message); }
   }

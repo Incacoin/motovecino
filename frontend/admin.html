@@ -3851,8 +3851,8 @@ function renderTrial(t) {
     `Choferes dados de alta: <b>${t.drivers} / ${t.goalDrivers}</b>${ok(t.drivers, t.goalDrivers)}${bar(t.drivers, t.goalDrivers)}` +
     `Viajes completados: <b>${t.rides} / ${t.goalRides}</b>${ok(t.rides, t.goalRides)}${bar(t.rides, t.goalRides)}` +
     (msLeft > 0
-      ? `Quedan <b>${days} día${days === 1 ? "" : "s"}</b> (hasta el ${escapeHtml(lastDay)}). Mientras tanto la cuota de la app es $0.`
-      : `<b>La prueba terminó el ${escapeHtml(lastDay)}.</b> ${passed ? "Llegaron a la meta." : "No llegaron a la meta."} La cuota de $2 ya volvió sola.`);
+      ? `Quedan <b>${days} día${days === 1 ? "" : "s"}</b> (hasta el ${escapeHtml(lastDay)}). Mientras tanto el chofer se queda con los $2 de servicio.`
+      : `<b>La prueba terminó el ${escapeHtml(lastDay)}.</b> ${passed ? "Llegaron a la meta." : "No llegaron a la meta."} Desde ahora el chofer debe los $2 de servicio por viaje.`);
 }
 
 async function loadStats() {

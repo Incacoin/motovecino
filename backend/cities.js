@@ -79,8 +79,11 @@ const CITIES = [
   // - Tarifa de allá, POR PERSONA: $8 dentro de Tamulté, $15 a los pueblitos
   //   (viaje de 2.5 km o más). No dieron tarifa de noche: la misma.
   //   Suben hasta 5 personas (todos pagan igual, por eso sin niños aparte).
-  // - feeFreeUntil: hasta esa hora (UTC) la cuota de la app es $0 en los
-  //   viajes CREADOS antes; después vuelve sola a SERVICE_FEE (ver serviceFeeFor).
+  // - feeFreeUntil (20-dic-2026, lo decidió el dueño): el pasajero paga igual
+  //   que en Yucatán, precio + $2 de servicio, para que se acostumbre desde el
+  //   principio. Pero en los viajes CREADOS antes de esa hora (UTC) el CHOFER se
+  //   queda con los $2 (no le debe nada a MotoVecino). Después, sin cambio para
+  //   el pasajero, el chofer empieza a deber los $2 (ver serviceFeeFor).
   //   "2027-01-21 06:00:00" UTC = 20-ene-2027 a medianoche en Tabasco (UTC-6).
   // - trialGoal: lo que enseña el contador del Inicio del admin (cuenta todo
   //   hasta feeFreeUntil: antes de esta línea no existían viajes en Tamulté).
@@ -305,9 +308,11 @@ function utcNowStr() {
   return new Date().toISOString().slice(0, 19).replace("T", " ");
 }
 
-// Cuota de la app en mototaxi para un municipio (19-dic-2026). Un municipio
-// en prueba sin costo (feeFreeUntil, ej. Tamulté) cobra $0 en los viajes
-// creados antes de esa fecha; los demás, SERVICE_FEE como siempre.
+// Lo que el chofer de mototaxi le DEBE a MotoVecino por viaje (19-dic-2026).
+// En un municipio en prueba sin costo (feeFreeUntil, ej. Tamulté) es $0 en los
+// viajes creados antes de esa fecha: el chofer se queda con los $2 que pagó el
+// pasajero. Los demás, SERVICE_FEE como siempre. OJO: el precio que paga el
+// pasajero SIEMPRE lleva SERVICE_FEE (cityMinOffer / cityOfferRules).
 // at: created_at del viaje (texto UTC). Sin `at` = ahora (viaje nuevo).
 // Ciudad desconocida o sin dato = SERVICE_FEE (nunca regala por error).
 function serviceFeeFor(cityId, at) {
@@ -347,7 +352,7 @@ function cityOfferRules(city) {
   if (!city || !city.offerOnly || city.zones) return null;
   const { minOffer, minOfferNight, minChild, minChildNight, minOfferShort, shortTripKm, minOfferShortNight, maxAdults, maxChildren, longTripKm, minOfferLong, minOfferLongNight } = city;
   return {
-    minOffer, minOfferNight, minChild, minChildNight, serviceFee: serviceFeeFor(city.id),
+    minOffer, minOfferNight, minChild, minChildNight, serviceFee: SERVICE_FEE,
     ...(minOfferShort ? { minOfferShort, shortTripKm } : {}),
     ...(minOfferShort && minOfferShortNight ? { minOfferShortNight } : {}),
     ...(longTripKm && minOfferLong ? { longTripKm, minOfferLong, minOfferLongNight: minOfferLongNight || Math.max(minOfferLong, minOfferNight || 0) } : {}),
@@ -364,14 +369,14 @@ function cityOfferRules(city) {
 // distancia (Ticul), el viaje corto tiene su propio mínimo.
 // opts.noLong: viaje agendado ya aceptado (al llegar su hora o al subirle el
 // precio) — se agendó antes del mínimo de punta a punta y se respeta.
-// opts.feeAt: viaje agendado — la cuota que valía cuando se agendó (si se
-// agendó en la prueba sin costo y sale después, no se cancela por $2).
+// Siempre lleva SERVICE_FEE: el pasajero paga los $2 aunque el municipio esté
+// en prueba sin costo (ahí se los queda el chofer, ver serviceFeeFor).
 function cityMinOffer(city, adults, kids, tripKm, opts = {}) {
   if (!city || !city.offerOnly || city.zones) return 0;
   const short = city.minOfferShort && Number.isFinite(tripKm) && tripKm <= city.shortTripKm;
   const long = !opts.noLong && city.minOfferLong && Number.isFinite(tripKm) && tripKm >= city.longTripKm;
   const adult = short ? city.minOfferShort : long ? city.minOfferLong : city.minOffer;
-  return adult * Math.max(1, adults || 1) + (city.minChild || 0) * Math.max(0, kids || 0) + serviceFeeFor(city.id, opts.feeAt);
+  return adult * Math.max(1, adults || 1) + (city.minChild || 0) * Math.max(0, kids || 0) + SERVICE_FEE;
 }
 
 // Contorno aproximado del estado de Yucatán (lat, lng), para que la app sepa
