@@ -1659,7 +1659,9 @@ const PUBLIC_ORIGIN = "https://motovecinoapp.com";
 let deferredInstallPrompt = null;
 let resolvedCityLabel = "";
 fetch(API + "/api/config").then((r) => r.json()).then((cfg) => {
-  SERVICE_FEE = cfg.serviceFee;
+  CONFIG_SERVICE_FEE = cfg.serviceFee;
+  // Si ya llegó la cuota del municipio (cityOffer, ej. $0 en Tamulté), esa manda.
+  if (!(cityOffer && cityOffer.serviceFee != null && cityOfferLoaded)) SERVICE_FEE = cfg.serviceFee;
   if (cfg.motoOfferMaxUp) MOTO_OFFER_MAX_UP = cfg.motoOfferMaxUp;
   if (cfg.taxiOfferMaxUp) TAXI_OFFER_MAX_UP = cfg.taxiOfferMaxUp;
   if (cfg.taxiWaitRatePerMin != null) TAXI_WAIT_RATE_PER_MIN = cfg.taxiWaitRatePerMin;
@@ -2090,6 +2092,8 @@ const TICUL_CHILD_FARE_NIGHT = 10;
 // Cuota de la app, igual en todos los pueblos. La paga el pasajero, no sale
 // de lo que gana el chofer.
 let SERVICE_FEE = 2; // valor de respaldo hasta que cargue /api/config
+let CONFIG_SERVICE_FEE = 2; // la general (de /api/config)
+let cityOfferLoaded = false; // ¿ya llegó cityOffer de /api/cities/resolve?
 let TAXI_WAIT_RATE_PER_MIN = 2;
 let TAXI_PICKUP_GRACE_MIN = 5;
 
@@ -2147,7 +2151,7 @@ function changePassengers(delta) {
 function changeChildren(delta) {
   const before = children;
   children = Math.min(maxChildrenNow(), Math.max(0, children + delta));
-  if (delta > 0 && children === before && cityOffer && cityOffer.maxChildren != null && serviceType !== "taxi") showToast("En el mototaxi caben máximo " + cityOffer.maxChildren + " niño" + (cityOffer.maxChildren === 1 ? "" : "s"));
+  if (delta > 0 && children === before && cityOffer && cityOffer.maxChildren != null && serviceType !== "taxi") showToast(cityOffer.maxChildren === 0 ? "Aquí los niños pagan igual: súmalos en Adultos" : "En el mototaxi caben máximo " + cityOffer.maxChildren + " niño" + (cityOffer.maxChildren === 1 ? "" : "s"));
   document.getElementById("childrenCount").textContent = children;
   updateFareEstimate();
 }
@@ -2488,7 +2492,14 @@ function greetingText() {
 // offer: reglas de "Propón tu precio" del pueblo (cityOffer de /api/cities/resolve);
 // undefined = no vino (resetPins), se quedan las de antes.
 function applyZone(zone, zoneLabel, com, soon, offer, reach) {
-  if (offer !== undefined) { cityOffer = offer; clampOccupants(); }
+  if (offer !== undefined) {
+    cityOffer = offer;
+    // Cuota de la app de ESTE municipio (19-dic-2026: $0 en prueba sin costo,
+    // ej. Tamulté). Sin reglas de municipio, la general de /api/config.
+    cityOfferLoaded = true;
+    SERVICE_FEE = offer && offer.serviceFee != null ? offer.serviceFee : CONFIG_SERVICE_FEE;
+    clampOccupants();
+  }
   if (reach !== undefined) motoReach = reach;
   setComisaria(com);
   if (motoOfferOnly() && serviceType === "moto" && priceMode !== "oferta") { priceMode = "oferta"; markActiveCard(); }

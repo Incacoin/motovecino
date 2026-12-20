@@ -1262,7 +1262,8 @@ function escapeHtml(str) {
 let deferredInstallPrompt = null;
 let resolvedCityLabel = "";
 fetch(API + "/api/config").then((r) => r.json()).then((cfg) => {
-  SERVICE_FEE = cfg.serviceFee;
+  // Si ya llegó la cuota del municipio del chofer (perfil), esa manda.
+  if (!driverFeeFromProfile) SERVICE_FEE = cfg.serviceFee;
   TAXI_COMMISSION_RATE = cfg.taxiCommissionRate;
   TAXI_COMMISSION_CAP = cfg.taxiCommissionCap;
   TAXI_WAIT_RATE_PER_MIN = cfg.taxiWaitRatePerMin;
@@ -1565,6 +1566,12 @@ const TICUL_CHILD_FARE_NIGHT = 10;
 // Cuota de la app, igual en todos los pueblos. La paga el pasajero, no sale
 // de lo que gana el chofer.
 let SERVICE_FEE = 2; // valor de respaldo hasta que cargue /api/config
+// 19-dic-2026: la cuota es la del municipio del chofer ($0 en prueba sin
+// costo, ej. Tamulté). Llega en /api/drivers/profile y gana sobre /api/config.
+let driverFeeFromProfile = false;
+function applyDriverFee(p) {
+  if (p && typeof p.serviceFee === "number") { SERVICE_FEE = p.serviceFee; driverFeeFromProfile = true; }
+}
 let TAXI_COMMISSION_RATE = 0.06;
 let TAXI_COMMISSION_CAP = 100;
 let TAXI_WAIT_RATE_PER_MIN = 2;
@@ -4396,7 +4403,9 @@ async function openProfile() {
       body: JSON.stringify({ phone: driver.phone, pin: driver.pin }),
     });
     if (!res.ok) throw new Error("No se pudo cargar tu perfil");
-    renderProfile(await res.json());
+    const prof = await res.json();
+    applyDriverFee(prof);
+    renderProfile(prof);
   } catch (e) {
     document.getElementById("profileSub").textContent = e.message;
   }
@@ -4847,6 +4856,7 @@ async function refreshTodayEarnings() {
     });
     if (!res.ok) return;
     const p = await res.json();
+    applyDriverFee(p);
     checkBankChange(p.bankChangedAt);
     checkAgrupacion(p);
     if (!p.earnings) return;

@@ -4,7 +4,9 @@ const db = require("../db");
 const { AVISO_LEGAL_VERSION, SERVICE_FEE, TAXI_COMMISSION_RATE, TAXI_COMMISSION_CAP, LAUNCH_DATE, TRIAL_END_DATE, DRIVER_STALE_SECONDS } = require("../constants");
 const { recomputeFounders } = require("../founders");
 const { isRateLimited, recordFailedAttempt, clearAttempts, RATE_LIMIT_MESSAGE } = require("../pinRateLimit");
-const { getCityById, ADMIN_ZONES, zoneAt, zoneById, PROGRESO_ZONES } = require("../cities");
+const { getCityById, ADMIN_ZONES, zoneAt, zoneById, PROGRESO_ZONES, serviceFeeFor, feeFreeSqlCond } = require("../cities");
+// Viajes de municipios en prueba sin costo (cities.js feeFreeUntil): cuota $0.
+const FEE_FREE_COND = feeFreeSqlCond();
 const { AGRUPACIONES, POR_SU_CUENTA, NOMBRE_OTRA, agrupacionesDe, grupoValido, grupoOtroValido, numeroValido } = require("../agrupaciones");
 // «¿Cuál agrupación?» escrito pero que no sirve (una letra): se avisa en vez de
 // borrarlo sin decir nada. Vacío sí se acepta (es opcional desde el 26-nov-2026; la app ya no lo pregunta).
@@ -360,7 +362,7 @@ router.post("/admin/drivers/list", checkAdminPin, async (req, res) => {
               (SELECT COUNT(*) FROM rides WHERE driver_id = d.id AND status = 'completado' AND fee_settled_at IS NULL) AS pending_rides,
               (SELECT COALESCE(SUM(
                  CASE WHEN ride_type = 'taxi' THEN LEAST(COALESCE(agreed_price, 0) * CAST(? AS double precision), CAST(? AS double precision))
-                      WHEN COALESCE(sin_cuota, 0) = 1 THEN 0 ELSE CAST(? AS double precision) END
+                      WHEN COALESCE(sin_cuota, 0) = 1 THEN 0${FEE_FREE_COND ? ` WHEN ${FEE_FREE_COND} THEN 0` : ""} ELSE CAST(? AS double precision) END
                ), 0) FROM rides WHERE driver_id = d.id AND status = 'completado' AND fee_settled_at IS NULL) AS pending_fee_amount,
               (SELECT MAX(connected_at) FROM driver_activity_log WHERE driver_id = d.id) AS last_connected_at
        FROM drivers d
@@ -511,7 +513,7 @@ router.post("/admin/drivers/:id/pending-fees", checkAdminPin, async (req, res) =
   if (!await assertOwnCity("drivers", req, res)) return;
   const rides = await db
     .prepare(
-      "SELECT ride_type, agreed_price, sin_cuota FROM rides WHERE driver_id = ? AND status = 'completado' AND fee_settled_at IS NULL"
+      "SELECT ride_type, agreed_price, sin_cuota, city, created_at FROM rides WHERE driver_id = ? AND status = 'completado' AND fee_settled_at IS NULL"
     )
     .all(req.params.id);
   const amount = rides.reduce((sum, r) => sum + rideFee(r), 0);
@@ -523,7 +525,7 @@ router.post("/admin/drivers/:id/register-trip-fees", checkAdminPin, async (req, 
   if (!await assertOwnCity("drivers", req, res)) return;
   const pendingRides = await db
     .prepare(
-      "SELECT id, ride_type, agreed_price, sin_cuota FROM rides WHERE driver_id = ? AND status = 'completado' AND fee_settled_at IS NULL"
+      "SELECT id, ride_type, agreed_price, sin_cuota, city, created_at FROM rides WHERE driver_id = ? AND status = 'completado' AND fee_settled_at IS NULL"
     )
     .all(req.params.id);
 
@@ -1255,8 +1257,24 @@ router.post("/admin/stats", checkAdminPin, async (req, res) => {
   // Conteo por municipio (todas las zonas): solo el dueño.
   const byCity = req.adminRole === "tekax" ? await statsByCity() : null;
 
+  // Prueba con meta (19-dic-2026, cities.js trialGoal, ej. Tamulté): choferes
+  // dados de alta y viajes completados hasta el fin de la prueba, contra la meta.
+  // Sin choferes de prueba (es_prueba) ni sus viajes.
+  let trial = null;
+  const cfg = getCityById(city);
+  if (cfg && cfg.trialGoal && cfg.feeFreeUntil) {
+    const g = cfg.trialGoal;
+    const drivers = (await db
+      .prepare("SELECT COUNT(*) AS n FROM drivers WHERE deleted_at IS NULL AND es_prueba = 0 AND city = ?")
+      .get(city)).n;
+    const rides = (await db
+      .prepare(`SELECT COUNT(*) AS n FROM rides r WHERE r.status = 'completado' AND r.city = ? AND r.created_at < ? AND ${REAL_RIDE}`)
+      .get(city, cfg.feeFreeUntil)).n;
+    trial = { drivers, rides, goalDrivers: g.drivers, goalRides: g.rides, until: cfg.feeFreeUntil };
+  }
+
   res.json({
-    capacity, byCity,
+    capacity, byCity, trial,
     ridesToday, ridesWeek, cancelledToday, driversOnline, topDrivers, satisfactionPct, ratedCount: ratings.total,
     collectedWeek, collectedMonth, launchRanking, ridesByDay, trialEndDate: TRIAL_END_DATE, otpToday,
   });

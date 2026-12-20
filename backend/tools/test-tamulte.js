@@ -1,0 +1,143 @@
+// Prueba de Tamulté de las Sabanas, Tabasco (19-dic-2026): un mes sin costo.
+// - El municipio se reconoce y su registro de choferes está abierto.
+// - Tarifa por persona: $8 dentro, $15 a los pueblitos (2.5 km o más), hasta 5.
+// - La cuota de la app es $0 hasta feeFreeUntil (en el precio, en lo que gana
+//   el chofer y en lo que le debe a MotoVecino); después vuelve sola a $2.
+// - Tekax sigue igual ($2), y Tamulté y Tekax no se cruzan viajes.
+//   BASE=http://localhost:3077 node tools/test-tamulte.js
+const path = require("node:path");
+process.loadEnvFile(path.join(__dirname, "..", ".env"));
+const BASE = process.env.BASE || "http://localhost:3077";
+if (!/^https?:\/\/(localhost|127\.0\.0\.1)[:/]/.test(BASE)) throw new Error("Esto solo se corre en localhost: " + BASE);
+const ADMIN = process.env.ADMIN_PIN;
+const { serviceFeeFor, cityMinOffer, getCityById, feeFreeSqlCond } = require("../cities");
+const { rideFee } = require("../fees");
+const { driverEarnings } = require("../earnings");
+
+const C = { lat: 18.15883, lng: -92.78389 }; // villa de Tamulté
+const ESTANCIA = { lat: 18.1354, lng: -92.7609 }; // La Estancia / Miramar (~3.6 km)
+const T = { lat: 20.2071, lng: -89.2809 }; // Tekax
+
+let pass = 0;
+let fail = 0;
+function check(label, cond, extra) {
+  if (cond) pass++;
+  else {
+    fail++;
+    console.log("✗", label, extra !== undefined ? JSON.stringify(extra).slice(0, 300) : "");
+  }
+}
+async function api(method, url, body) {
+  const res = await fetch(BASE + "/api" + url, { method, headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
+  let data = null;
+  try { data = await res.json(); } catch {}
+  return { status: res.status, data };
+}
+const post = (u, b) => api("POST", u, b);
+const stamp = String(Date.now()).slice(-6);
+
+function unitChecks() {
+  const tam = getCityById("tamulte");
+  check("Tamulté existe en cities.js", !!tam && tam.feeFreeUntil === "2027-01-21 06:00:00");
+  // Cuota por fecha (texto UTC, como created_at).
+  check("cuota $0 dentro de la prueba", serviceFeeFor("tamulte", "2027-01-21 05:59:59") === 0);
+  check("cuota $2 al terminar la prueba", serviceFeeFor("tamulte", "2027-01-21 06:00:00") === 2);
+  check("cuota $2 después", serviceFeeFor("tamulte", "2027-03-01 12:00:00") === 2);
+  check("fecha con T también sirve", serviceFeeFor("tamulte", "2027-01-10T10:00:00.000Z") === 0);
+  check("Tekax siempre $2", serviceFeeFor("tekax", "2026-12-25 10:00:00") === 2 && serviceFeeFor("tekax") === 2);
+  check("sin municipio = $2 (nunca regala)", serviceFeeFor(undefined) === 2 && serviceFeeFor(null, "2026-12-25 10:00:00") === 2 && serviceFeeFor("no-existe") === 2);
+  // Lo que debe el chofer por viaje.
+  check("rideFee Tamulté en prueba = 0", rideFee({ ride_type: "moto", city: "tamulte", created_at: "2026-12-25 10:00:00" }) === 0);
+  check("rideFee Tamulté después = 2", rideFee({ ride_type: "moto", city: "tamulte", created_at: "2027-02-01 10:00:00" }) === 2);
+  check("rideFee fila sin city = 2", rideFee({ ride_type: "moto" }) === 2);
+  check("rideFee Tekax = 2", rideFee({ ride_type: "moto", city: "tekax", created_at: "2026-12-25 10:00:00" }) === 2);
+  check("rideFee premio Monedas sigue en 0", rideFee({ ride_type: "moto", city: "tekax", sin_cuota: 1 }) === 0);
+  // Lo que gana el chofer.
+  check("gana todo en Tamulté (prueba)", driverEarnings({ ride_type: "moto", city: "tamulte", created_at: "2026-12-25 10:00:00", agreed_price: 40 }) === 40);
+  check("gana $38 de $40 en Tamulté después", driverEarnings({ ride_type: "moto", city: "tamulte", created_at: "2027-02-01 10:00:00", agreed_price: 40 }) === 38);
+  check("Tekax: gana $15 de $17", driverEarnings({ ride_type: "moto", city: "tekax", created_at: "2026-12-25 10:00:00", agreed_price: 17 }) === 15);
+  // Mínimos (la prueba corre antes del 21-ene-2027, así que cuota $0).
+  const enPrueba = serviceFeeFor("tamulte") === 0;
+  check("hoy estamos dentro de la prueba", enPrueba);
+  if (enPrueba) {
+    check("mínimo 1 persona corto = $8", cityMinOffer(tam, 1, 0, 1) === 8);
+    check("mínimo 5 personas corto = $40", cityMinOffer(tam, 5, 0, 1) === 40);
+    check("mínimo a los pueblitos = $15 c/u", cityMinOffer(tam, 2, 0, 3.6) === 30);
+  }
+  check("Tekax mínimo sigue en $17", cityMinOffer(getCityById("tekax"), 1, 0, 1) === 17);
+  const cond = feeFreeSqlCond();
+  check("condición SQL solo con Tamulté", cond === "(city = 'tamulte' AND created_at < '2027-01-21 06:00:00')", cond);
+}
+
+async function main() {
+  unitChecks();
+
+  const res = await api("GET", `/cities/resolve?lat=${C.lat}&lng=${C.lng}`);
+  const o = res.data && res.data.cityOffer;
+  check("Tamulté se reconoce", res.data.city === "tamulte" && res.data.zone === "in" && res.data.label === "Tamulté", res.data);
+  check("Tamulté: registro abierto", res.data.inService === true, res.data);
+  check("Tamulté: $8 por persona, cuota $0, hasta 5", o && o.minOffer === 8 && o.serviceFee === 0 && o.maxAdults === 5 && o.maxChildren === 0 && o.minOfferLong === 15, o);
+  const est = await api("GET", `/cities/resolve?lat=${ESTANCIA.lat}&lng=${ESTANCIA.lng}`);
+  check("La Estancia es Tamulté", est.data.city === "tamulte" && est.data.zone === "in", est.data);
+  const lejos = await api("GET", "/cities/resolve?lat=18.2200&lng=-92.7839"); // ~6.8 km al norte
+  check("a 6.8 km ya no es Tamulté", lejos.data.city !== "tamulte", lejos.data);
+  const tk = await api("GET", `/cities/resolve?lat=${T.lat}&lng=${T.lng}`);
+  check("Tekax sigue con cuota $2", tk.data.city === "tekax" && tk.data.cityOffer && tk.data.cityOffer.serviceFee === 2, tk.data);
+
+  const login = await post("/admin/login", { adminPin: ADMIN, adminZone: "tamulte" });
+  check("el dueño ve el cajón Tamulté", login.status === 200 && login.data.city === "tamulte" && login.data.zones.some((z) => z.id === "tamulte"), login.data);
+  const mc = await post("/admin/drivers", { adminPin: ADMIN, adminZone: "tamulte", name: `Moto Tamulte ${stamp}`, phone: `93200${stamp}`.slice(0, 10), acceptedLegal: true, vehicleType: "moto" });
+  check("alta de mototaxista en Tamulté", mc.status === 201 || mc.status === 200, mc);
+  const moto = mc.data;
+  const mt = (await post("/admin/drivers", { adminPin: ADMIN, name: `Moto Tekax T${stamp}`, phone: `93300${stamp}`.slice(0, 10), acceptedLegal: true, vehicleType: "moto" })).data;
+  const reg = await post("/riders/register", { name: "Pasajero Tamulte", phone: `93400${stamp}`.slice(0, 10) });
+  const R = { rider_phone: reg.data.phone, rider_pin: reg.data.pin };
+  const dest = { dest_lat: C.lat + 0.005, dest_lng: C.lng }; // ~0.55 km
+
+  const low = await post("/rides", { ...R, pickup_lat: C.lat, pickup_lng: C.lng, ...dest, ride_type: "moto", offer_price: 7 });
+  check("Tamulté: menos de $8 no", low.status === 400, low);
+  const six = await post("/rides", { ...R, pickup_lat: C.lat, pickup_lng: C.lng, ...dest, ride_type: "moto", passengers: 6, offer_price: 60 });
+  check("Tamulté: 6 personas no", six.status === 400, six);
+  const lowFar = await post("/rides", { ...R, pickup_lat: C.lat, pickup_lng: C.lng, dest_lat: ESTANCIA.lat, dest_lng: ESTANCIA.lng, ride_type: "moto", offer_price: 14 });
+  check("a La Estancia menos de $15 no", lowFar.status === 400, lowFar);
+  const r = await post("/rides", { ...R, pickup_lat: C.lat, pickup_lng: C.lng, ...dest, ride_type: "moto", passengers: 5, offer_price: 40 });
+  check("Tamulté: 5 personas por $40", r.status === 201 && r.data.city === "tamulte", r.data);
+
+  const fromTekax = await post(`/rides/${r.data.id}/accept`, { driverId: mt.id, pin: mt.pin });
+  check("un mototaxi de Tekax no toma viajes de Tamulté", fromTekax.status >= 400, fromTekax);
+  const acc = await post(`/rides/${r.data.id}/accept`, { driverId: moto.id, pin: moto.pin });
+  check("el mototaxista de Tamulté acepta", acc.status === 200, acc);
+  await post(`/rides/${r.data.id}/arrived`, { driverId: moto.id, pin: moto.pin });
+  await post(`/rides/${r.data.id}/start`, { driverId: moto.id, pin: moto.pin });
+  const done = await post(`/rides/${r.data.id}/complete`, { driverId: moto.id, pin: moto.pin });
+  check("gana los $40 completos (sin cuota)", done.status === 200 && done.data.todayEarned === 40, done.data);
+
+  const fees = await post(`/admin/drivers/${moto.id}/pending-fees`, { adminPin: ADMIN, adminZone: "tamulte" });
+  check("no le debe nada a MotoVecino", fees.status === 200 && fees.data.count === 1 && fees.data.amount === 0, fees.data);
+  const list = await post("/admin/drivers/list", { adminPin: ADMIN, adminZone: "tamulte" });
+  const row = Array.isArray(list.data) ? list.data.find((d) => d.id === moto.id) : null;
+  check("lista de choferes: pendiente $0", row && Number(row.pending_fee_amount) === 0 && Number(row.pending_rides) === 1, row);
+  const prof = await post("/drivers/profile", { phone: moto.phone, pin: moto.pin });
+  check("perfil del chofer: cuota $0", prof.status === 200 && prof.data.serviceFee === 0 && prof.data.pendingRidesAmount === 0, prof.data);
+
+  const stats = await post("/admin/stats", { adminPin: ADMIN, adminZone: "tamulte" });
+  const t = stats.data && stats.data.trial;
+  check("contador de la meta en el Inicio", t && t.goalDrivers === 20 && t.goalRides === 200 && t.drivers >= 1 && t.rides >= 1, t);
+  const statsTk = await post("/admin/stats", { adminPin: ADMIN, adminZone: "tekax" });
+  check("Tekax no tiene contador", statsTk.status === 200 && statsTk.data.trial === null, statsTk.data && statsTk.data.trial);
+
+  const rt = await post("/rides", { ...R, pickup_lat: T.lat, pickup_lng: T.lng, dest_lat: T.lat + 0.01, dest_lng: T.lng, ride_type: "moto", offer_price: 17 });
+  const fromTam = await post(`/rides/${rt.data.id}/accept`, { driverId: moto.id, pin: moto.pin });
+  check("el de Tamulté no toma viajes de Tekax", fromTam.status >= 400, fromTam);
+  const acT = await post(`/rides/${rt.data.id}/accept`, { driverId: mt.id, pin: mt.pin });
+  await post(`/rides/${rt.data.id}/arrived`, { driverId: mt.id, pin: mt.pin });
+  await post(`/rides/${rt.data.id}/start`, { driverId: mt.id, pin: mt.pin });
+  const doneT = await post(`/rides/${rt.data.id}/complete`, { driverId: mt.id, pin: mt.pin });
+  check("Tekax sigue: gana $15 de $17", acT.status === 200 && doneT.status === 200 && doneT.data.todayEarned === 15, doneT.data);
+  const feesT = await post(`/admin/drivers/${mt.id}/pending-fees`, { adminPin: ADMIN });
+  check("Tekax sigue: debe $2", feesT.status === 200 && feesT.data.amount === 2, feesT.data);
+
+  console.log(`\n${fail ? "✗" : "✓"} ${pass} bien, ${fail} mal`);
+  process.exit(fail ? 1 : 0);
+}
+main().catch((e) => { console.error("✗ La prueba se cayó:", e); process.exit(1); });

@@ -25,6 +25,7 @@ const TESTS = [
   ["sesion", []],
   ["clave", []],
   ["celestun", []],
+  ["tamulte", []],
   ["comisarias", []],
   ["turismo", []],
   ["moto-lejos", []],

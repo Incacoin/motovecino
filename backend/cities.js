@@ -69,6 +69,22 @@ const CITIES = [
   // saber cuánto se cobra allá. 3.5 km cubre el pueblo, la playa y el
   // puente de la ría. Para apagarla: borrar esta línea y la de ADMIN_ZONES.
   { id: "celestun", label: "Celestún", lat: 20.8590, lng: -90.4000, serviceRadiusKm: 3.5, signupClosed: true, offerOnly: true, minOffer: 15, minOfferNight: 20, minChild: 5, minChildNight: 10 },
+  // Tamulté de las Sabanas, Centro, Tabasco (19-dic-2026): PRUEBA DE UN MES
+  // SIN COSTO. La pidió un mototaxista de allá (+100 mototaxis, sin placas ni
+  // gremio). Meta del dueño: 20 choferes y 200 viajes completados antes de
+  // trialUntil; si no se llega, se apaga (borrar esta línea y la de ADMIN_ZONES).
+  // - Centro: la villa (OpenStreetMap). Lo más lejos que van: La Estancia /
+  //   Miramar (~3.6 km al sureste) y Buena Vista 1ra (~3.7 km al este).
+  //   5 km los cubre con margen; Villahermosa centro queda a ~22 km.
+  // - Tarifa de allá, POR PERSONA: $8 dentro de Tamulté, $15 a los pueblitos
+  //   (viaje de 2.5 km o más). No dieron tarifa de noche: la misma.
+  //   Suben hasta 5 personas (todos pagan igual, por eso sin niños aparte).
+  // - feeFreeUntil: hasta esa hora (UTC) la cuota de la app es $0 en los
+  //   viajes CREADOS antes; después vuelve sola a SERVICE_FEE (ver serviceFeeFor).
+  //   "2027-01-21 06:00:00" UTC = 20-ene-2027 a medianoche en Tabasco (UTC-6).
+  // - trialGoal: lo que enseña el contador del Inicio del admin (cuenta todo
+  //   hasta feeFreeUntil: antes de esta línea no existían viajes en Tamulté).
+  { id: "tamulte", label: "Tamulté", lat: 18.15883, lng: -92.78389, serviceRadiusKm: 5, labelRadiusKm: 5, offerOnly: true, minOffer: 8, minOfferNight: 8, minChild: 8, minChildNight: 8, longTripKm: 2.5, minOfferLong: 15, minOfferLongNight: 15, maxAdults: 5, maxChildren: 0, feeFreeUntil: "2027-01-21 06:00:00", trialGoal: { drivers: 20, rides: 200 } },
   // TEMPORAL (3-oct-2026): Mérida solo como zona de prueba para enseñar la
   // app en una reunión. Radio 12km = igual a CITY_RADIUS_KM, para que la
   // recogida sí se etiquete "merida" (si no, cae en Tekax y se bloquea).
@@ -130,6 +146,7 @@ const ADMIN_ZONES = [
   { id: "oxkutzcab", label: "Oxkutzcab", enabled: true },
   { id: "ticul", label: "Ticul", enabled: true },
   { id: "celestun", label: "Celestún", enabled: true },
+  { id: "tamulte", label: "Tamulté", enabled: true },
 ];
 
 // Cuánto más puede pedir un chofer sobre la oferta del pasajero.
@@ -282,13 +299,39 @@ function motoReachesDest(cityId, lat, lng) {
   return !there || there.id === cityId || !!there.testOnly || !!there.zones;
 }
 
+// Fecha UTC "YYYY-MM-DD HH:MM:SS" (como se guardan created_at y demás).
+function utcNowStr() {
+  return new Date().toISOString().slice(0, 19).replace("T", " ");
+}
+
+// Cuota de la app en mototaxi para un municipio (19-dic-2026). Un municipio
+// en prueba sin costo (feeFreeUntil, ej. Tamulté) cobra $0 en los viajes
+// creados antes de esa fecha; los demás, SERVICE_FEE como siempre.
+// at: created_at del viaje (texto UTC). Sin `at` = ahora (viaje nuevo).
+// Ciudad desconocida o sin dato = SERVICE_FEE (nunca regala por error).
+function serviceFeeFor(cityId, at) {
+  const city = cityId ? getCityById(cityId) : null;
+  if (!city || !city.feeFreeUntil) return SERVICE_FEE;
+  const when = at == null ? utcNowStr() : String(at).replace("T", " ").slice(0, 19);
+  return when < city.feeFreeUntil ? 0 : SERVICE_FEE;
+}
+
+// Para SQL: CASE que da 0 a los viajes de municipios en prueba sin costo.
+// Los valores salen de este archivo (no del usuario), así que van directo.
+// alias: prefijo de tabla ("r." o ""). Regresa "" si no hay ninguno.
+function feeFreeSqlCond(alias = "") {
+  const parts = CITIES.filter((c) => c.feeFreeUntil && /^[a-z]+$/.test(c.id) && /^[\d :-]+$/.test(c.feeFreeUntil))
+    .map((c) => `(${alias}city = '${c.id}' AND ${alias}created_at < '${c.feeFreeUntil}')`);
+  return parts.length ? parts.join(" OR ") : "";
+}
+
 // Reglas de "Propón tu precio" de un pueblo offerOnly (sin Exprés), para la
 // app del pasajero (/api/cities/resolve). null si el pueblo tiene precio fijo.
 function cityOfferRules(city) {
   if (!city || !city.offerOnly || city.zones) return null;
   const { minOffer, minOfferNight, minChild, minChildNight, minOfferShort, shortTripKm, minOfferShortNight, maxAdults, maxChildren, longTripKm, minOfferLong, minOfferLongNight } = city;
   return {
-    minOffer, minOfferNight, minChild, minChildNight, serviceFee: SERVICE_FEE,
+    minOffer, minOfferNight, minChild, minChildNight, serviceFee: serviceFeeFor(city.id),
     ...(minOfferShort ? { minOfferShort, shortTripKm } : {}),
     ...(minOfferShort && minOfferShortNight ? { minOfferShortNight } : {}),
     ...(longTripKm && minOfferLong ? { longTripKm, minOfferLong, minOfferLongNight: minOfferLongNight || Math.max(minOfferLong, minOfferNight || 0) } : {}),
@@ -310,7 +353,7 @@ function cityMinOffer(city, adults, kids, tripKm, opts = {}) {
   const short = city.minOfferShort && Number.isFinite(tripKm) && tripKm <= city.shortTripKm;
   const long = !opts.noLong && city.minOfferLong && Number.isFinite(tripKm) && tripKm >= city.longTripKm;
   const adult = short ? city.minOfferShort : long ? city.minOfferLong : city.minOffer;
-  return adult * Math.max(1, adults || 1) + (city.minChild || 0) * Math.max(0, kids || 0) + SERVICE_FEE;
+  return adult * Math.max(1, adults || 1) + (city.minChild || 0) * Math.max(0, kids || 0) + serviceFeeFor(city.id);
 }
 
 // Contorno aproximado del estado de Yucatán (lat, lng), para que la app sepa
@@ -342,6 +385,8 @@ module.exports = {
   isInYucatan,
   cityOfferRules,
   cityMinOffer,
+  serviceFeeFor,
+  feeFreeSqlCond,
   DEFAULT_CITY_ID,
   CITY_RADIUS_KM,
   resolveCity,

@@ -963,6 +963,11 @@
       </div>
     </details>
   </div>
+  <!-- Prueba con meta (19-dic-2026, ej. Tamulté): solo sale en un municipio en prueba. -->
+  <div class="card" id="trialCard" style="display:none;margin-bottom:14px;padding:14px 16px;">
+    <div style="font-weight:600;margin-bottom:8px;">Prueba sin costo · meta para quedarse</div>
+    <div id="trialBody" style="font-size:14px;line-height:1.7;"></div>
+  </div>
   <div class="stats-grid">
     <div class="card stat-tile accent">
       <span class="icon"></span>
@@ -3823,6 +3828,28 @@ function renderCapacity(c) {
   }[level];
 }
 
+// Contador de la prueba con meta (ver /api/admin/stats → trial).
+function renderTrial(t) {
+  const card = document.getElementById("trialCard");
+  if (!card) return;
+  if (!t) { card.style.display = "none"; return; }
+  card.style.display = "";
+  // until viene en UTC ("2027-01-21 06:00:00"); el último día es el anterior en hora local.
+  const end = new Date(t.until.replace(" ", "T") + "Z");
+  const msLeft = end - Date.now();
+  const days = Math.max(0, Math.ceil(msLeft / 86400000));
+  const lastDay = new Date(end.getTime() - 1).toLocaleDateString("es-MX", { day: "numeric", month: "long", timeZone: "America/Merida" });
+  const ok = (n, goal) => n >= goal ? ' <b style="color:#16a34a">✓</b>' : "";
+  const bar = (n, goal) => `<div style="height:6px;background:rgba(127,127,127,.2);border-radius:3px;margin:2px 0 8px;"><div style="height:6px;width:${Math.min(100, Math.round((n / goal) * 100))}%;background:#16a34a;border-radius:3px;"></div></div>`;
+  const passed = t.drivers >= t.goalDrivers && t.rides >= t.goalRides;
+  document.getElementById("trialBody").innerHTML =
+    `Choferes dados de alta: <b>${t.drivers} / ${t.goalDrivers}</b>${ok(t.drivers, t.goalDrivers)}${bar(t.drivers, t.goalDrivers)}` +
+    `Viajes completados: <b>${t.rides} / ${t.goalRides}</b>${ok(t.rides, t.goalRides)}${bar(t.rides, t.goalRides)}` +
+    (msLeft > 0
+      ? `Quedan <b>${days} día${days === 1 ? "" : "s"}</b> (hasta el ${escapeHtml(lastDay)}). Mientras tanto la cuota de la app es $0.`
+      : `<b>La prueba terminó el ${escapeHtml(lastDay)}.</b> ${passed ? "Llegaron a la meta." : "No llegaron a la meta."} La cuota de $2 ya volvió sola.`);
+}
+
 async function loadStats() {
   const res = await fetch(API + "/api/admin/stats", {
     method: "POST",
@@ -3843,6 +3870,7 @@ async function loadStats() {
   renderOtpCap(s.otpToday);
   renderCapacity(s.capacity);
   renderByCity(s.byCity);
+  renderTrial(s.trial);
   if (Array.isArray(s.byCity)) loadMonedasAdmin();
 
   launchRankingCache = s.launchRanking || [];

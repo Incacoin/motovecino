@@ -5,7 +5,7 @@ const livePos = require("../livePos");
 const realtime = require("../realtime");
 const { grupoParaPasajero } = require("../agrupaciones");
 const { colorParaPasajero } = require("../colores");
-const { resolveCity, DEFAULT_CITY_ID, isWithinServiceRadius, getCityById, zoneAt, rideCityAt, sameCityForRide, cityMinOffer, motoReachesDest } = require("../cities");
+const { resolveCity, DEFAULT_CITY_ID, isWithinServiceRadius, getCityById, zoneAt, rideCityAt, sameCityForRide, cityMinOffer, motoReachesDest, serviceFeeFor } = require("../cities");
 const { haversineKm } = require("../geo");
 
 // Si el celular de quien pide está a más de esto del punto de encuentro, al
@@ -270,7 +270,9 @@ async function insertRide(rider, body, checked, bookingId = null) {
   // MotoVecino). Tampoco en agendados (bookingId): el precio ya se acordó sin
   // el premio y el pasajero no ve el aviso. Se respeta aunque se apaguen las
   // monedas (las 100 ya se gastaron). Nunca debe tumbar el pedido.
-  if (!bookingId && ride_type !== "taxi" && cleanServiceKind === "pasaje" && !(body && body.use_courtesy === true)) {
+  // Municipio en prueba sin costo (Tamulté): ya no hay cuota que quitar, así
+  // que el premio no se gasta aquí (si no, el pasajero pagaría $2 de menos).
+  if (!bookingId && ride_type !== "taxi" && cleanServiceKind === "pasaje" && !(body && body.use_courtesy === true) && serviceFeeFor(city) > 0) {
     try { await aplicarViajeSinCuota(db, rider.id, result.lastInsertRowid); } catch (e) { console.error("[monedas] viaje sin cuota:", e.message); }
   }
 

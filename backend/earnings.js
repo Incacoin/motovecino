@@ -1,6 +1,6 @@
 const { haversineKm } = require("./geo");
-const { TAXI_COMMISSION_RATE, TAXI_COMMISSION_CAP, SERVICE_FEE } = require("./constants");
-const { getCityById, zoneAt } = require("./cities");
+const { TAXI_COMMISSION_RATE, TAXI_COMMISSION_CAP } = require("./constants");
+const { getCityById, zoneAt, serviceFeeFor } = require("./cities");
 
 // Yucatán está fijo en UTC-6 (México quitó el horario de verano en 2022).
 // SQLite guarda datetime('now') en UTC: sin este ajuste "hoy" se reiniciaba a
@@ -42,9 +42,10 @@ function driverEarnings(ride) {
     return Math.round((price - commission) * 100) / 100;
   }
   // Mototaxi con "Propón tu precio" (cualquier zona): el pasajero paga lo
-  // acordado y de ahí sale la cuota de la app.
+  // acordado y de ahí sale la cuota de la app ($0 en un municipio en prueba
+  // sin costo, ver cities.js serviceFeeFor).
   if (ride.agreed_price != null) {
-    return Math.max(0, Math.round((Number(ride.agreed_price) - SERVICE_FEE) * 100) / 100);
+    return Math.max(0, Math.round((Number(ride.agreed_price) - serviceFeeFor(ride.city, ride.created_at)) * 100) / 100);
   }
   // Ciudad por comisarías (Progreso, ver cities.js), Moto Exprés: la tarifa
   // fija de la comisaría por persona (niños igual, de momento). La cuota va

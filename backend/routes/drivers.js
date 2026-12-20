@@ -10,7 +10,7 @@ const { isRateLimited, recordFailedAttempt, clearAttempts, clearAccount, RATE_LI
 const MAX_APPLICATION_IMAGE_LENGTH = 900000;
 const { agrupacionesDe, grupoValido, grupoOtroValido, faltaAgrupacion, POR_SU_CUENTA, nombreOtra, numeroValido } = require("../agrupaciones");
 const { colorValido } = require("../colores");
-const { DEFAULT_CITY_ID, getCityById, isWithinServiceRadius, resolveCity, sameComisaria, rideCityAt, sameCityForRide, openZoneAt } = require("../cities");
+const { DEFAULT_CITY_ID, getCityById, isWithinServiceRadius, resolveCity, sameComisaria, rideCityAt, sameCityForRide, openZoneAt, serviceFeeFor } = require("../cities");
 const { otpEnabled, sendOtp, verifyOtp } = require("../whatsappOtp");
 const { rideFee } = require("../fees");
 const { earningsSummary, LOCAL_DONE_DATE, LOCAL_TODAY, LOCAL_OFFSET } = require("../earnings");
@@ -343,7 +343,7 @@ router.post("/drivers/profile", async (req, res) => {
   const pendingFeeRows = SERVICE_FEE
     ? await db
         .prepare(
-          "SELECT ride_type, agreed_price, sin_cuota FROM rides WHERE driver_id = ? AND status = 'completado' AND fee_settled_at IS NULL"
+          "SELECT ride_type, agreed_price, sin_cuota, city, created_at FROM rides WHERE driver_id = ? AND status = 'completado' AND fee_settled_at IS NULL"
         )
         .all(driver.id)
     : [];
@@ -422,7 +422,8 @@ router.post("/drivers/profile", async (req, res) => {
     pendingRidesAmount,
     creditBalance: credit,
     pendingNet: Math.max(0, Math.round((pendingRidesAmount - credit) * 100) / 100),
-    serviceFee: SERVICE_FEE,
+    // Cuota de SU municipio hoy ($0 en prueba sin costo, ver cities.js).
+    serviceFee: serviceFeeFor(driver.city),
     bankAccount: driver.deposit_account
       ? { bank: driver.deposit_bank, account: driver.deposit_account, holder: driver.deposit_holder }
       : null,
