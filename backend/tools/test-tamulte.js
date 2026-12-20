@@ -32,7 +32,9 @@ function check(label, cond, extra) {
   }
 }
 async function api(method, url, body) {
-  const res = await fetch(BASE + "/api" + url, { method, headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
+  // Dirección propia: así no gasta el tope de registros/intentos que comparten
+  // las demás pruebas (si no, «mantenimiento», la última, se queda sin cupo → 429).
+  const res = await fetch(BASE + "/api" + url, { method, headers: { "Content-Type": "application/json", "X-Forwarded-For": "10.77.0.61" }, body: body ? JSON.stringify(body) : undefined });
   let data = null;
   try { data = await res.json(); } catch {}
   return { status: res.status, data };
