@@ -2557,7 +2557,13 @@ function connectWs() {
       retryAgrupacion(); // ventanita de agrupación que esperó al viaje
       stopRouteTracking();
       hideChat();
-      showToast("El pasajero canceló el viaje" + depositMsg);
+      if (payload.lateCancel) {
+        // 19-dic-2026: canceló con el chofer ya cerca → le cuenta falta al
+        // pasajero (rides.js /cancel). Que el chofer sepa que sí lo tomamos en cuenta.
+        mvNotice("El pasajero canceló cuando ya estabas por llegar.\n\nYa le contamos una falta. Si junta 3 faltas, su cuenta se pausa y ya no puede pedir viajes.\n\nGracias por ir por él. Sigue conectado: ya te puede entrar otro viaje." + (depositMsg ? `\n\n${depositMsg.replace(/^ · /, "").replace(/^./, (c) => c.toUpperCase())}.` : ""), "Entendido");
+      } else {
+        showToast("El pasajero canceló el viaje" + depositMsg);
+      }
       renderRideList();
     }
     if (type === "rider_coming" && currentRide && currentRide.id === payload.rideId) {
@@ -5213,6 +5219,17 @@ if (saved) {
 }
 // Ventana de confirmación con el diseño de MotoVecino, en vez de confirm()
 // del navegador (que pone "motoyaapp.com dice" arriba). Devuelve true/false.
+// Aviso con un solo botón (mismo estilo que mvConfirm).
+function mvNotice(message, okText = "Entendido") {
+  const ov = document.createElement("div");
+  ov.className = "mv-confirm";
+  ov.innerHTML = `<div class="mv-confirm-box" role="dialog" aria-modal="true"><p style="white-space:pre-line"></p><div class="mv-confirm-actions"><button class="btn" type="button"></button></div></div>`;
+  ov.querySelector("p").textContent = message;
+  ov.querySelector("button").textContent = okText;
+  ov.querySelector("button").addEventListener("click", () => ov.remove());
+  document.body.appendChild(ov);
+}
+
 function mvConfirm(message, okText = "Aceptar", danger = false) {
   return new Promise((resolve) => {
     const ov = document.createElement("div");

@@ -22,7 +22,7 @@ const { aplicarViajeSinCuota, usarViajeSinCuota } = require("../puntosPremios");
 const { checkReferralReward } = require("../referrals");
 const { checkRiderReferralForRide, checkRiderFriendForRide, claimCourtesy, payCourtesy, courtesyAmountFor, pendingCourtesiesForDriver, chooseCourtesy } = require("../riderReferrals");
 const { cleanForOther } = require("./familyRides");
-const { rejectIfBlocked } = require("../riderBlock");
+const { rejectIfBlocked, LATE_CANCEL_KM, LATE_CANCEL_GRACE_S } = require("../riderBlock");
 const { rejectIfSuspended } = require("../driverSuspend");
 
 function generateShareToken() {
@@ -1222,17 +1222,63 @@ router.post("/rides/:id/cancel", async (req, res) => {
   }
   clearAttempts(req.ip);
 
+  // Cancelar con el chofer cerca (19-dic-2026): choferes que hicieron el
+  // camino y el pasajero canceló cuando ya casi llegaban. Lo decide el
+  // servidor con la ubicación en vivo del chofer (no lo que diga el
+  // navegador). Solo pasaje: en un envío el punto de encuentro es el negocio.
+  // Cuenta como falta (riderBlock.js) y el chofer se entera.
+  let lateCancelM = null;
+  let lateStatus = null;
+  if (cancelledBy === "rider" && ride.driver_id && (ride.service_kind || "pasaje") === "pasaje"
+      && ["aceptado", "llegue"].includes(ride.status)) {
+    const p = livePos.fresh(ride.driver_id);
+    const km = p ? haversineKm(p.lat, p.lng, Number(ride.pickup_lat), Number(ride.pickup_lng)) : null;
+    if (ride.status === "llegue") {
+      lateCancelM = km != null ? Math.round(km * 1000) : 0;
+      lateStatus = "llegue";
+    } else if (km != null && km <= LATE_CANCEL_KM) {
+      // Recién aceptado no cuenta: arrepentirse en el primer minuto es normal.
+      const age = await db.prepare(
+        "SELECT CASE WHEN updated_at <= datetime('now', ?) THEN 1 ELSE 0 END AS viejo FROM rides WHERE id = ?"
+      ).get(`-${LATE_CANCEL_GRACE_S} seconds`, rideId);
+      if (Number(age?.viejo) === 1) {
+        lateCancelM = Math.round(km * 1000);
+        lateStatus = "aceptado";
+      }
+    }
+  }
+  const finalReason = lateCancelM != null
+    ? (lateStatus === "llegue" ? "Pasajero canceló con el chofer ya en el punto" : `Pasajero canceló con el chofer a ${lateCancelM} m`)
+    : (reason || null);
+
   // Sin el filtro de status aquí, un cancel que llega tarde (el pasajero le
   // da "cancelar" justo cuando el chofer ya le dio "completar") volteaba un
   // viaje ya terminado — con cobro y calificación ya hechos — de vuelta a
   // "cancelado", dejando esos datos de dinero inconsistentes.
-  const result = await db
-    .prepare(
-      "UPDATE rides SET status = 'cancelado', updated_at = datetime('now'), driver_disconnected_at = NULL, cancelled_by = ?, cancel_reason = ? WHERE id = ? AND status NOT IN ('completado', 'cancelado')"
-    )
-    .run(cancelledBy || null, reason || null, rideId);
+  // Con falta, solo si el viaje sigue en el estado que se midió (si mientras
+  // tanto el chofer inició el viaje, no se marca falta con datos viejos).
+  let result = { changes: 0 };
+  if (lateCancelM != null) {
+    result = await db
+      .prepare(
+        "UPDATE rides SET status = 'cancelado', updated_at = datetime('now'), driver_disconnected_at = NULL, cancelled_by = ?, cancel_reason = ?, late_cancel_m = ? WHERE id = ? AND status = ?"
+      )
+      .run(cancelledBy, finalReason, lateCancelM, rideId, lateStatus);
+    if (result.changes === 0) lateCancelM = null;
+  }
+  if (lateCancelM == null) {
+    result = await db
+      .prepare(
+        "UPDATE rides SET status = 'cancelado', updated_at = datetime('now'), driver_disconnected_at = NULL, cancelled_by = ?, cancel_reason = ? WHERE id = ? AND status NOT IN ('completado', 'cancelado')"
+      )
+      .run(cancelledBy || null, reason || null, rideId);
+  }
   if (result.changes === 0) {
     return res.status(409).json({ error: "Este viaje ya terminó y no se puede cancelar" });
+  }
+  if (lateCancelM != null && ride.rider_id) {
+    // El contador del panel («Pasajeros que no llegaron») también lo suma.
+    await db.prepare("UPDATE riders SET no_show_count = no_show_count + 1 WHERE id = ?").run(ride.rider_id);
   }
   realtime.clearDisconnectTimer(rideId);
   realtime.clearNoDriverTimer(rideId);
@@ -1260,13 +1306,13 @@ router.post("/rides/:id/cancel", async (req, res) => {
         ride.driver_id
       );
     }
-    realtime.notifyDriver(ride.driver_id, "ride_cancelled", { rideId });
+    realtime.notifyDriver(ride.driver_id, "ride_cancelled", { rideId, lateCancel: lateCancelM != null });
   } else {
     realtime.broadcastRideRemoved(rideId);
   }
 
   realtime.notifyRide(rideId, "status_change", { status: "cancelado" });
-  res.json({ ok: true, cooldownUntil });
+  res.json({ ok: true, cooldownUntil, lateCancel: lateCancelM != null });
 });
 
 router.post("/rides/:id/rate", async (req, res) => {

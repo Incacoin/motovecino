@@ -47,7 +47,7 @@ const { creditBalance } = require("../referrals");
 const { QUALIFYING_RIDE_SQL, settleCourtesy } = require("../riderReferrals");
 const ranking = require("../ranking");
 const promoters = require("../promoters");
-const { NO_SHOW_REASON, AUTO_LIMIT, AUTO_DAYS, AUTO_MIN_DRIVERS } = require("../riderBlock");
+const { AUTO_LIMIT, AUTO_DAYS, AUTO_MIN_DRIVERS, faultSql } = require("../riderBlock");
 const { SUSPEND_REASONS, suspendPayload } = require("../driverSuspend");
 const { toStored, inflateRow, isRef, toDataUrl } = require("../imageStore");
 const {
@@ -911,17 +911,15 @@ router.post("/admin/riders/list", checkAdminPin, async (req, res) => {
               r.play_last_open, r.play_opens,
               (SELECT COUNT(*) FROM rides WHERE rider_id = r.id AND status = 'completado') AS trips,
               (SELECT COUNT(*) FROM blocked_phones b WHERE b.phone = r.phone) AS bloqueado,
-              (SELECT COUNT(*) FROM rides x WHERE x.rider_id = r.id AND x.status = 'cancelado' AND x.cancelled_by = 'driver'
-                 AND x.cancel_reason = ? AND x.arrived_at_ms IS NOT NULL AND x.updated_at >= datetime('now', '-${AUTO_DAYS} days')
+              (SELECT COUNT(*) FROM rides x WHERE x.rider_id = r.id AND ${faultSql("x")} AND x.updated_at >= datetime('now', '-${AUTO_DAYS} days')
                  AND (r.no_show_reset_at IS NULL OR x.updated_at > r.no_show_reset_at)) AS faltas,
-              (SELECT COUNT(DISTINCT x.driver_id) FROM rides x WHERE x.rider_id = r.id AND x.status = 'cancelado' AND x.cancelled_by = 'driver'
-                 AND x.cancel_reason = ? AND x.arrived_at_ms IS NOT NULL AND x.updated_at >= datetime('now', '-${AUTO_DAYS} days')
+              (SELECT COUNT(DISTINCT x.driver_id) FROM rides x WHERE x.rider_id = r.id AND ${faultSql("x")} AND x.updated_at >= datetime('now', '-${AUTO_DAYS} days')
                  AND (r.no_show_reset_at IS NULL OR x.updated_at > r.no_show_reset_at)) AS faltas_choferes
        FROM riders r
        WHERE r.city = ?
        ORDER BY r.created_at DESC`
     )
-    .all(NO_SHOW_REASON, NO_SHOW_REASON, req.adminCity);
+    .all(req.adminCity);
   // «Pausado»: frenado solo por faltas recientes (misma regla que riderBlock.js).
   for (const r of riders) {
     r.bloqueado = Number(r.bloqueado) > 0;
@@ -1335,15 +1333,30 @@ router.post("/admin/reports/cancelaciones", checkAdminPin, async (req, res) => {
     )
     .all(req.adminCity, NO_SHOW_ALERT_THRESHOLD);
 
+  // Cancelaron con el chofer cerca (19-dic-2026, ver rides.js /cancel):
+  // cada caso de los últimos 30 días, para hablar con el pasajero si se repite.
+  const cancelaCerca = await db
+    .prepare(
+      `SELECT r.id, r.rider_name, r.rider_phone, d.name AS driver_name, r.late_cancel_m, r.cancel_reason, r.updated_at
+       FROM rides r
+       JOIN drivers d ON d.id = r.driver_id
+       WHERE r.late_cancel_m IS NOT NULL AND r.cancelled_by = 'rider' AND r.city = ?
+         AND r.updated_at >= datetime('now', '-30 days')
+       ORDER BY r.updated_at DESC
+       LIMIT 30`
+    )
+    .all(req.adminCity);
+
   // Daniel no ve teléfonos de pasajeros (solo el dueño).
   if (req.adminRole === "progreso") {
     return res.json({
       porChofer,
       paresRepetidos: paresRepetidos.map(({ rider_phone, ...p }) => ({ ...p, rider_phone: "" })),
       inasistencias: inasistencias.map(({ phone, ...r }) => ({ ...r, phone: "" })),
+      cancelaCerca: cancelaCerca.map(({ rider_phone, ...c }) => ({ ...c, rider_phone: "" })),
     });
   }
-  res.json({ porChofer, paresRepetidos, inasistencias });
+  res.json({ porChofer, paresRepetidos, inasistencias, cancelaCerca });
 });
 
 // Salir: el pase deja de servir en ese mismo momento.

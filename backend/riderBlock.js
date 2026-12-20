@@ -19,20 +19,32 @@ const NO_SHOW_REASON = "El pasajero no llegó"; // texto exacto del botón en ch
 const AUTO_LIMIT = 3;
 const AUTO_DAYS = 7;
 const AUTO_MIN_DRIVERS = 2;
+// Cancelar con el chofer cerca (19-dic-2026): si el pasajero cancela cuando su
+// chofer ya está a LATE_CANCEL_KM o menos del punto de encuentro (o ya llegó),
+// también es falta. Cancelar recién aceptado (LATE_CANCEL_GRACE_S) no cuenta.
+const LATE_CANCEL_KM = 0.5;
+const LATE_CANCEL_GRACE_S = 60;
+
+// Condición SQL de «esta cancelación es falta del pasajero», para el viaje con
+// alias `a`. Misma regla en la pausa automática y en el panel.
+function faultSql(a) {
+  return `(${a}.status = 'cancelado' AND (
+    (${a}.cancelled_by = 'driver' AND ${a}.cancel_reason = '${NO_SHOW_REASON}' AND ${a}.arrived_at_ms IS NOT NULL)
+    OR (${a}.cancelled_by = 'rider' AND ${a}.late_cancel_m IS NOT NULL)))`;
+}
 
 const MSG_MANUAL = "Tu cuenta está pausada. Escríbenos desde «Ayuda» para saber más.";
-const MSG_AUTO = "Tu cuenta está pausada porque varios choferes reportaron que no llegaste al punto de encuentro. Escríbenos desde «Ayuda» para reactivarla.";
+const MSG_AUTO = "Tu cuenta está pausada porque varias veces no llegaste al punto de encuentro o cancelaste cuando tu chofer ya estaba por llegar. Escríbenos desde «Ayuda» para reactivarla.";
 
 // Faltas recientes (después del último «Desbloquear»).
 async function recentNoShows(riderId) {
   const row = await db.prepare(
     `SELECT COUNT(*) AS n, COUNT(DISTINCT r.driver_id) AS choferes
      FROM rides r JOIN riders p ON p.id = r.rider_id
-     WHERE r.rider_id = ? AND r.status = 'cancelado' AND r.cancelled_by = 'driver'
-       AND r.cancel_reason = ? AND r.arrived_at_ms IS NOT NULL
+     WHERE r.rider_id = ? AND ${faultSql("r")}
        AND r.updated_at >= datetime('now', '-${AUTO_DAYS} days')
        AND (p.no_show_reset_at IS NULL OR r.updated_at > p.no_show_reset_at)`
-  ).get(riderId, NO_SHOW_REASON);
+  ).get(riderId);
   return { n: Number(row?.n) || 0, choferes: Number(row?.choferes) || 0 };
 }
 
@@ -54,4 +66,4 @@ async function rejectIfBlocked(rider, res) {
   return true;
 }
 
-module.exports = { riderBlock, rejectIfBlocked, recentNoShows, NO_SHOW_REASON, AUTO_LIMIT, AUTO_DAYS, AUTO_MIN_DRIVERS };
+module.exports = { riderBlock, rejectIfBlocked, recentNoShows, faultSql, LATE_CANCEL_KM, LATE_CANCEL_GRACE_S, NO_SHOW_REASON, AUTO_LIMIT, AUTO_DAYS, AUTO_MIN_DRIVERS };

@@ -1246,16 +1246,32 @@
   </div>
 
   <div class="section-card">
-  <h1 style="font-size:17px;">Pasajeros que no llegaron</h1>
+  <h1 style="font-size:17px;">Cancelaron con el chofer cerca</h1>
   <p class="section-hint">
-    Pasajeros donde un chofer canceló con el motivo exacto "El pasajero no llegó" 2 veces o más.
-    Con 3 «no llegó» en 7 días, de 2 choferes distintos o más, la app lo pausa sola (ya no puede pedir).
+    El pasajero canceló cuando su chofer ya estaba a 500 m o menos, o ya había llegado (últimos 30 días).
+    Cada caso cuenta como una falta. Si el mismo pasajero se repite, vale la pena hablar con él.
+  </p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>Viaje</th><th>Pasajero</th><th>Teléfono</th><th>Chofer</th><th>Qué pasó</th><th>Cuándo</th></tr>
+      </thead>
+      <tbody id="alertaCercaRows"></tbody>
+    </table>
+  </div>
+  </div>
+
+  <div class="section-card">
+  <h1 style="font-size:17px;">Pasajeros con faltas</h1>
+  <p class="section-hint">
+    Falta = un chofer marcó "El pasajero no llegó", o el pasajero canceló con su chofer ya cerca. Aquí salen los de 2 faltas o más.
+    Con 3 faltas en 7 días, de 2 choferes distintos o más, la app lo pausa sola (ya no puede pedir).
     Para bloquear o desbloquear a mano: «Pasajeros» → buscar → «Bloquear» / «Desbloquear».
   </p>
   <div class="table-wrap">
     <table>
       <thead>
-        <tr><th>Pasajero</th><th>Teléfono</th><th>Veces "no llegó"</th></tr>
+        <tr><th>Pasajero</th><th>Teléfono</th><th>Faltas</th></tr>
       </thead>
       <tbody id="alertaNoShowRows"></tbody>
     </table>
@@ -3387,7 +3403,7 @@ async function loadAlertas() {
     body: JSON.stringify({ adminPin }),
   });
   if (!res.ok) return;
-  const { porChofer, paresRepetidos, inasistencias } = await res.json();
+  const { porChofer, paresRepetidos, inasistencias, cancelaCerca = [] } = await res.json();
   // 28-nov-2026: el contador solo cuenta alertas NUEVAS desde la última vez que
   // se abrió la pestaña Alertas (si no, un pasajero que faltó 2 veces hace meses
   // dejaba «1 alerta» para siempre). Si el caso crece (otra falta, otra
@@ -3395,6 +3411,7 @@ async function loadAlertas() {
   alertKeysNow = [
     ...paresRepetidos.map((p) => `p:${p.driver_id}:${p.rider_name || ""}:${p.veces}`),
     ...inasistencias.map((r) => `n:${r.id}:${r.no_show_count}`),
+    ...cancelaCerca.map((c) => `l:${c.id}`),
     ...porChofer.filter((d) => d.pct >= 30).map((d) => `c:${d.id}:${d.cancelados_pasajero}`),
   ];
   alertsLoaded = true;
@@ -3425,6 +3442,18 @@ async function loadAlertas() {
         <td>${timeAgo(p.ultima_vez)}</td>
       </tr>`).join("")
     : `<tr><td colspan="5" class="ago">Nada que revisar por ahora.</td></tr>`;
+
+  document.getElementById("alertaCercaRows").innerHTML = cancelaCerca.length
+    ? cancelaCerca.map((c) => `
+      <tr>
+        <td>#${c.id}</td>
+        <td>${escapeHtml(c.rider_name) || "—"}</td>
+        <td>${escapeHtml(c.rider_phone)}</td>
+        <td>${escapeHtml(c.driver_name)}</td>
+        <td>${c.cancel_reason && c.cancel_reason.includes("en el punto") ? "El chofer ya había llegado" : `Chofer a ${c.late_cancel_m} m`}</td>
+        <td>${timeAgo(c.updated_at)}</td>
+      </tr>`).join("")
+    : `<tr><td colspan="6" class="ago">Nada que revisar por ahora.</td></tr>`;
 
   document.getElementById("alertaNoShowRows").innerHTML = inasistencias.length
     ? inasistencias.map((r) => `

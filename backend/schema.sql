@@ -1039,3 +1039,9 @@ CREATE TABLE IF NOT EXISTS ine_fotos (
 );
 CREATE INDEX IF NOT EXISTS idx_ine_fotos_app ON ine_fotos(application_id);
 ALTER TABLE drivers ADD COLUMN IF NOT EXISTS ine_verificada_at TEXT;
+
+-- Cancelar con el chofer cerca (19-dic-2026). Al final a propósito (orden de
+-- columnas igual en base nueva y vieja). rides.late_cancel_m: el pasajero canceló
+-- cuando su chofer ya estaba a esos metros del punto de encuentro (o ya había
+-- llegado). Cuenta como falta igual que «El pasajero no llegó» (riderBlock.js).
+ALTER TABLE rides ADD COLUMN IF NOT EXISTS late_cancel_m INTEGER;

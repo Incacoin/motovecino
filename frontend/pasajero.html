@@ -544,6 +544,14 @@ function toggleRiderTheme() {
   .mv-confirm-actions { display: flex; gap: 10px; }
   .mv-confirm-actions .btn { flex: 1; width: auto; margin: 0; padding: 12px 10px; font-size: 14.5px; }
   .mv-confirm-actions .btn.mv-danger { background: var(--danger); color: #fff; }
+  .mv-confirm-stack { display: flex; flex-direction: column; gap: 8px; }
+  .mv-confirm-stack .btn { width: 100%; margin: 0; padding: 13px 10px; font-size: 15px; }
+  .mv-confirm-stack .btn.mv-keep { background: #15803d; color: #fff; font-weight: 700; }
+  .mv-confirm-stack .btn.mv-quiet { background: transparent; border: none; color: var(--danger); font-weight: 600; padding: 9px 10px; }
+  .mv-confirm-box .mv-falta { display: block; margin-top: 10px; padding: 10px 12px; border-radius: 12px; background: rgba(220,38,38,0.09); color: var(--danger); font-size: 14px; }
+  .wait-note { display: flex; gap: 8px; align-items: flex-start; text-align: left; margin: 2px 0 10px; padding: 9px 11px; border-radius: 12px; background: rgba(21,128,61,0.10); color: var(--text); font-size: 13.5px; line-height: 1.35; }
+  .wait-note b { color: #15803d; }
+  [data-theme="dark"] .wait-note b { color: #4ade80; }
   .qj-box p { margin-bottom: 14px; font-size: 17px; }
   .qj-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
   .qj-opt { font: inherit; font-size: 14.5px; font-weight: 600; text-align: left; padding: 12px 10px; border-radius: 12px; border: 1px solid var(--border); background: transparent; color: var(--text); cursor: pointer; }
@@ -4280,7 +4288,12 @@ async function rejectTaxiOffer(offerId) {
   }).catch(() => {});
 }
 
-async function onDriverAssigned(driver, agreedPrice, deposit) {
+// Cuándo aceptó el chofer (en este celular). Igual que el servidor
+// (LATE_CANCEL_GRACE_S en riderBlock.js): cancelar en el primer minuto no es falta.
+let driverAssignedAt = 0;
+async function onDriverAssigned(driver, agreedPrice, deposit, restored = false) {
+  // Al reabrir la app no se sabe hace cuánto aceptó: se toma como viejo (0).
+  driverAssignedAt = restored ? 0 : Date.now();
   stopStatusAvailableDriversPolling();
   clearTaxiOffers();
   currentRideStatus = "aceptado";
@@ -4302,6 +4315,7 @@ async function onDriverAssigned(driver, agreedPrice, deposit) {
   }
   card.innerHTML = `
     <div class="eta-row"><div class="eta-txt"><b id="etaBig">${isDeliveryRide() ? "Tu repartidor va por tu pedido" : "Tu chofer va en camino"}</b><span id="etaSub">${isDeliveryRide() ? "Primero recoge tu pedido" : `${serviceType === "taxi" ? "Tu taxi" : `Tu ${rideWord}`} va por ti`}</span></div><div class="eta-badge" id="etaBadge" style="display:none;"><b id="etaMin"></b><small>min</small></div></div>
+    ${isDeliveryRide() ? "" : `<div class="wait-note" id="waitNote"><span>🛵</span><span><b>Tu chofer ya salió por ti.</b> Espéralo en tu punto de encuentro; míralo acercarse en el mapa.</span></div>`}
     <div class="driverInfo">
       ${driver.photo ? `<img class="driverPhoto" src="${driver.photo}" onclick="openPhotoLightbox('${driver.photoFull || driver.photo}')" />` : `<div class="driverPhoto driverPhotoFallback">${serviceType === "taxi" ? MVVeh.taxiSide(46) : MVVeh.motoSide(42)}</div>`}
       <div class="driverInfo-main">
@@ -4449,6 +4463,8 @@ function hideArrivedOverlay() {
 }
 
 function onDriverArrived(arrivedAt) {
+  const wn = document.getElementById("waitNote");
+  if (wn) wn.innerHTML = `<span>📍</span><span><b>Tu chofer ya llegó.</b> Sal a tu punto de encuentro; te está esperando.</span>`;
   currentRideStatus = "llegue";
   showArrivedOverlay(false);
   document.getElementById("statusText").textContent = isDeliveryRide()
@@ -4463,6 +4479,7 @@ function onDriverArrived(arrivedAt) {
 }
 
 function onTripStarted(startedAt) {
+  document.getElementById("waitNote")?.remove();
   currentRideStatus = "en_curso";
   hideArrivedOverlay();
   hideAllyAd();
@@ -5705,6 +5722,7 @@ function onCancelledByDriver() {
   hideArrivedOverlay();
   resetPickupWait();
   stopStatusAvailableDriversPolling();
+  document.getElementById("waitNote")?.remove();
   currentRideStatus = "cancelado";
   hideAllyAd();
   hideDeliveryCodeBox();
@@ -5827,6 +5845,25 @@ async function cancelRide() {
         ? "Los repartidores están viendo tu pedido. A veces tardan un poco en responder. ¿Seguro que quieres cancelar?"
         : "Los choferes están viendo tu viaje. A veces tardan un poco en responder. ¿Seguro que quieres cancelar?";
       keep = "Seguir esperando";
+    } else if (!isDeliveryRide() && ["aceptado", "llegue"].includes(currentRideStatus)) {
+      // 19-dic-2026: choferes hacían el camino y el pasajero cancelaba cuando
+      // ya casi llegaban. Cerca (≤500 m, como LATE_CANCEL_KM del servidor) o ya
+      // llegado = cuenta como falta; se le dice claro antes de cancelar.
+      const km = driverPos && pickup ? haversine(driverPos.lat, driverPos.lng, pickup.lat, pickup.lng) : null;
+      const fresh = Date.now() - (driverAssignedAt || 0) < 60000;
+      const etaTxt = (document.getElementById("etaMin")?.textContent || "").trim();
+      const close = currentRideStatus === "llegue" || (km != null && km <= 0.5 && !fresh);
+      if (close) {
+        const donde = currentRideStatus === "llegue"
+          ? "Tu chofer ya llegó y te está esperando."
+          : `Tu chofer ya está muy cerca${km != null ? ` (a ${Math.max(50, Math.round(km * 1000 / 50) * 50)} m${etaTxt ? `, ${etaTxt} min` : ""})` : ""} y ya hizo el camino por ti.`;
+        const ok = await mvConfirm(`${donde}\n\nSi cancelas ahora, pierde su pasaje y te cuenta como falta. Con 3 faltas tu cuenta se pausa.`, "Cancelar de todos modos", true, "Seguir esperando", true);
+        if (!ok) return;
+        msg = null;
+      } else {
+        msg = `Tu chofer ya salió por ti${etaTxt ? ` y llega en ${etaTxt} min` : ""}. Si cancelas cuando ya esté cerca, te contará como falta.\n\n¿Seguro que quieres cancelar?`;
+        keep = "Seguir esperando";
+      }
     } else if (currentRideStatus === "aceptado") {
       msg = `Tu ${quien} ya va en camino por ti. ¿Seguro que quieres cancelar?`;
     } else if (currentRideStatus === "llegue") {
@@ -5836,7 +5873,7 @@ async function cancelRide() {
         ? "Tu pedido ya va en camino. No tienes que hacer nada: tu repartidor termina la entrega desde su app. ¿Cancelar de todos modos?"
         : "¿Ya llegaste? No tienes que hacer nada: tu chofer termina el viaje desde su app. ¿Cancelar de todos modos?";
     }
-    if (!(await mvConfirm(msg, "Sí, cancelar", true, keep))) return;
+    if (msg && !(await mvConfirm(msg, "Sí, cancelar", true, keep, keep === "Seguir esperando" && !["buscando"].includes(currentRideStatus)))) return;
   }
   // Pudo cambiar mientras la ventanita estaba abierta (un chofer aceptó, llegó,
   // terminó o canceló): no cancelar algo distinto a lo que el pasajero leyó.
@@ -5865,7 +5902,15 @@ async function cancelRide() {
     }),
   });
   if (!res.ok) showToast("No se pudo avisar la cancelación al servidor — si el chofer sigue en camino, contáctalo directo");
-  document.getElementById("statusText").textContent = "Viaje cancelado.";
+  const cancelData = res.ok ? await res.json().catch(() => ({})) : {};
+  document.getElementById("statusText").textContent = cancelData.lateCancel
+    ? "Viaje cancelado. Como tu chofer ya estaba cerca, te contó como falta."
+    : "Viaje cancelado.";
+  document.getElementById("waitNote")?.remove();
+  // Que no se quede «Llega en 2 min» en la tarjeta de un viaje ya cancelado.
+  const etaBigEl = document.getElementById("etaBig");
+  if (etaBigEl) { etaBigEl.textContent = "Viaje cancelado"; document.getElementById("etaSub").textContent = ""; document.getElementById("etaBadge").style.display = "none"; }
+  document.getElementById("statusText").scrollIntoView({ block: "center" });
   document.getElementById("connWarning").style.display = "none";
   hideChat();
   document.getElementById("shareBtn").style.display = "none";
@@ -5955,7 +6000,7 @@ async function restoreActiveRide() {
       bank: fetched.deposit_bank,
       account: fetched.deposit_account,
       holder: fetched.deposit_holder,
-    } : null);
+    } : null, true);
     if (fetched.status === "llegue") onDriverArrived(fetched.arrived_at_ms);
     if (fetched.status === "en_curso") {
       pickupArrivedAt = fetched.arrived_at_ms || null;
@@ -6399,11 +6444,15 @@ async function initSession() {
 initSession();
 // Ventana de confirmación con el diseño de MotoVecino, en vez de confirm()
 // del navegador (que pone "motoyaapp.com dice" arriba). Devuelve true/false.
-function mvConfirm(message, okText = "Aceptar", danger = false, cancelText = "Cancelar") {
+// keepFirst (19-dic-2026): el botón de NO hacer nada ("Seguir esperando") va
+// grande y verde arriba, y el de cancelar abajo, discreto.
+function mvConfirm(message, okText = "Aceptar", danger = false, cancelText = "Cancelar", keepFirst = false) {
   return new Promise((resolve) => {
     const ov = document.createElement("div");
     ov.className = "mv-confirm";
-    ov.innerHTML = `<div class="mv-confirm-box" role="dialog" aria-modal="true"><p></p><div class="mv-confirm-actions"><button class="btn btn-secondary" data-r="0"></button><button class="btn${danger ? " mv-danger" : ""}" data-r="1"></button></div></div>`;
+    ov.innerHTML = keepFirst
+      ? `<div class="mv-confirm-box" role="dialog" aria-modal="true"><p style="white-space:pre-line"></p><div class="mv-confirm-stack"><button class="btn mv-keep" data-r="0"></button><button class="btn btn-secondary mv-quiet" data-r="1"></button></div></div>`
+      : `<div class="mv-confirm-box" role="dialog" aria-modal="true"><p></p><div class="mv-confirm-actions"><button class="btn btn-secondary" data-r="0"></button><button class="btn${danger ? " mv-danger" : ""}" data-r="1"></button></div></div>`;
     ov.querySelector("p").textContent = message;
     ov.querySelector('[data-r="0"]').textContent = cancelText;
     ov.querySelector('[data-r="1"]').textContent = okText;
