@@ -15,6 +15,7 @@
 //    antes. Un municipio no puede tener dos rankings que se encimen.
 const { LOCAL_OFFSET } = require("./earnings");
 const { SERVICE_FEE, TAXI_COMMISSION_RATE } = require("./constants");
+const { notFeeFreeSql } = require("./cities");
 const { RIDER_REFERRAL } = require("./riderReferrals");
 
 const OFFSET_HOURS = Number(String(LOCAL_OFFSET).match(/-?\d+/)[0]); // -6
@@ -26,7 +27,7 @@ const LAST_DAY = RIDER_REFERRAL.PROMO_END;
 // Viajes de pasaje completados que dejaron cuota (mismo filtro que «Invita
 // pasajeros»): solo para que el admin vea quién de verdad usa la app.
 const RIDES_SQL = `(SELECT COUNT(*) FROM rides x WHERE x.rider_phone = r.phone AND x.status = 'completado'
-  AND x.business_id IS NULL AND x.courtesy_max IS NULL
+  AND x.business_id IS NULL AND x.courtesy_max IS NULL${notFeeFreeSql("x.")}
   AND (COALESCE(x.ride_type, 'moto') <> 'taxi' OR COALESCE(x.agreed_price, 0) * ${Number(TAXI_COMMISSION_RATE)} >= ${Number(SERVICE_FEE)}))`;
 
 // "2026-11-28T00:00" (hora de Yucatán) → "2026-11-28 06:00:00" (UTC, igual

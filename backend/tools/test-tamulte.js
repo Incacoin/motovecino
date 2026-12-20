@@ -10,7 +10,11 @@ process.loadEnvFile(path.join(__dirname, "..", ".env"));
 const BASE = process.env.BASE || "http://localhost:3077";
 if (!/^https?:\/\/(localhost|127\.0\.0\.1)[:/]/.test(BASE)) throw new Error("Esto solo se corre en localhost: " + BASE);
 const ADMIN = process.env.ADMIN_PIN;
-const { serviceFeeFor, cityMinOffer, getCityById, feeFreeSqlCond } = require("../cities");
+const { serviceFeeFor, cityMinOffer, getCityById, feeFreeSqlCond, notFeeFreeSql, isFeeFreeRide } = require("../cities");
+// Después del 20-ene-2027 la prueba ya terminó: lo que depende de "hoy" se
+// revisa al revés (cuota $2) para que npm test no se quede en "NO subir".
+const EN_PRUEBA = serviceFeeFor("tamulte") === 0;
+const FEE = EN_PRUEBA ? 0 : 2;
 const { rideFee } = require("../fees");
 const { driverEarnings } = require("../earnings");
 
@@ -57,9 +61,7 @@ function unitChecks() {
   check("gana $38 de $40 en Tamulté después", driverEarnings({ ride_type: "moto", city: "tamulte", created_at: "2027-02-01 10:00:00", agreed_price: 40 }) === 38);
   check("Tekax: gana $15 de $17", driverEarnings({ ride_type: "moto", city: "tekax", created_at: "2026-12-25 10:00:00", agreed_price: 17 }) === 15);
   // Mínimos (la prueba corre antes del 21-ene-2027, así que cuota $0).
-  const enPrueba = serviceFeeFor("tamulte") === 0;
-  check("hoy estamos dentro de la prueba", enPrueba);
-  if (enPrueba) {
+  if (EN_PRUEBA) {
     check("mínimo 1 persona corto = $8", cityMinOffer(tam, 1, 0, 1) === 8);
     check("mínimo 5 personas corto = $40", cityMinOffer(tam, 5, 0, 1) === 40);
     check("mínimo a los pueblitos = $15 c/u", cityMinOffer(tam, 2, 0, 3.6) === 30);
@@ -67,6 +69,14 @@ function unitChecks() {
   check("Tekax mínimo sigue en $17", cityMinOffer(getCityById("tekax"), 1, 0, 1) === 17);
   const cond = feeFreeSqlCond();
   check("condición SQL solo con Tamulté", cond === "(city = 'tamulte' AND created_at < '2027-01-21 06:00:00')", cond);
+  check("filtro de premios con alias", notFeeFreeSql("x.") === " AND NOT ((x.city = 'tamulte' AND x.created_at < '2027-01-21 06:00:00'))", notFeeFreeSql("x."));
+  check("viaje de la prueba no da premios", isFeeFreeRide({ city: "tamulte", created_at: "2026-12-25 10:00:00" }) === true);
+  check("viaje después sí", isFeeFreeRide({ city: "tamulte", created_at: "2027-02-01 10:00:00" }) === false);
+  check("Tekax sí da premios", isFeeFreeRide({ city: "tekax", created_at: "2026-12-25 10:00:00" }) === false);
+  check("sin datos no se excluye", isFeeFreeRide({ city: "tamulte" }) === false && isFeeFreeRide(null) === false);
+  // Agendado en la prueba que sale después: se revisa con la cuota de cuando se agendó.
+  check("agendado en la prueba: mínimo sin cuota aunque salga después", cityMinOffer(tam, 1, 0, 1, { feeAt: "2027-01-20 10:00:00" }) === 8);
+  check("agendado después: mínimo con cuota", cityMinOffer(tam, 1, 0, 1, { feeAt: "2027-01-22 10:00:00" }) === 10);
 }
 
 async function main() {
@@ -76,7 +86,7 @@ async function main() {
   const o = res.data && res.data.cityOffer;
   check("Tamulté se reconoce", res.data.city === "tamulte" && res.data.zone === "in" && res.data.label === "Tamulté", res.data);
   check("Tamulté: registro abierto", res.data.inService === true, res.data);
-  check("Tamulté: $8 por persona, cuota $0, hasta 5", o && o.minOffer === 8 && o.serviceFee === 0 && o.maxAdults === 5 && o.maxChildren === 0 && o.minOfferLong === 15, o);
+  check("Tamulté: $8 por persona, cuota de hoy, hasta 5", o && o.minOffer === 8 && o.serviceFee === FEE && o.maxAdults === 5 && o.maxChildren === 0 && o.minOfferLong === 15, o);
   const est = await api("GET", `/cities/resolve?lat=${ESTANCIA.lat}&lng=${ESTANCIA.lng}`);
   check("La Estancia es Tamulté", est.data.city === "tamulte" && est.data.zone === "in", est.data);
   const lejos = await api("GET", "/cities/resolve?lat=18.2200&lng=-92.7839"); // ~6.8 km al norte
@@ -94,13 +104,13 @@ async function main() {
   const R = { rider_phone: reg.data.phone, rider_pin: reg.data.pin };
   const dest = { dest_lat: C.lat + 0.005, dest_lng: C.lng }; // ~0.55 km
 
-  const low = await post("/rides", { ...R, pickup_lat: C.lat, pickup_lng: C.lng, ...dest, ride_type: "moto", offer_price: 7 });
-  check("Tamulté: menos de $8 no", low.status === 400, low);
+  const low = await post("/rides", { ...R, pickup_lat: C.lat, pickup_lng: C.lng, ...dest, ride_type: "moto", offer_price: 7 + FEE });
+  check("Tamulté: menos del mínimo no", low.status === 400, low);
   const six = await post("/rides", { ...R, pickup_lat: C.lat, pickup_lng: C.lng, ...dest, ride_type: "moto", passengers: 6, offer_price: 60 });
   check("Tamulté: 6 personas no", six.status === 400, six);
-  const lowFar = await post("/rides", { ...R, pickup_lat: C.lat, pickup_lng: C.lng, dest_lat: ESTANCIA.lat, dest_lng: ESTANCIA.lng, ride_type: "moto", offer_price: 14 });
+  const lowFar = await post("/rides", { ...R, pickup_lat: C.lat, pickup_lng: C.lng, dest_lat: ESTANCIA.lat, dest_lng: ESTANCIA.lng, ride_type: "moto", offer_price: 14 + FEE });
   check("a La Estancia menos de $15 no", lowFar.status === 400, lowFar);
-  const r = await post("/rides", { ...R, pickup_lat: C.lat, pickup_lng: C.lng, ...dest, ride_type: "moto", passengers: 5, offer_price: 40 });
+  const r = await post("/rides", { ...R, pickup_lat: C.lat, pickup_lng: C.lng, ...dest, ride_type: "moto", passengers: 5, offer_price: 40 + FEE });
   check("Tamulté: 5 personas por $40", r.status === 201 && r.data.city === "tamulte", r.data);
 
   const fromTekax = await post(`/rides/${r.data.id}/accept`, { driverId: mt.id, pin: mt.pin });
@@ -110,19 +120,19 @@ async function main() {
   await post(`/rides/${r.data.id}/arrived`, { driverId: moto.id, pin: moto.pin });
   await post(`/rides/${r.data.id}/start`, { driverId: moto.id, pin: moto.pin });
   const done = await post(`/rides/${r.data.id}/complete`, { driverId: moto.id, pin: moto.pin });
-  check("gana los $40 completos (sin cuota)", done.status === 200 && done.data.todayEarned === 40, done.data);
+  check("gana los $40 (la cuota va aparte)", done.status === 200 && done.data.todayEarned === 40, done.data);
 
   const fees = await post(`/admin/drivers/${moto.id}/pending-fees`, { adminPin: ADMIN, adminZone: "tamulte" });
-  check("no le debe nada a MotoVecino", fees.status === 200 && fees.data.count === 1 && fees.data.amount === 0, fees.data);
+  check("le debe la cuota de hoy a MotoVecino", fees.status === 200 && fees.data.count === 1 && fees.data.amount === FEE, fees.data);
   const list = await post("/admin/drivers/list", { adminPin: ADMIN, adminZone: "tamulte" });
   const row = Array.isArray(list.data) ? list.data.find((d) => d.id === moto.id) : null;
-  check("lista de choferes: pendiente $0", row && Number(row.pending_fee_amount) === 0 && Number(row.pending_rides) === 1, row);
+  check("lista de choferes: pendiente = cuota de hoy", row && Number(row.pending_fee_amount) === FEE && Number(row.pending_rides) === 1, row);
   const prof = await post("/drivers/profile", { phone: moto.phone, pin: moto.pin });
-  check("perfil del chofer: cuota $0", prof.status === 200 && prof.data.serviceFee === 0 && prof.data.pendingRidesAmount === 0, prof.data);
+  check("perfil del chofer: cuota de hoy", prof.status === 200 && prof.data.serviceFee === FEE && prof.data.pendingRidesAmount === FEE, prof.data);
 
   const stats = await post("/admin/stats", { adminPin: ADMIN, adminZone: "tamulte" });
   const t = stats.data && stats.data.trial;
-  check("contador de la meta en el Inicio", t && t.goalDrivers === 20 && t.goalRides === 200 && t.drivers >= 1 && t.rides >= 1, t);
+  check("contador de la meta en el Inicio", t && t.goalDrivers === 20 && t.goalRides === 200 && t.drivers >= 1 && t.rides >= (EN_PRUEBA ? 1 : 0), t);
   const statsTk = await post("/admin/stats", { adminPin: ADMIN, adminZone: "tekax" });
   check("Tekax no tiene contador", statsTk.status === 200 && statsTk.data.trial === null, statsTk.data && statsTk.data.trial);
 

@@ -17,6 +17,7 @@
 // (ver register-trip-fees en routes/admin.js). Lo que no alcance a usarse se
 // queda para la siguiente vez.
 const { LOCAL_OFFSET } = require("./earnings");
+const { notFeeFreeSql } = require("./cities");
 
 const REFERRAL = {
   REWARD_AMOUNT: 20,   // para el que invita
@@ -45,7 +46,7 @@ async function qualifyingProgress(db, invitee, inviterPhone) {
        WHERE r.driver_id = ? AND r.status = 'completado'
          AND COALESCE(rd.es_prueba, 0) = 0
          AND r.rider_phone NOT IN (?, ?)
-         AND NOT EXISTS (SELECT 1 FROM drivers dx WHERE dx.phone = r.rider_phone)`
+         AND NOT EXISTS (SELECT 1 FROM drivers dx WHERE dx.phone = r.rider_phone)${notFeeFreeSql("r.")}`
     )
     .get(invitee.id, invitee.phone, inviterPhone || "");
   return { trips: row.trips || 0, riders: row.riders || 0 };

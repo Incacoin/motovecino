@@ -15,6 +15,7 @@
 //    pasajeros nuevos ni se dan premios.
 const { LOCAL_OFFSET } = require("./earnings");
 const { SERVICE_FEE, TAXI_COMMISSION_RATE } = require("./constants");
+const { notFeeFreeSql } = require("./cities");
 const { findInviter, findRiderInviter, ensureRiderInviteCode, RIDER_CODE_LENGTH, findPromoter, PROMOTER_CODE_LENGTH } = require("./invites");
 
 const RIDER_REFERRAL_RIDES = 3;
@@ -33,7 +34,7 @@ const RIDER_REFERRAL = {
 // de chofer: un regalo no ayuda a ganar otro (decidido con el dueño 26-nov-2026).
 // `x` = alias de rides, `r` = alias de riders. Lo usa también el admin.
 const RIDES_COUNT_SQL = `(SELECT COUNT(*) FROM rides x WHERE x.rider_phone = r.phone AND x.status = 'completado'
-  AND x.business_id IS NULL AND x.courtesy_max IS NULL
+  AND x.business_id IS NULL AND x.courtesy_max IS NULL${notFeeFreeSql("x.")}
   AND (COALESCE(x.ride_type, 'moto') <> 'taxi' OR COALESCE(x.agreed_price, 0) * ${Number(TAXI_COMMISSION_RATE)} >= ${Number(SERVICE_FEE)}))`;
 const QUALIFYING_RIDE_SQL = `${RIDES_COUNT_SQL} >= ${Number(RIDER_REFERRAL_RIDES)}`;
 

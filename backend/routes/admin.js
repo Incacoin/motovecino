@@ -1259,13 +1259,13 @@ router.post("/admin/stats", checkAdminPin, async (req, res) => {
 
   // Prueba con meta (19-dic-2026, cities.js trialGoal, ej. Tamulté): choferes
   // dados de alta y viajes completados hasta el fin de la prueba, contra la meta.
-  // Sin choferes de prueba (es_prueba) ni sus viajes.
+  // Sin choferes de prueba (es_prueba) ni sus viajes, ni suspendidos.
   let trial = null;
   const cfg = getCityById(city);
   if (cfg && cfg.trialGoal && cfg.feeFreeUntil) {
     const g = cfg.trialGoal;
     const drivers = (await db
-      .prepare("SELECT COUNT(*) AS n FROM drivers WHERE deleted_at IS NULL AND es_prueba = 0 AND city = ?")
+      .prepare("SELECT COUNT(*) AS n FROM drivers WHERE deleted_at IS NULL AND es_prueba = 0 AND suspended_at IS NULL AND city = ?")
       .get(city)).n;
     const rides = (await db
       .prepare(`SELECT COUNT(*) AS n FROM rides r WHERE r.status = 'completado' AND r.city = ? AND r.created_at < ? AND ${REAL_RIDE}`)

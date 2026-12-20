@@ -325,6 +325,21 @@ function feeFreeSqlCond(alias = "") {
   return parts.length ? parts.join(" OR ") : "";
 }
 
+// Para pegar en un WHERE: " AND NOT (...)" que deja fuera los viajes de la
+// prueba sin costo. Esos viajes no dejan cuota, así que no cuentan para
+// premios en dinero ni Monedas (19-dic-2026). "" si no hay prueba activa.
+function notFeeFreeSql(alias = "") {
+  const c = feeFreeSqlCond(alias);
+  return c ? ` AND NOT (${c})` : "";
+}
+
+// ¿Este viaje es de la prueba sin costo? (ver serviceFeeFor). Sin city o
+// created_at = no (nunca lo deja fuera por error de datos).
+function isFeeFreeRide(ride) {
+  if (!ride || !ride.city || !ride.created_at) return false;
+  return serviceFeeFor(ride.city, ride.created_at) === 0;
+}
+
 // Reglas de "Propón tu precio" de un pueblo offerOnly (sin Exprés), para la
 // app del pasajero (/api/cities/resolve). null si el pueblo tiene precio fijo.
 function cityOfferRules(city) {
@@ -348,12 +363,14 @@ function cityOfferRules(city) {
 // distancia (Ticul), el viaje corto tiene su propio mínimo.
 // opts.noLong: viaje agendado ya aceptado (al llegar su hora o al subirle el
 // precio) — se agendó antes del mínimo de punta a punta y se respeta.
+// opts.feeAt: viaje agendado — la cuota que valía cuando se agendó (si se
+// agendó en la prueba sin costo y sale después, no se cancela por $2).
 function cityMinOffer(city, adults, kids, tripKm, opts = {}) {
   if (!city || !city.offerOnly || city.zones) return 0;
   const short = city.minOfferShort && Number.isFinite(tripKm) && tripKm <= city.shortTripKm;
   const long = !opts.noLong && city.minOfferLong && Number.isFinite(tripKm) && tripKm >= city.longTripKm;
   const adult = short ? city.minOfferShort : long ? city.minOfferLong : city.minOffer;
-  return adult * Math.max(1, adults || 1) + (city.minChild || 0) * Math.max(0, kids || 0) + serviceFeeFor(city.id);
+  return adult * Math.max(1, adults || 1) + (city.minChild || 0) * Math.max(0, kids || 0) + serviceFeeFor(city.id, opts.feeAt);
 }
 
 // Contorno aproximado del estado de Yucatán (lat, lng), para que la app sepa
@@ -387,6 +404,8 @@ module.exports = {
   cityMinOffer,
   serviceFeeFor,
   feeFreeSqlCond,
+  notFeeFreeSql,
+  isFeeFreeRide,
   DEFAULT_CITY_ID,
   CITY_RADIUS_KM,
   resolveCity,

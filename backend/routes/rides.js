@@ -206,7 +206,7 @@ function checkRideRequest(body, opts = {}) {
       return { error: "Revisa el precio que ofreces" };
     }
     const tripKm = haversineKm(Number(pickup_lat), Number(pickup_lng), Number(dest_lat), Number(dest_lng));
-    const min = cityMinOffer(cityCfg, Number(passengers) || 1, Number(children) || 0, tripKm, { noLong: !!opts.keepMotoDest });
+    const min = cityMinOffer(cityCfg, Number(passengers) || 1, Number(children) || 0, tripKm, { noLong: !!opts.keepMotoDest, feeAt: opts.feeAt });
     if (offerPrice < min) {
       return { error: `El precio mínimo es $${min}` };
     }

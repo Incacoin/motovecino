@@ -21,6 +21,7 @@
 // Las monedas NO son dinero: no se venden, no se cambian por pesos y no se
 // pasan entre personas. Solo se canjean por premios (parte 3).
 const { LOCAL_OFFSET, LOCAL_TODAY } = require("./earnings");
+const { isFeeFreeRide } = require("./cities");
 const { walletInfo } = require("./puntosChain");
 
 const PUNTOS = {
@@ -151,10 +152,12 @@ async function awardRideInner(db, rideId) {
   const ride = await db
     .prepare(
       `SELECT id, status, ride_type, service_kind, driver_id, rider_id, rider_phone, business_id, order_id,
-         started_at_ms, completed_at, start_lat, start_lng, end_lat, end_lng FROM rides WHERE id = ?`
+         started_at_ms, completed_at, start_lat, start_lng, end_lat, end_lng, city, created_at FROM rides WHERE id = ?`
     )
     .get(rideId);
   if (!ride || ride.status !== "completado" || !ride.driver_id) return none;
+  // Prueba sin costo (Tamulté, cities.js): sin cuota no hay Monedas.
+  if (isFeeFreeRide(ride)) return none;
   // Terminó la promoción: cuenta la hora en que terminó el viaje (el repaso
   // de cada hora puede llegar después de medianoche para un viaje del 31-mar).
   const doneMs = Date.parse(String(ride.completed_at || "").replace(" ", "T") + "Z");
