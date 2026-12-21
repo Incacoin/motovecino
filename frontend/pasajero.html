@@ -905,6 +905,8 @@ function toggleRiderTheme() {
   html[data-theme="dark"] .acc-tile-sub.ok { color: #4ade80; }
   .acc-screen .account-detail { width: 100% !important; margin: 0 auto !important; box-sizing: border-box; }
   .acc-screen .account-detail > div[style*="width:260px"], .acc-screen .account-detail > .btn-sm, .acc-screen .account-detail > input { width: 100% !important; box-sizing: border-box; }
+  /* Google: la app le cambia el style al mostrarlo, así que la regla de arriba no lo alcanza. */
+  .acc-screen .account-detail > #googleRow, .acc-screen .account-detail > #googleLinkBox, .acc-screen .account-detail > #googleMsg { width: 100% !important; box-sizing: border-box; }
   .acc-list { border-radius: 22px; overflow: hidden; padding: 0; }
   .acc-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 13px 14px; background: transparent; border: 0; border-bottom: 1px solid rgba(127,127,127,0.14); font: inherit; color: var(--text); text-align: left; cursor: pointer; }
   .acc-list > .acc-row:last-child { border-bottom: 0; }
