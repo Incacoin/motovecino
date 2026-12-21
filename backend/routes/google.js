@@ -21,10 +21,28 @@ const KINDS = { rider: "pasajero", driver: "chofer" };
 const kindOf = (v) => (Object.hasOwn(KINDS, v) ? v : null);
 const PAGES = { rider: "/pasajero.html", driver: "/chofer.html" };
 
-// La app pregunta si el botón se enseña (sin GOOGLE_CLIENT_ID no).
+// La app pregunta si el botón se enseña: sin GOOGLE_CLIENT_ID no, y solo en
+// motovecinoapp.com (y localhost para probar). En los dominios viejos
+// (motoyaapp.com, etc.) Google no deja entrar porque no están registrados en
+// Google Cloud: ahí el botón llevaría a una página de error.
+const GOOGLE_HOSTS = new Set(["motovecinoapp.com", "localhost", "127.0.0.1"]);
 router.get("/google/config", (req, res) => {
   res.set("Cache-Control", "no-store");
-  res.json({ clientId: clientId() });
+  res.json({ clientId: GOOGLE_HOSTS.has(req.hostname) ? clientId() : null });
+});
+
+// ¿Esta cuenta tiene Google conectado? (lo que dice el perfil, desde el servidor:
+// el celular no se entera si se quitó o se conectó desde otro lado).
+router.post("/google/status", async (req, res) => {
+  if (isRateLimited(req.ip, req.body)) return res.status(429).json({ error: RATE_LIMIT_MESSAGE });
+  const kind = kindOf(req.body.kind);
+  const user = kind && (await findUser(kind, req.body.phone, req.body.pin));
+  if (!user) {
+    recordFailedAttempt(req.ip, req.body);
+    return res.status(401).json({ error: "Vuelve a entrar." });
+  }
+  const row = await db.prepare("SELECT id FROM user_google WHERE kind = ? AND user_id = ?").get(kind, user.id);
+  res.json({ linked: !!row });
 });
 
 router.post("/google/login", async (req, res) => {
@@ -43,6 +61,7 @@ router.post("/google/login", async (req, res) => {
     return res.status(404).json({
       needsPhone: true,
       name: g.name,
+      email: g.email,
       error: kind === "driver"
         ? "Esa cuenta de Google aún no está conectada. Entra con tu número una vez y quedará conectada."
         : "Escribe tu número una sola vez. Después entras solo con Google.",

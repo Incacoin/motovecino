@@ -247,6 +247,9 @@ router.post("/riders/:id/change-pin", async (req, res) => {
   clearAttempts(req.ip);
   const newPin = await generateRiderPin();
   await db.prepare("UPDATE riders SET pin = ? WHERE id = ?").run(newPin, rider.id);
+  // Cambiar el PIN también desconecta Google: si alguien más lo había
+  // conectado con el PIN viejo, ya no entra (ver routes/google.js).
+  await db.prepare("DELETE FROM user_google WHERE kind = 'rider' AND user_id = ?").run(rider.id);
   res.json({ id: rider.id, pin: newPin });
 });
 

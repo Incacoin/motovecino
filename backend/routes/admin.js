@@ -620,6 +620,8 @@ router.post("/admin/drivers/:id/reset-pin", checkAdminPin, async (req, res) => {
   if (!await assertOwnCity("drivers", req, res)) return;
   const pin = await generateDriverPin();
   await db.prepare("UPDATE drivers SET pin = ? WHERE id = ?").run(pin, req.params.id);
+  // PIN nuevo = Google desconectado (si alguien más lo conectó, ya no entra).
+  await db.prepare("DELETE FROM user_google WHERE kind = 'driver' AND user_id = ?").run(req.params.id);
   res.json({ ok: true, pin });
 });
 
@@ -963,6 +965,8 @@ router.post("/admin/riders/:id/reset-pin", checkAdminPin, async (req, res) => {
   if (!await assertOwnCity("riders", req, res)) return;
   const pin = await generateRiderPin();
   await db.prepare("UPDATE riders SET pin = ? WHERE id = ?").run(pin, req.params.id);
+  // PIN nuevo = Google desconectado (si alguien más lo conectó, ya no entra).
+  await db.prepare("DELETE FROM user_google WHERE kind = 'rider' AND user_id = ?").run(req.params.id);
   res.json({ ok: true, pin });
 });
 

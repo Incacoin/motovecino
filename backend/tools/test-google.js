@@ -84,7 +84,11 @@ async function main() {
     const t1 = token({ sub });
     const first = await post("/google/login", { kind: "rider", credential: t1 });
     check("Google sin conectar → 404 needsPhone", first.status === 404 && first.data.needsPhone === true && !first.data.pin, first);
-    check("sin conectar regresa el nombre para llenar el formulario", first.data && first.data.name === "Vecino Prueba", first.data);
+    check("sin conectar regresa nombre y correo (para preguntar antes de conectar)", first.data && first.data.name === "Vecino Prueba" && first.data.email === "vecino@gmail.com", first.data);
+    const st0 = await post("/google/status", { kind: "rider", phone: rider.phone, pin: rider.pin });
+    check("estado: sin Google", st0.status === 200 && st0.data.linked === false, st0);
+    const stBad = await post("/google/status", { kind: "rider", phone: rider.phone, pin: "0000" });
+    check("estado con PIN malo = 401", stBad.status === 401, stBad);
 
     // Conectar requiere teléfono + PIN correctos.
     const badLink = await post("/google/link", { kind: "rider", phone: rider.phone, pin: "0000", credential: t1 });
@@ -93,6 +97,8 @@ async function main() {
     check("conectar con teléfono + PIN", link.status === 200 && link.data.ok && link.data.email === "vecino@gmail.com", link);
     const row = await db.prepare("SELECT * FROM user_google WHERE kind = 'rider' AND user_id = ?").get(rider.id);
     check("en la base solo el sub, sin correo", row && row.google_sub === sub && !("email" in row), row);
+    const st1 = await post("/google/status", { kind: "rider", phone: rider.phone, pin: rider.pin });
+    check("estado: conectado", st1.status === 200 && st1.data.linked === true, st1);
 
     // Entrar.
     const ok = await post("/google/login", { kind: "rider", credential: token({ sub }) });
@@ -133,6 +139,13 @@ async function main() {
     check("conectar en otro número la pasa a ese número", move.status === 200 && moved.status === 200 && moved.data.id === other.id, moved);
     const n = await db.prepare("SELECT COUNT(*) AS n FROM user_google WHERE kind = 'rider' AND google_sub = ?").get(sub);
     check("una sola fila por cuenta de Google", Number(n.n) === 1, n);
+
+    // Cambiar el PIN desconecta Google (el que lo conectó con el PIN viejo ya no entra).
+    const cp = await post(`/riders/${other.id}/change-pin`, { phone: other.phone, pin: other.pin });
+    const afterPin = await post("/google/login", { kind: "rider", credential: token({ sub }) });
+    check("cambiar PIN desconecta Google", cp.status === 200 && afterPin.status === 404, { cp, afterPin });
+    other.pin = cp.data && cp.data.pin;
+    await post("/google/link", { kind: "rider", phone: other.phone, pin: other.pin, credential: token({ sub }) });
 
     // Quitar.
     const un = await post("/google/unlink", { kind: "rider", phone: other.phone, pin: other.pin });

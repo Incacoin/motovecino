@@ -56,16 +56,24 @@ window.MVGoogle = (function () {
     return scriptPromise;
   }
 
-  // ¿Se puede ofrecer? (hay GOOGLE_CLIENT_ID en el servidor y hay internet)
+  // Navegadores dentro de Facebook, Instagram, WhatsApp, etc.: Google no deja
+  // entrar desde ahí (error "disallowed_useragent"), así que no se enseña.
+  // La app de Play Store es Chrome de verdad (no lleva "; wv)").
+  function inAppBrowser() {
+    return /FBAN|FBAV|FB_IAB|FBIOS|Instagram|WhatsApp|Line\/|MicroMessenger|TikTok|musical_ly|Snapchat|; wv\)/i.test(navigator.userAgent || "");
+  }
+
+  // ¿Se puede ofrecer? (hay GOOGLE_CLIENT_ID en el servidor, hay internet y
+  // no es el navegador de una red social)
   async function available() {
-    return !!(await config());
+    return !inAppBrowser() && !!(await config());
   }
 
   // Pone el botón de Google dentro de `el`. mode = "login" (portada) o
   // "link" (perfil, ya dentro). Si no está disponible, `el` se queda oculto.
   async function mount(kind, el, mode) {
     if (!el) return false;
-    const clientId = await config();
+    const clientId = !inAppBrowser() && (await config());
     if (!clientId) { el.style.display = "none"; return false; }
     try { await loadScript(); } catch { el.style.display = "none"; return false; }
     if (initializedFor !== kind) {
@@ -101,7 +109,11 @@ window.MVGoogle = (function () {
     set(INTENT_KEY, null);
     if (/^#gerr=/.test(h)) return { error: "No se pudo entrar con Google. Intenta de nuevo o entra con el código por WhatsApp." };
     const credential = h.slice("#gcred=".length);
-    if (!intent || intent.kind !== kind || Date.now() - intent.t > INTENT_TTL_MS) return null;
+    // No lo pidió este celular (o tardó mucho en la página de Google): no se
+    // usa, pero se le avisa para que vuelva a tocar el botón.
+    if (!intent || intent.kind !== kind || Date.now() - intent.t > INTENT_TTL_MS) {
+      return { error: "No se pudo terminar de entrar con Google. Vuelve a tocar «Continuar con Google»." };
+    }
     return { credential, mode: intent.mode };
   }
 
@@ -114,9 +126,11 @@ window.MVGoogle = (function () {
       return { ok: true, user };
     }
     if (r.status === 404 && r.data.needsPhone) {
+      // Ese Google no está conectado: lo que recordaba este celular ya no vale.
+      setSaved(kind, null);
       // Se queda guardado un rato en esta pestaña: al terminar de entrar con
-      // el código, se conecta solo (afterLogin).
-      set(PENDING_KEY, { kind, credential, t: Date.now() }, sessionStorage);
+      // el código se le pregunta si lo conecta (afterLogin).
+      set(PENDING_KEY, { kind, credential, email: r.data.email || "", t: Date.now() }, sessionStorage);
       return { ok: false, needsPhone: true, name: r.data.name || "", error: r.data.error };
     }
     return { ok: false, error: r.data.error || "No se pudo entrar con Google." };
@@ -128,14 +142,27 @@ window.MVGoogle = (function () {
     return { ok: r.ok, email: r.data.email, error: r.data.error };
   }
 
-  // Ya entró con su número: si había tocado Google antes, se conecta ahora.
+  // Ya entró con su número: si había tocado Google antes, se le PREGUNTA si
+  // lo conecta a esta cuenta (en un celular compartido puede ser el Google de
+  // otra persona). confirm(texto) regresa true/false.
   // Regresa true si quedó conectada.
-  async function afterLogin(kind, user) {
+  async function afterLogin(kind, user, confirm) {
     const p = get(PENDING_KEY, sessionStorage);
     set(PENDING_KEY, null, sessionStorage);
     if (!p || p.kind !== kind || Date.now() - p.t > PENDING_TTL_MS || !user || !user.phone || !user.pin) return false;
+    const who = p.email ? "la cuenta de Google " + p.email : "tu cuenta de Google";
+    if (!confirm || !(await confirm(`¿Conectar ${who} a este número? Así la próxima vez entras con Google, sin código.`))) return false;
     const r = await link(kind, user.phone, user.pin, p.credential).catch(() => ({ ok: false }));
     return !!r.ok;
+  }
+
+  // ¿Tiene Google conectado? Pregunta al servidor. Regresa { linked, email }
+  // (email solo si este celular lo recuerda) o null si no se pudo saber.
+  async function status(kind, phone, pin) {
+    const r = await post("/api/google/status", { kind, phone, pin }).catch(() => null);
+    if (!r || !r.ok) return null;
+    if (!r.data.linked) setSaved(kind, null);
+    return { linked: !!r.data.linked, email: r.data.linked ? savedEmail(kind) || "" : null };
   }
 
   async function unlink(kind, phone, pin) {
@@ -150,5 +177,5 @@ window.MVGoogle = (function () {
     set(PENDING_KEY, null, sessionStorage);
   }
 
-  return { available, mount, takeReturn, login, link, afterLogin, unlink, savedEmail, forget };
+  return { available, mount, takeReturn, login, link, afterLogin, status, unlink, savedEmail, forget };
 })();

@@ -1898,7 +1898,7 @@ function finishDriverLogin(d) {
   startApp();
   // Había tocado "Entrar con Google" sin tener su Google conectado: ya entró
   // con su número, así que se conecta ahora (y no se le ofrece la huella).
-  MVGoogle.afterLogin("driver", driver).then((linked) => {
+  MVGoogle.afterLogin("driver", driver, (t) => mvConfirm(t, "Conectar", false, "Ahora no")).then((linked) => {
     if (linked) showToast("Listo: la próxima vez entra con Google");
     else setTimeout(offerDriverHuella, 1500);
   }).catch(() => {});
@@ -1959,15 +1959,18 @@ function mountDriverGoogle() {
 }
 MVGoogle.available().then((on) => { document.getElementById("googleMenuRow").style.display = on ? "" : "none"; });
 
-function renderDriverGoogle() {
-  const email = MVGoogle.savedEmail("driver");
-  document.getElementById("googleStatus").textContent = email !== null
-    ? (email ? "Conectado: " + email + ". Para entrar toca \"Continuar con Google\"." : "Conectado en este celular.")
-    : "Conecta tu cuenta de Google y entra sin esperar código.";
-  document.getElementById("googleSub").textContent = email !== null ? "Conectado" : "Sin esperar código";
-  document.getElementById("googleUnlinkBtn").style.display = email !== null ? "" : "none";
+async function renderDriverGoogle() {
   const box = document.getElementById("googleLinkBox");
-  if (email === null) MVGoogle.mount("driver", box, "link").catch(() => {});
+  const statusEl = document.getElementById("googleStatus");
+  if (!driver) return;
+  const st = await MVGoogle.status("driver", driver.phone, driver.pin);
+  if (!st) { statusEl.textContent = "No se pudo revisar, intenta de nuevo."; box.style.display = "none"; return; }
+  statusEl.textContent = st.linked
+    ? (st.email ? "Conectado: " + st.email + "." : "Conectado.") + " Para entrar toca \"Continuar con Google\"."
+    : "Conecta tu cuenta de Google y entra sin esperar código.";
+  document.getElementById("googleSub").textContent = st.linked ? "Conectado" : "Sin esperar código";
+  document.getElementById("googleUnlinkBtn").style.display = st.linked ? "" : "none";
+  if (!st.linked) MVGoogle.mount("driver", box, "link").catch(() => {});
   else box.style.display = "none";
 }
 
@@ -2004,6 +2007,7 @@ async function logout() {
   releaseWakeLock();
   localStorage.removeItem("motoya_driver");
   localStorage.removeItem("motoya_available");
+  MVGoogle.forget("driver");
   location.reload();
 }
 

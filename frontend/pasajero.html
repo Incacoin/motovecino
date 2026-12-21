@@ -3057,7 +3057,7 @@ function finishRiderLogin(rider) {
   enterMap();
   // Había tocado "Entrar con Google" sin tener su Google conectado: ya entró
   // con su número, así que se conecta ahora (y no se le ofrece la huella).
-  MVGoogle.afterLogin("rider", rider).then((linked) => {
+  MVGoogle.afterLogin("rider", rider, (t) => mvConfirm(t, "Conectar", false, "Ahora no")).then((linked) => {
     if (linked) showToast("Listo: la próxima vez entra con Google");
     else setTimeout(() => offerRiderHuella(rider), 1200);
   }).catch(() => {});
@@ -3168,14 +3168,17 @@ function mountRiderGoogle() {
 async function renderGoogleStatus() {
   const row = document.getElementById("googleRow");
   const box = document.getElementById("googleLinkBox");
-  if (!row || !(await MVGoogle.available())) { if (row) row.style.display = "none"; if (box) box.style.display = "none"; return; }
-  const email = MVGoogle.savedEmail("rider");
+  const rider = JSON.parse(localStorage.getItem("motoya_rider") || "null");
+  const hide = () => { if (row) row.style.display = "none"; if (box) box.style.display = "none"; };
+  if (!row || !rider || !(await MVGoogle.available())) return hide();
+  const st = await MVGoogle.status("rider", rider.phone, rider.pin);
+  if (!st) return hide();
   row.style.display = "flex";
-  document.getElementById("googleStatus").textContent = email !== null
-    ? (email ? "Conectado: " + email : "Conectado en este celular")
+  document.getElementById("googleStatus").textContent = st.linked
+    ? (st.email ? "Conectado: " + st.email : "Conectado")
     : "Entra con tu cuenta de Google, sin esperar código";
-  document.getElementById("googleUnlinkBtn").style.display = email !== null ? "" : "none";
-  if (email === null) MVGoogle.mount("rider", box, "link").catch(() => {});
+  document.getElementById("googleUnlinkBtn").style.display = st.linked ? "" : "none";
+  if (!st.linked) MVGoogle.mount("rider", box, "link").catch(() => {});
   else box.style.display = "none";
 }
 
@@ -5620,7 +5623,7 @@ function notifyEmergencyContact() {
 async function changeRiderPin() {
   const rider = JSON.parse(localStorage.getItem("motoya_rider") || "null");
   if (!rider) return;
-  if (!(await mvConfirm("Se va a generar un PIN nuevo y el anterior deja de funcionar. ¿Continuar?", "Generar PIN"))) return;
+  if (!(await mvConfirm("Se va a generar un PIN nuevo y el anterior deja de funcionar. Si tenías Google conectado, se desconecta (lo puedes volver a conectar). ¿Continuar?", "Generar PIN"))) return;
   const errEl = document.getElementById("profileError");
   errEl.style.color = "var(--danger)";
   errEl.textContent = "Generando...";
@@ -5642,6 +5645,8 @@ async function changeRiderPin() {
     pinEl.textContent = data.pin;
     errEl.style.color = "var(--accent)";
     errEl.textContent = "Nuevo PIN generado — apúntalo antes de salir";
+    MVGoogle.forget("rider");
+    renderGoogleStatus();
   } catch {
     errEl.textContent = "Sin conexión";
   }
@@ -5690,6 +5695,7 @@ async function logoutRider() {
     ? "¿Cerrar sesión? No hace falta: la app se queda abierta. Si la cierras, vuelves a entrar con tu huella."
     : "¿Cerrar sesión? No hace falta: la app se queda abierta. Si la cierras, para volver a entrar te mandamos un código por WhatsApp.", "Cerrar sesión", true))) return;
   localStorage.removeItem("motoya_rider");
+  MVGoogle.forget("rider");
   location.reload();
 }
 
