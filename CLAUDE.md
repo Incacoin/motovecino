@@ -35,6 +35,9 @@ En línea: https://motovecinoapp.com (Render, servicio `motoyatekax`). Código: 
 
 1. Postgres local (embedded-postgres), base vacía, `ENCODING UTF8`.
 2. `backend/.env` de prueba: `DATABASE_URL=postgres://...localhost.../mv_test`, `RESTORE_URL=...localhost.../mv_restore`, `ADMIN_PIN=prueba-...`, `PORT=3077`. Sin claves de Twilio (así no manda WhatsApp de verdad).
+   - Monedas: `PUNTOS_ACTIVOS=1`, `PUNTOS_NEGOCIOS=1`, `PUNTOS_VIAJE_MIN_SEG=0`, `PUNTOS_VIAJE_MIN_METROS=0`. Sin los dos mínimos, los viajes de prueba (1 segundo, sin moverse) no dan monedas y `puntos`, `puntos-premios` y `viaje-sin-cuota` fallan aunque no haya error. En Render NUNCA se ponen los mínimos.
+   - Google: `GOOGLE_CLIENT_ID=prueba.apps.googleusercontent.com`, `GOOGLE_CERTS_URL=http://localhost:3079/certs` (la prueba levanta su propio Google falso).
+   - `server.js` siempre carga `backend/.env`, aunque se arranque con otro `--env-file`. Para una copia con Google real, usar otro archivo y dejar `GOOGLE_CERTS_URL=` vacío.
 3. `node --env-file=.env server.js`, luego `node --env-file=.env seed.js`.
 4. `npm test` (en `backend/`) corre todas las pruebas y dice "Todo bien" o "NO subir".
    - Correrlo UNA vez por arranque: si se repite muchas veces, los límites de seguridad responden 429.
