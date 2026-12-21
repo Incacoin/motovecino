@@ -3309,7 +3309,9 @@ function renderRideList() {
 
   const allPending = sortedPendingRides();
   const rides = allPending.slice(0, MAX_VISIBLE_PENDING_RIDES);
-  const shape = rides.length === 0 ? "empty:" + available : "pending:" + rides.map((r) => r.id).join(",") + ":" + allPending.length + ":" + myOffersShape() + ":" + featuredPendingId + ":" + JSON.stringify(counterPick) + JSON.stringify(Object.keys(counterReason).filter((k) => pendingRides[k]?.ride_type !== "taxi").map((k) => k + counterReason[k]));
+  const shape = rides.length === 0 ? "empty:" + available : "pending:" + rides.map((r) => r.id + (semaforoViaje(r) ? "s" : "")).join(",") + ":" + allPending.length + ":" + myOffersShape() + ":" + featuredPendingId + ":" + JSON.stringify(counterPick) + JSON.stringify(Object.keys(counterReason).filter((k) => pendingRides[k]?.ride_type !== "taxi").map((k) => k + counterReason[k]));
+  // La «s» de cada id: si el semáforo aparece (llegó el GPS) o se va, se repinta
+  // la lista; updateDistances solo cambia el color de un letrero que ya existe.
   if (shape === renderedShape) { updateDistances(); return; }
   renderedShape = shape;
   document.getElementById("panel")?.classList.toggle("has-reqs", rides.length > 0);
