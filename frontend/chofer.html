@@ -1914,7 +1914,8 @@ async function driverHuellaLogin() {
 
 // Entró con código en un celular sin huella: se le ofrece cada vez.
 async function offerDriverHuella() {
-  if (!driver || !MVHuella.shouldOffer("driver")) return;
+  // Quien ya entra con Google aquí no necesita la huella: no se le insiste.
+  if (!driver || !MVHuella.shouldOffer("driver") || MVGoogle.savedEmail("driver") !== null) return;
   if (!(await mvConfirm("¿Quieres entrar con tu huella la próxima vez? Así no necesitas código ni PIN. Tu huella no sale de tu celular.", "Activar huella"))) return;
   const r = await MVHuella.activate("driver", driver.phone, driver.pin);
   showToast(r.ok ? "Huella activada" : r.error);
@@ -5348,13 +5349,14 @@ function mvNotice(message, okText = "Entendido") {
   document.body.appendChild(ov);
 }
 
-function mvConfirm(message, okText = "Aceptar", danger = false) {
+function mvConfirm(message, okText = "Aceptar", danger = false, cancelText = "Cancelar") {
   return new Promise((resolve) => {
     const ov = document.createElement("div");
     ov.className = "mv-confirm";
     ov.innerHTML = `<div class="mv-confirm-box" role="dialog" aria-modal="true"><p></p><div class="mv-confirm-actions"><button class="btn btn-secondary" data-r="0">Cancelar</button><button class="btn${danger ? " mv-danger" : ""}" data-r="1"></button></div></div>`;
     ov.querySelector("p").textContent = message;
     ov.querySelector('[data-r="1"]').textContent = okText;
+    ov.querySelector('[data-r="0"]').textContent = cancelText;
     const close = (v) => { ov.remove(); resolve(v); };
     ov.addEventListener("click", (e) => {
       if (e.target === ov) return close(false);

@@ -3121,7 +3121,8 @@ async function riderHuellaLogin() {
 
 // Entró con código en un celular sin huella: se le ofrece cada vez.
 async function offerRiderHuella(rider) {
-  if (!MVHuella.shouldOffer("rider")) return;
+  // Quien ya entra con Google aquí no necesita la huella: no se le insiste.
+  if (!MVHuella.shouldOffer("rider") || MVGoogle.savedEmail("rider") !== null) return;
   if (!(await mvConfirm("¿Quieres entrar con tu huella la próxima vez? Así no necesitas código ni PIN. Tu huella no sale de tu celular.", "Activar huella"))) return;
   const r = await MVHuella.activate("rider", rider.phone, rider.pin);
   showToast(r.ok ? "Huella activada" : r.error);
@@ -5693,8 +5694,11 @@ function closeHistory() {
 
 async function logoutRider() {
   const withHuella = MVHuella.savedId("rider");
+  const withGoogle = MVGoogle.savedEmail("rider") !== null;
   if (!(await mvConfirm(withHuella
     ? "¿Cerrar sesión? No hace falta: la app se queda abierta. Si la cierras, vuelves a entrar con tu huella."
+    : withGoogle
+    ? "¿Cerrar sesión? No hace falta: la app se queda abierta. Si la cierras, vuelves a entrar con «Continuar con Google»."
     : "¿Cerrar sesión? No hace falta: la app se queda abierta. Si la cierras, para volver a entrar te mandamos un código por WhatsApp.", "Cerrar sesión", true))) return;
   localStorage.removeItem("motoya_rider");
   MVGoogle.forget("rider");
