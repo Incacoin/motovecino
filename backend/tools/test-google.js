@@ -159,7 +159,7 @@ async function main() {
 
     // Regreso desde la página de Google (iPhone / app de Play).
     const cred = token({ sub });
-    const form = (csrfBody, cookie) => fetch(BASE + "/api/google/redirect?kind=driver", {
+    const form = (csrfBody, cookie) => fetch(BASE + "/api/google/redirect/driver", {
       method: "POST", redirect: "manual",
       headers: { "Content-Type": "application/x-www-form-urlencoded", ...(cookie ? { Cookie: "g_csrf_token=" + cookie } : {}) },
       body: new URLSearchParams({ credential: cred, g_csrf_token: csrfBody }).toString(),

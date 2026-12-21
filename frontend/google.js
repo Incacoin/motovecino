@@ -80,7 +80,7 @@ window.MVGoogle = (function () {
       google.accounts.id.initialize({
         client_id: clientId,
         ux_mode: "redirect",
-        login_uri: location.origin + "/api/google/redirect?kind=" + kind,
+        login_uri: location.origin + "/api/google/redirect/" + kind,
         auto_select: false,
         itp_support: true,
       });

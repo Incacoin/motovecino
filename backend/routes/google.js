@@ -132,8 +132,10 @@ const sameText = (a, b) => {
   return x.length === y.length && crypto.timingSafeEqual(x, y);
 };
 
-router.post("/google/redirect", express.urlencoded({ extended: false, limit: "16kb" }), (req, res) => {
-  const kind = kindOf(req.query.kind) || "rider";
+router.post("/google/redirect/:kind(rider|driver)", express.urlencoded({ extended: false, limit: "16kb" }), (req, res) => {
+  // Dos direcciones fijas (las que se registran en Google Cloud):
+  // /api/google/redirect/rider y /api/google/redirect/driver.
+  const kind = kindOf(req.params.kind);
   const page = PAGES[kind];
   const body = req.body || {};
   const csrf = cookie(req, "g_csrf_token");
