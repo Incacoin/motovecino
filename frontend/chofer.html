@@ -602,6 +602,10 @@ function setDriverTheme(pref) {
   /* Calle en grande (9-dic): se lee de un vistazo en la moto. */
   .addr-big { margin: 4px 0 10px; padding: 12px 14px; border-radius: 14px; background: var(--bg-card); border: 1.5px solid var(--border); border-left: 6px solid #f6a623; }
   .addr-big.dest { border-left-color: #3498db; }
+  /* Destino ya visible al aceptar (20-dic-2026, pedido de choferes): un poco más
+     chico que el punto de encuentro, que es a donde va primero. */
+  .addr-big.compact { padding: 10px 14px; margin-top: -2px; }
+  .addr-big.compact b { font-size: 19px; }
   .addr-big small { display: block; font-size: 12px; font-weight: 700; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.08em; }
   .addr-big b { display: block; font-size: 23px; font-weight: 800; line-height: 1.2; margin-top: 3px; overflow-wrap: anywhere; }
   .addr-big span { display: block; font-size: 14px; color: var(--text-dim); margin-top: 4px; line-height: 1.35; }
@@ -3016,12 +3020,14 @@ function pickupWho(r) {
 const addrCache = new Map(); // "lat,lng" -> { text, sub, aprox } | null
 function addrKey(lat, lng) { return Number(lat).toFixed(5) + "," + Number(lng).toFixed(5); }
 function addrBoxHtml(r, kind) {
-  const isDest = kind === "dest";
+  // "dest2" = el destino en chico, mientras el chofer va por el pasajero.
+  const compact = kind === "dest2";
+  const isDest = kind === "dest" || compact;
   const lat = isDest ? r.dest_lat : r.pickup_lat, lng = isDest ? r.dest_lng : r.pickup_lng;
   const label = isDest ? r.dest_label : r.pickup_label;
-  const title = isDest ? (isDeliveryRide(r) ? "Entregar en" : "Destino") : (isDeliveryRide(r) ? "Recoger en" : "Punto de encuentro");
+  const title = isDest ? (isDeliveryRide(r) ? "Entregar en" : compact ? "Lo llevas a" : "Destino") : (isDeliveryRide(r) ? "Recoger en" : "Punto de encuentro");
   if (isDest && r.dest_lat == null) {
-    return `<div class="addr-big dest"><small>${title}</small><b>Sin destino marcado</b><span>Pregúntale al pasajero a dónde va.</span></div>`;
+    return `<div class="addr-big dest${compact ? " compact" : ""}"><small>${title}</small><b>Sin destino marcado</b><span>Pregúntale al pasajero a dónde va.</span></div>`;
   }
   const key = addrKey(lat, lng);
   const found = addrCache.get(key);
@@ -3040,7 +3046,7 @@ function addrBoxHtml(r, kind) {
   }
   const extra = isDest && r.pickup_lat != null
     ? ` · ${haversine(r.pickup_lat, r.pickup_lng, r.dest_lat, r.dest_lng).toFixed(1)} km de viaje` : "";
-  return `<div class="addr-big${isDest ? " dest" : ""}" data-addr="${kind}" data-key="${key}"><small>${title}${extra}</small><b>${big}</b>${sub.length ? `<span>${sub.join("<br>")}</span>` : ""}</div>`;
+  return `<div class="addr-big${isDest ? " dest" : ""}${compact ? " compact" : ""}" data-addr="${kind}" data-key="${key}"><small>${title}${extra}</small><b>${big}</b>${sub.length ? `<span>${sub.join("<br>")}</span>` : ""}</div>`;
 }
 // Nombre corto para la línea chica: el destino mientras va por el pasajero y,
 // ya en «Ya llegué», dónde quedó de verlo (con su referencia, ej. «casa azul»).
@@ -3224,9 +3230,6 @@ function renderRideList() {
     if (shape === renderedShape) { updateDistances(); return; }
     renderedShape = shape;
 
-    const destLine = currentRide.dest_lat
-      ? `<div class="ride-chips"><span class="chip ic-chip"><svg class="li" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg><span>Destino: ${shortAddrHtml(currentRide, "dest")} · ${haversine(currentRide.pickup_lat, currentRide.pickup_lng, currentRide.dest_lat, currentRide.dest_lng).toFixed(1)} km desde el punto de encuentro</span></span></div>`
-      : "";
     const fareLine = `<div class="meta fare">${estimateFare(currentRide).text}</div>`;
 
     if (currentRide.status === "aceptado") {
@@ -3235,13 +3238,13 @@ function renderRideList() {
         <div class="card ride-card active fade-in">
           <div class="act-head">${isDeliveryRide(currentRide) ? `<small>Vas a recoger</small><b>el pedido</b>` : `<small>Vas por</small><b>${escapeHtml(pickupWho(currentRide))}</b>`}</div>
           ${addrBoxHtml(currentRide, "pickup")}
+          ${addrBoxHtml(currentRide, "dest2")}
           <div class="meta">${riderAvatarHtml(currentRide.riderPhoto)}${serviceKindPrefix(currentRide)}${isDeliveryRide(currentRide) ? "Cliente" : "Pasajero"}: ${escapeHtml(currentRide.rider_name)} · ${currentRide.rider_phone}${riderTripText(currentRide) ? ` · ${riderTripText(currentRide)}` : ""}</div>
           ${forOtherHtml(currentRide, true)}
           <div class="ride-chips">
             <span class="chip ic-chip"><svg class="li" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.6"/></svg>Estás a <span id="dist-current">${dist}</span> km · <span id="eta-current"></span></span>
             ${extraChipHtml(currentRide)}
           </div>
-          ${destLine}
           ${fareLine}
           ${depositBoxHtml(currentRide)}
           ${slideHtml("btnArrived", "Desliza: ya llegué", "arriveAtPickup")}
