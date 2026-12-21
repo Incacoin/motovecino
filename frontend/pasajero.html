@@ -66,6 +66,7 @@ function toggleRiderTheme() {
 <script src="vehiculos-mapa.js?v=4"></script>
 <script src="buscador.js?v=5"></script>
 <script src="huella.js?v=2"></script>
+<script src="google.js?v=1"></script>
 <script src="turismo.js?v=1"></script>
 <script src="monedas.js?v=9"></script>
 <style>
@@ -1011,6 +1012,8 @@ function toggleRiderTheme() {
   #deliveryCodeBox .dlv-code span { width: 50px; height: 60px; border-radius: 12px; border: 2px solid var(--text); display: flex; align-items: center; justify-content: center; font-size: 32px; font-weight: 800; color: var(--text); }
   #deliveryCodeBox .dlv-txt { font-size: 13.5px; color: var(--text-dim); line-height: 1.4; margin-bottom: 10px; }
   #deliveryCodeBox .btn { width: 100%; margin: 0; }
+  /* Botón de Google (lo dibuja Google dentro de esta caja; ver google.js). */
+  .g-box { display: flex; justify-content: center; min-height: 44px; margin-top: 4px; }
   #huellaLoginBtn { background: transparent !important; color: var(--text) !important; border: 1.5px solid var(--border) !important; box-shadow: none !important; font-weight: 600; }
   /* "Hola de nuevo": quien ya usó la app en este celular no vuelve a escribir nombre ni número. */
   #form.wb .wb-hide { display: none !important; }
@@ -1258,6 +1261,7 @@ function closeXmas() {
   </div>
   <button class="btn wb-cont" onclick="goToMap()">Continuar</button>
   <button class="btn btn-secondary wb-hide" id="huellaLoginBtn" style="display:none;" onclick="riderHuellaLogin()"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px;margin-right:8px;"><path d="M12 11v3a8 8 0 0 1-1.5 4.7"/><path d="M8.5 7.5A5 5 0 0 1 17 11v2"/><path d="M7 11v1a12 12 0 0 1-1 4.5"/><path d="M12 3a8 8 0 0 1 8 8v1"/><path d="M4 11a8 8 0 0 1 2.3-5.6"/><path d="M16 15a14 14 0 0 1-1 5"/></svg>Entrar con mi huella</button>
+  <div class="g-box" id="googleLoginBox" style="display:none;"></div>
   <div class="wb-tip wb-only" id="wbHuellaTip" style="display:none;">Activa tu huella en Mi cuenta y la próxima vez entras sin esperar código.</div>
   <button class="wb-other wb-only" onclick="wbOtherNumber()">¿No eres tú? Usar otro número</button>
   <div class="entry-legal">Al continuar aceptas nuestro <a href="aviso-privacidad.html">Aviso de privacidad</a>.</div>
@@ -1370,6 +1374,12 @@ function closeXmas() {
       <button class="btn-sm" id="huellaBtn" onclick="toggleRiderHuella()" style="padding:4px 10px;white-space:nowrap;">Activar huella</button>
     </div>
     <div id="huellaMsg" style="width:260px;font-size:13px;color:var(--text-dim);min-height:0;"></div>
+    <div id="googleRow" style="display:none;width:260px;box-sizing:border-box;align-items:center;justify-content:space-between;gap:10px;padding:13px 14px;background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius-sm);">
+      <span style="color:var(--text-dim);font-size:14px;min-width:0;overflow-wrap:anywhere;"><strong style="color:var(--text);">Google</strong><br><span id="googleStatus" style="font-size:13px;"></span></span>
+      <button class="btn-sm" id="googleUnlinkBtn" onclick="riderGoogleUnlink()" style="display:none;padding:4px 10px;white-space:nowrap;">Quitar</button>
+    </div>
+    <div class="g-box" id="googleLinkBox" style="display:none;width:260px;"></div>
+    <div id="googleMsg" style="width:260px;font-size:13px;color:var(--text-dim);min-height:0;"></div>
     <div style="width:260px;box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:13px 14px;background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius-sm);">
       <span style="color:var(--text-dim);font-size:14px;">PIN: <strong id="profilePinValue" style="letter-spacing:2px;color:var(--text);">••••</strong></span>
       <button class="btn-sm" onclick="togglePinVisibility()" style="padding:4px 10px;">Ver</button>
@@ -3045,7 +3055,12 @@ function finishRiderLogin(rider) {
   const m = /^negocio:(d+)$/.exec(next || "");
   if (m && Date.now() - Number(m[1]) < 3600000) { location.href = "negocio.html"; return; }
   enterMap();
-  setTimeout(() => offerRiderHuella(rider), 1200);
+  // Había tocado "Entrar con Google" sin tener su Google conectado: ya entró
+  // con su número, así que se conecta ahora (y no se le ofrece la huella).
+  MVGoogle.afterLogin("rider", rider).then((linked) => {
+    if (linked) showToast("Listo: la próxima vez entra con Google");
+    else setTimeout(() => offerRiderHuella(rider), 1200);
+  }).catch(() => {});
 }
 
 // "Hola de nuevo": el celular recuerda nombre y número (nunca el PIN) de quien
@@ -3081,6 +3096,7 @@ function showWelcomeBack() {
 // "¿No eres tú?": formulario normal y este celular olvida esa cuenta.
 function wbOtherNumber() {
   try { localStorage.removeItem(RIDER_ACCOUNT_KEY); } catch {}
+  MVGoogle.forget("rider");
   hideOtp();
   pendingLoginPhone = null;
   document.getElementById("riderPinRow").style.display = "none";
@@ -3141,6 +3157,41 @@ async function toggleRiderHuella() {
     msg.textContent = r.ok ? "Listo. La próxima vez toca \"Entrar con mi huella\"." : r.error;
   }
   renderHuellaStatus();
+}
+
+// ---- Entrar con Google (ver google.js y backend/routes/google.js) ----
+function mountRiderGoogle() {
+  MVGoogle.mount("rider", document.getElementById("googleLoginBox"), "login").catch(() => {});
+}
+
+// "Mi acceso" en el perfil: conectar o quitar Google.
+async function renderGoogleStatus() {
+  const row = document.getElementById("googleRow");
+  const box = document.getElementById("googleLinkBox");
+  if (!row || !(await MVGoogle.available())) { if (row) row.style.display = "none"; if (box) box.style.display = "none"; return; }
+  const email = MVGoogle.savedEmail("rider");
+  row.style.display = "flex";
+  document.getElementById("googleStatus").textContent = email !== null
+    ? (email ? "Conectado: " + email : "Conectado en este celular")
+    : "Entra con tu cuenta de Google, sin esperar código";
+  document.getElementById("googleUnlinkBtn").style.display = email !== null ? "" : "none";
+  if (email === null) MVGoogle.mount("rider", box, "link").catch(() => {});
+  else box.style.display = "none";
+}
+
+async function riderGoogleUnlink() {
+  const rider = JSON.parse(localStorage.getItem("motoya_rider") || "null");
+  if (!rider) return;
+  if (!(await mvConfirm("Ya no podrás entrar con Google (con el código por WhatsApp sí). ¿Quitarlo?", "Quitar", true))) return;
+  const r = await MVGoogle.unlink("rider", rider.phone, rider.pin).catch(() => ({ ok: false }));
+  document.getElementById("googleMsg").textContent = r.ok ? "Google quitado" : (r.error || "No se pudo quitar");
+  renderGoogleStatus();
+}
+
+// Regresó de la página de Google para conectar (ya estaba dentro).
+async function riderGoogleLinkReturn(rider, credential) {
+  const r = await MVGoogle.link("rider", rider.phone, rider.pin, credential).catch(() => ({ ok: false }));
+  showToast(r.ok ? "Listo: la próxima vez entra con Google" : (r.error || "No se pudo conectar Google"));
 }
 
 function showPinLogin(phone) {
@@ -5118,6 +5169,8 @@ function openProfile() {
   renderAccHero(rider);
   renderHuellaStatus();
   document.getElementById("huellaMsg").textContent = "";
+  document.getElementById("googleMsg").textContent = "";
+  renderGoogleStatus();
   const pinEl = document.getElementById("profilePinValue");
   pinEl.textContent = "••••";
   pinEl.dataset.pin = rider.pin || "";
@@ -6445,15 +6498,31 @@ function openBookings() {
 // Si ya tiene cuenta guardada en este celular (con su PIN), no le volvemos a
 // pedir el formulario cada vez — entra directo, igual que ya hace el chofer.
 async function initSession() {
+  // ¿Regresó de la página de Google? (ver google.js)
+  const gRet = MVGoogle.takeReturn("rider");
   const savedRider = JSON.parse(localStorage.getItem("motoya_rider") || "null");
+  const loggedIn = !!(savedRider && savedRider.phone && savedRider.pin);
+  if (gRet && gRet.credential && gRet.mode === "login" && !loggedIn) {
+    const r = await MVGoogle.login("rider", gRet.credential).catch(() => ({ ok: false, error: "Sin conexión, intenta de nuevo" }));
+    if (r.ok) { finishRiderLogin(r.user); return; }
+    showWelcomeBack();
+    mountRiderGoogle();
+    document.getElementById("formError").textContent = r.error;
+    const nameInput = document.getElementById("nameInput");
+    if (r.needsPhone && r.name && !nameInput.value) nameInput.value = r.name.replace(/[^a-zA-ZáéíóúÁÉÍÓÚñÑüÜ\s'-]/g, "").trim();
+    return;
+  }
   pingPlayOpen(savedRider);
   const restored = await restoreActiveRide();
   if (restored) return;
-  if (savedRider && savedRider.phone && savedRider.pin) {
+  if (loggedIn) {
     rememberRiderAccount(savedRider);
     enterMap();
+    if (gRet && gRet.credential && gRet.mode === "link") riderGoogleLinkReturn(savedRider, gRet.credential);
   } else {
     showWelcomeBack();
+    mountRiderGoogle();
+    if (gRet && gRet.error) document.getElementById("formError").textContent = gRet.error;
   }
 }
 initSession();

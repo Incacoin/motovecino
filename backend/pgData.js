@@ -49,6 +49,9 @@ const TABLES = [
   "puntos_movimientos",
   "puntos_lotes",
   "puntos_avisos_vence",
+  // Entrar con Google (21-dic): si no se respalda, al regresar un respaldo
+  // todos tendrían que volver a conectar su Google con el código.
+  "user_google",
 ];
 
 // Llave para ordenar (las tablas de ajustes no tienen id).

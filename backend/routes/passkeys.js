@@ -217,3 +217,6 @@ router.post("/passkey/login", async (req, res) => {
 });
 
 module.exports = router;
+// Entrar con Google (routes/google.js) usa lo mismo: quién es y qué se le regresa.
+module.exports.findUser = findUser;
+module.exports.loginPayload = loginPayload;

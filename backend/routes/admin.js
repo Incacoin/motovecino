@@ -793,6 +793,8 @@ router.post("/admin/drivers/:id/delete", checkAdminPin, async (req, res) => {
   // Soft delete: conserva la fila (y su nombre en el historial de viajes),
   // solo lo saca de la lista de choferes activos y le cierra el acceso.
   await db.prepare("UPDATE drivers SET deleted_at = datetime('now'), status = 'offline' WHERE id = ?").run(req.params.id);
+  // Ya no puede entrar con Google (y no se guarda su cuenta de Google).
+  await db.prepare("DELETE FROM user_google WHERE kind = 'driver' AND user_id = ?").run(req.params.id);
   // Si era fundador, su lugar pasa al siguiente chofer real.
   await recomputeFounders(db);
   res.json({ ok: true });
@@ -1035,6 +1037,8 @@ router.post("/admin/riders/:id/delete", checkAdminPin, async (req, res) => {
     await db.prepare("UPDATE riders SET referred_by_rider_id = NULL WHERE referred_by_rider_id = ?").run(req.params.id);
     // Sus monedas y canjes NO se borran: ya pueden estar en la blockchain y en
     // la cuenta del negocio aliado; borrarlos descuadraría los dos.
+    // Su cuenta de Google conectada (entrar con Google).
+    await db.prepare("DELETE FROM user_google WHERE kind = 'rider' AND user_id = ?").run(req.params.id);
     await db.prepare("DELETE FROM riders WHERE id = ?").run(req.params.id);
   });
   res.json({ ok: true, deletedTrips: trips });

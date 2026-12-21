@@ -20,6 +20,7 @@ const allyAdRoutes = require("./routes/allyAds");
 const businessRoutes = require("./routes/business");
 const orderRoutes = require("./routes/orders");
 const passkeyRoutes = require("./routes/passkeys");
+const googleRoutes = require("./routes/google");
 const supportRoutes = require("./routes/support");
 const puntosRoutes = require("./routes/puntos");
 const menuImages = require("./menuImages");
@@ -63,14 +64,17 @@ app.set("trust proxy", ["loopback", "linklocal", "uniquelocal", ...CLOUDFLARE_IP
 // iframe de otro sitio (clickjacking).
 const CSP = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-inline' https://unpkg.com",
-  "style-src 'self' 'unsafe-inline' https://unpkg.com https://fonts.googleapis.com",
+  // accounts.google.com/gsi = botón "Entrar con Google" (routes/google.js):
+  // su script, su estilo, el botón (va en un iframe) y sus consultas.
+  "script-src 'self' 'unsafe-inline' https://unpkg.com https://accounts.google.com/gsi/client",
+  "style-src 'self' 'unsafe-inline' https://unpkg.com https://fonts.googleapis.com https://accounts.google.com/gsi/style",
+  "frame-src 'self' https://accounts.google.com/gsi/",
   "font-src 'self' https://fonts.gstatic.com",
   // blob: = la foto que la persona elige en su propio celular/compu, para
   // achicarla antes de subirla (logo y productos de "Mi negocio", comprobante
   // del pedido, foto de "Entregar sin clave"). Sin esto la foto no carga.
   "img-src 'self' data: blob: https://*.tile.openstreetmap.org https://api.qrserver.com",
-  "connect-src 'self' ws: wss: https://router.project-osrm.org",
+  "connect-src 'self' ws: wss: https://router.project-osrm.org https://accounts.google.com/gsi/",
   // blob: = audio o video de WhatsApp que el admin abre en Soporte.
   "media-src 'self' blob:",
   "object-src 'none'",
@@ -321,6 +325,7 @@ app.use("/api", menuImages.router);
 app.use("/api", familyRides.router);
 app.use("/api", photoRoutes);
 app.use("/api", passkeyRoutes);
+app.use("/api", googleRoutes);
 app.use("/api", supportRoutes);
 app.use("/api", puntosRoutes);
 
