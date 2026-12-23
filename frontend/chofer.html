@@ -795,7 +795,9 @@ function setDriverTheme(pref) {
   #panel.sz-m.has-reqs { max-height: 60vh; }
   #panel.sz-l { max-height: 86vh !important; }
   #panel.sz-s { overflow: hidden; }
-  #panel.sz-s > :not(.sheet-grab):not(#reqStrip) { display: none !important; }
+  /* Con el panel chico se ve la tira; los avisos de agendados y de notificaciones siguen visibles. */
+  #panel.sz-s > :not(.sheet-grab):not(#reqStrip):not(#pushCard):not(#bookingsCard) { display: none !important; }
+  #panel.sz-s #pushCard, #panel.sz-s #bookingsCard { margin-bottom: 8px; }
   #reqStrip { display: none; }
   #panel.sz-s #reqStrip { display: block; padding: 0 4px 2px; }
   .strip-row { display: flex; align-items: center; gap: 10px; }
@@ -3013,6 +3015,7 @@ function removePendingRide(id) {
   delete counterReason[id];
   delete counterOpen[id];
   delete pendRouteCache[id];
+  pendRouteFitted.delete(id);
   if (featuredPendingId === id) { featuredPendingId = null; featuredPinned = false; }
   delete pendingRideColors[id];
   if (pendingMarkers[id]) {
@@ -3707,7 +3710,11 @@ function afterSheetResize() {
   if (!map) return;
   map.invalidateSize();
   const r = pendRoute.id && pendingRides[pendRoute.id];
-  if (r && !currentRide) fitPendingRoute(r);
+  if (r && !currentRide && !mapTouchedRecently()) fitPendingRoute(r);
+}
+// El chofer movió el mapa con el dedo hace poco: no se lo movemos solos.
+function mapTouchedRecently() {
+  return Date.now() - lastMapTouchAt < FOLLOW_RESUME_MS;
 }
 (function initSheetDrag() {
   const grab = document.getElementById("sheetGrab");
@@ -3743,6 +3750,7 @@ function afterSheetResize() {
       i = Math.max(0, Math.min(2, i + (dy > 0 ? steps : -steps)));
     }
     setSheet(SHEET_SIZES[i], true);
+    if (moved) setTimeout(afterSheetResize, 320); // aunque la clase no haya cambiado
   };
   grab.addEventListener("pointerup", end);
   grab.addEventListener("pointercancel", end);
@@ -3756,7 +3764,10 @@ function stripHtml(r) {
   const e = esperaInfo(r);
   const dist = myPos ? haversine(myPos.lat, myPos.lng, r.pickup_lat, r.pickup_lng).toFixed(1) : "?";
   const moto = r.ride_type !== "taxi" && r.offer_price != null;
-  const canAccept = moto && !myOffers[r.id] && counterPick[r.id] === undefined;
+  // Si trae avisos (pedido desde lejos, cortesía, sin cuota, para otra
+  // persona, extra), la tira dice «Ver»: esos avisos hay que leerlos antes.
+  const hasNotes = !!(forOtherHtml(r) || extraChipHtml(r));
+  const canAccept = moto && !hasNotes && !myOffers[r.id] && counterPick[r.id] === undefined;
   const amount = r.offer_price != null ? (r.ride_type === "taxi" ? r.offer_price : motoNet(r.offer_price)) : estimateFare(r).total;
   const n = Object.keys(pendingRides).length;
   return `<div class="strip-row">
@@ -3791,6 +3802,9 @@ function updateStripLive() {
 // De la moto al pasajero (línea punteada morada) y del pasajero a su destino
 // (línea oscura por las calles). El mapa se acomoda para que se vea completa.
 const pendRoute = { id: null, layers: [] };
+// Cada solicitud acomoda el mapa una sola vez (al llegar o al tocar «Ver»):
+// si la más cercana cambia mientras el chofer avanza, el mapa no brinca.
+const pendRouteFitted = new Set();
 const pendRouteCache = {};
 function clearPendingRoute() {
   pendRoute.layers.forEach((l) => map && map.removeLayer(l));
@@ -3815,7 +3829,10 @@ async function updatePendingRoute() {
   if (myPos) {
     pendRoute.layers.push(L.polyline([[myPos.lat, myPos.lng], [r.pickup_lat, r.pickup_lng]], { color: "#7c3aed", weight: 4, dashArray: "2 9", lineCap: "round", interactive: false }).addTo(map));
   }
-  fitPendingRoute(r);
+  if (!pendRouteFitted.has(r.id) && !mapTouchedRecently()) {
+    pendRouteFitted.add(r.id);
+    fitPendingRoute(r);
+  }
   if (r.dest_lat == null) return;
   let pts = pendRouteCache[r.id];
   if (!pts) {
@@ -3929,7 +3946,9 @@ function selectPendingRide(id) {
   const r = pendingRides[id];
   if (typeof map !== "undefined" && map && r) {
     pauseFollow(); // que no lo regrese a su ubicación mientras ve la recogida
-    // El mapa ya se acomodó a la ruta de esta solicitud (updatePendingRoute).
+    pendRouteFitted.add(r.id);
+    lastMapTouchAt = 0; // tocó «Ver»: aquí sí se acomoda el mapa a esta solicitud
+    fitPendingRoute(r);
   }
   const list = document.getElementById("rideList");
   if (list) list.scrollIntoView({ block: "start", behavior: "smooth" });
