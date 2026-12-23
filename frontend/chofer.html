@@ -780,6 +780,14 @@ function setDriverTheme(pref) {
   .req-gana b { display: block; font-size: 34px; line-height: 1; font-weight: 800; color: var(--text); }
   .req-gana small { font-size: 11px; color: var(--text-dim); }
   /* Semáforo del viaje (solo distancias, nunca dinero) */
+  /* «Esperando hace X min» (22-dic-2026): barra que se llena y cambia de verde a rojo; la solicitud NO desaparece. */
+  .espera { margin: 0 0 8px; font-size: 12.5px; font-weight: 700; color: #16a34a; }
+  .espera > span { display: block; margin-bottom: 4px; }
+  .espera-bar { height: 6px; border-radius: 99px; background: rgba(127,127,127,.18); overflow: hidden; }
+  .espera-bar i { display: block; height: 100%; border-radius: 99px; background: #22c55e; transition: width 1s linear, background .4s; }
+  .espera.a { color: #a16207; } .espera.a .espera-bar i { background: #facc15; }
+  .espera.r { color: #dc2626; } .espera.r .espera-bar i { background: #ef4444; }
+  html[data-theme="dark"] .espera { color: #4ade80; } html[data-theme="dark"] .espera.a { color: #facc15; } html[data-theme="dark"] .espera.r { color: #f87171; }
   .semaf { display: flex; align-items: center; gap: 8px; margin: 8px 0 2px; padding: 7px 11px; border-radius: 12px; font-size: 13.5px; font-weight: 700; line-height: 1.25; }
   .semaf i { width: 11px; height: 11px; border-radius: 50%; flex: none; }
   .semaf.v { background: rgba(34,197,94,.13); color: #16a34a; } .semaf.v i { background: #22c55e; box-shadow: 0 0 8px #22c55e; }
@@ -2955,6 +2963,8 @@ function addPendingRide(ride) {
   // cortesía, se quita (se le vuelve a preguntar después).
   document.getElementById("ctChoice")?.remove();
   ctAsking = false;
+  // Desde cuándo espera el pasajero, con el reloj del servidor (waitingSec).
+  ride._since = Date.now() - (Number(ride.waitingSec) || 0) * 1000;
   pendingRides[ride.id] = ride;
   syncPendingMarkers();
   renderRideList();
@@ -3570,6 +3580,42 @@ function semaforoDot(r) {
   const s = semaforoViaje(r);
   return s ? `<span class="semaf-dot" id="semafdot-${r.id}" style="background:${SEMAF_COLOR[s.c]}" title="${s.t}"></span>` : "";
 }
+// «Esperando hace X min» (22-dic-2026): el chofer ve cuánto lleva esperando
+// el pasajero. La barra se llena en ESPERA_TOTAL_SEG (lo que dura la búsqueda
+// de un viaje con precio, TAXI_SEARCH_MS) y pasa de verde a amarillo a rojo,
+// pero la solicitud NO desaparece por eso. Los agendados no la llevan.
+const ESPERA_TOTAL_SEG = 300;
+function esperaInfo(r) {
+  if (!r || r._since == null || r.booking_id) return null;
+  const sec = Math.max(0, (Date.now() - r._since) / 1000);
+  const min = Math.floor(sec / 60);
+  return {
+    c: sec < 120 ? "v" : sec < 240 ? "a" : "r",
+    text: min < 1 ? "Recién pedida" : `Esperando hace ${min} min`,
+    short: min < 1 ? "recién" : `hace ${min} min`,
+    pct: Math.min(100, (sec / ESPERA_TOTAL_SEG) * 100),
+  };
+}
+function esperaHtml(r) {
+  const e = esperaInfo(r);
+  return e ? `<div class="espera ${e.c}" id="espera-${r.id}"><span>⏱ ${e.text}</span><div class="espera-bar"><i style="width:${e.pct.toFixed(1)}%"></i></div></div>` : "";
+}
+// Cada segundo se actualiza solo el letrero y la barra (sin repintar la lista).
+setInterval(() => {
+  for (const r of Object.values(pendingRides)) {
+    const e = esperaInfo(r);
+    if (!e) continue;
+    const box = document.getElementById(`espera-${r.id}`);
+    if (box) {
+      box.className = `espera ${e.c}`;
+      box.firstElementChild.textContent = `⏱ ${e.text}`;
+      box.querySelector(".espera-bar i").style.width = `${e.pct.toFixed(1)}%`;
+    }
+    const mini = document.getElementById(`esperamini-${r.id}`);
+    if (mini) mini.textContent = e.short;
+  }
+}, 1000);
+
 // Tarjeta grande (modelo B). Taxi y viajes de precio fijo siguen con su
 // contenido de siempre (anticipo, precio a mano...); el mototaxi con "Propón
 // tu precio" lleva el diseño nuevo.
@@ -3587,6 +3633,7 @@ function featuredRideHtml(r, allPending) {
     : `Solicitud · ${pos} de ${n}`;
   const head = `
       <div class="req-lbl">${lbl}</div>
+      ${esperaHtml(r)}
       <div class="label req-who">${riderAvatarHtml(r.riderPhoto)}<div class="req-who-txt"><b><span class="req-dot" style="background:${color};"></span>${serviceKindPrefix(r)}${escapeHtml(r.rider_name)}</b>${riderTripText(r) ? `<small>${riderTripText(r)}</small>` : ""}</div></div>
       ${forOtherHtml(r)}`;
   if (r.ride_type !== "taxi" && r.offer_price != null) {
@@ -3637,7 +3684,7 @@ function miniRideHtml(r) {
   const amount = r.offer_price != null
     ? (r.ride_type === "taxi" ? r.offer_price : motoNet(r.offer_price))
     : estimateFare(r).total;
-  const waiting = myOffers[r.id] ? " · ⏳ pediste más" : "";
+  const waiting = (myOffers[r.id] ? " · ⏳ pediste más" : "") + (esperaInfo(r) ? ` · <span id="esperamini-${r.id}">${esperaInfo(r).short}</span>` : "");
   return `
     <div class="req-mini" onclick="selectPendingRide(${r.id})">
       <span class="req-dot" style="background:${colorForPendingRide(r.id)}"></span>

@@ -617,7 +617,15 @@ function haversineKm(lat1, lng1, lat2, lng2) {
 // (con él se podría leer la clave), y sin fotos de comprobantes.
 function omitRiderPhone(ride) {
   const { rider_phone, delivery_code, share_token, delivery_photo, deposit_receipt, ...rest } = ride;
-  return { ...rest, delivery_code_required: !!delivery_code };
+  return { ...rest, delivery_code_required: !!delivery_code, waitingSec: waitingSecOf(ride) };
+}
+
+// Cuántos segundos lleva el pasajero esperando (22-dic-2026, «Esperando hace
+// X min» en la solicitud del chofer). Se mide con el reloj del servidor y se
+// manda ya calculado: así un celular con la hora mal no muestra «hace 3 horas».
+function waitingSecOf(ride) {
+  const t = ride && ride.created_at ? Date.parse(String(ride.created_at).replace(" ", "T") + "Z") : NaN;
+  return Number.isFinite(t) ? Math.max(0, Math.round((Date.now() - t) / 1000)) : 0;
 }
 
 async function broadcastNewRide(ride) {
