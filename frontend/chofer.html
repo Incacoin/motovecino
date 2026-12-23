@@ -3246,6 +3246,12 @@ function nudgeRider() {
 // Calle general en la SOLICITUD, antes de aceptar (10-dic): solo el cruce más
 // cercano («Por la 15 x 40»), sin «entre» ni la referencia, porque la ven
 // varios choferes. Lo exacto sale al aceptar (addrBoxHtml).
+// Destino sin calles conocidas cerca (null = ya se buscó y no hay): que el
+// chofer no vea el renglón en blanco (22-dic-2026).
+function genStreetFor(found, kind) {
+  if (found && found.general) return genStreetText(found.general, kind);
+  return found === null && kind === "dest" ? "Va a un punto marcado en el mapa" : "";
+}
 function genStreetText(general, kind) {
   return kind === "dest" ? "Va a: " + general.replace(/^Por /, "por ") : general;
 }
@@ -3253,7 +3259,7 @@ function genStreetHtml(lat, lng, kind) {
   if (lat == null || !window.MVCalle) return "";
   const key = addrKey(lat, lng);
   const found = addrCache.get(key);
-  const text = found && found.general ? escapeHtml(genStreetText(found.general, kind)) : "";
+  const text = escapeHtml(genStreetFor(found, kind));
   return `<span class="rq-street" data-gen="${kind}" data-key="${key}">${text}</span>`;
 }
 function fillReqStreets(r) {
@@ -3286,7 +3292,7 @@ function fillReqStreets(r) {
 function patchGen(key) {
   const found = addrCache.get(key);
   document.querySelectorAll(`.rq-street[data-key="${key}"]`).forEach((el) => {
-    el.textContent = found && found.general ? genStreetText(found.general, el.dataset.gen) : "";
+    el.textContent = genStreetFor(found, el.dataset.gen);
   });
 }
 
