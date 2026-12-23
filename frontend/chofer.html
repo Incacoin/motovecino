@@ -787,6 +787,40 @@ function setDriverTheme(pref) {
   .espera-bar i { display: block; height: 100%; border-radius: 99px; background: #22c55e; transition: width 1s linear, background .4s; }
   .espera.a { color: #a16207; } .espera.a .espera-bar i { background: #facc15; }
   .espera.r { color: #dc2626; } .espera.r .espera-bar i { background: #ef4444; }
+  /* Panel que se jala con el dedo (22-dic-2026): chico (tira), mediano y grande. */
+  #panel { transition: max-height .28s ease; }
+  #panel.dragging { transition: none; }
+  .sheet-grab { padding: 8px 0 6px; margin: -8px 0 2px; touch-action: none; cursor: grab; }
+  .sheet-grab .sheet-handle { width: 44px; height: 5px; margin: 0 auto; }
+  #panel.sz-m.has-reqs { max-height: 60vh; }
+  #panel.sz-l { max-height: 86vh !important; }
+  #panel.sz-s { overflow: hidden; }
+  #panel.sz-s > :not(.sheet-grab):not(#reqStrip) { display: none !important; }
+  #reqStrip { display: none; }
+  #panel.sz-s #reqStrip { display: block; padding: 0 4px 2px; }
+  .strip-row { display: flex; align-items: center; gap: 10px; }
+  .strip-row .n { flex: 1; min-width: 0; }
+  .strip-row .n b { display: block; font-size: 15.5px; font-weight: 800; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .strip-row .n small { display: block; font-size: 12.5px; font-weight: 600; color: var(--text-dim); margin-top: 1px; }
+  .strip-row .btn { width: auto !important; flex: none; margin: 0 !important; padding: 12px 16px !important; font-size: 15px !important; }
+  .strip-row .strip-ver { flex: none; border: 1.5px solid var(--border); background: transparent; color: var(--text); border-radius: 14px; padding: 11px 16px; font: inherit; font-weight: 800; font-size: 14.5px; }
+  .strip-idle { font-size: 14px; color: var(--text-dim); text-align: center; padding: 4px 0 6px; }
+  #reqStrip .espera { margin: 8px 0 0; }
+  /* Tarjeta de la solicitud más limpia: de dónde a dónde, y «Pedir más $» a un lado. */
+  .req-top { display: flex; align-items: center; gap: 10px; margin: 2px 0 8px; }
+  .req-top .req-who { flex: 1; min-width: 0; margin: 0; }
+  .req-top .req-gana b { font-size: 32px; }
+  .req-ruta { display: grid; grid-template-columns: 14px 1fr; column-gap: 9px; margin: 4px 0 2px; }
+  .rr-dot { width: 12px; height: 12px; border-radius: 50%; margin-top: 5px; background: #7c3aed; }
+  .rr-dot.d { background: var(--text); border-radius: 3px; }
+  .rr-ln { width: 2px; height: 10px; background: var(--border); margin: 2px 0 2px 5px; }
+  .req-ruta small { display: block; font-size: 12.5px; color: var(--text-dim); line-height: 1.35; }
+  .req-ruta .rr-main { font-size: 15px; font-weight: 700; color: var(--text); }
+  .req-btns { display: flex; gap: 8px; align-items: stretch; margin-top: 10px; }
+  .req-btns .btn { flex: 1; width: auto !important; margin: 0 !important; }
+  .req-mas { flex: none; border: 2px solid #f59e0b; background: transparent; color: #b45309; border-radius: 16px; padding: 0 14px; font: inherit; font-weight: 800; font-size: 14px; line-height: 1.15; }
+  .req-mas.on { background: #f59e0b; color: #fff; }
+  html[data-theme="dark"] .req-mas { color: #fbbf24; } html[data-theme="dark"] .req-mas.on { color: #111; }
   html[data-theme="dark"] .espera { color: #4ade80; } html[data-theme="dark"] .espera.a { color: #facc15; } html[data-theme="dark"] .espera.r { color: #f87171; }
   .semaf { display: flex; align-items: center; gap: 8px; margin: 8px 0 2px; padding: 7px 11px; border-radius: 12px; font-size: 13.5px; font-weight: 700; line-height: 1.25; }
   .semaf i { width: 11px; height: 11px; border-radius: 50%; flex: none; }
@@ -1029,7 +1063,8 @@ function closeXmas() {
     </button>
   </div>
   <div id="panel">
-    <div class="sheet-handle"></div>
+    <div class="sheet-grab" id="sheetGrab" role="button" aria-label="Hacer el panel más grande o más chico"><div class="sheet-handle"></div></div>
+    <div id="reqStrip"></div>
     <div id="pushCard" class="card push-card" style="display:none;"></div>
     <div id="bookingsCard" class="card push-card" style="display:none;"></div>
     <div id="xmasCard" class="xmas-card" role="note"><span class="xm-ic" aria-hidden="true">🎄</span><div><b>Felices fiestas</b><span class="xm-sub">Gracias por mover a tu municipio este año. — MotoVecino</span></div><button type="button" class="xm-x" onclick="closeXmas()" aria-label="Cerrar saludo">✕</button></div>
@@ -2963,6 +2998,8 @@ function addPendingRide(ride) {
   // cortesía, se quita (se le vuelve a preguntar después).
   document.getElementById("ctChoice")?.remove();
   ctAsking = false;
+  // Si el chofer dejó el panel chico, sube solo a mediano (22-dic-2026).
+  if (sheetSize === "s") sheetSize = "m";
   // Desde cuándo espera el pasajero, con el reloj del servidor (waitingSec).
   ride._since = Date.now() - (Number(ride.waitingSec) || 0) * 1000;
   pendingRides[ride.id] = ride;
@@ -2974,6 +3011,8 @@ function removePendingRide(id) {
   delete pendingRides[id];
   delete counterPick[id];
   delete counterReason[id];
+  delete counterOpen[id];
+  delete pendRouteCache[id];
   if (featuredPendingId === id) { featuredPendingId = null; featuredPinned = false; }
   delete pendingRideColors[id];
   if (pendingMarkers[id]) {
@@ -3301,6 +3340,8 @@ function renderRideList() {
 
   if (currentRide) {
     document.getElementById("panel")?.classList.remove("has-reqs");
+    applySheet(); // durante el viaje, el panel como siempre (sin tamaños)
+    if (pendRoute.id) clearPendingRoute();
     const shape = "current:" + currentRide.id + ":" + currentRide.status + ":" + (currentRide.deposit_status || "");
     if (shape === renderedShape) { updateDistances(); return; }
     renderedShape = shape;
@@ -3387,7 +3428,7 @@ function renderRideList() {
 
   const allPending = sortedPendingRides();
   const rides = allPending.slice(0, MAX_VISIBLE_PENDING_RIDES);
-  const shape = rides.length === 0 ? "empty:" + available : "pending:" + rides.map((r) => r.id + (semaforoViaje(r) ? "s" : "")).join(",") + ":" + allPending.length + ":" + myOffersShape() + ":" + featuredPendingId + ":" + JSON.stringify(counterPick) + JSON.stringify(Object.keys(counterReason).filter((k) => pendingRides[k]?.ride_type !== "taxi").map((k) => k + counterReason[k]));
+  const shape = rides.length === 0 ? "empty:" + available : "pending:" + rides.map((r) => r.id + (semaforoViaje(r) ? "s" : "")).join(",") + ":" + allPending.length + ":" + myOffersShape() + ":" + featuredPendingId + ":" + JSON.stringify(counterPick) + JSON.stringify(counterOpen) + JSON.stringify(Object.keys(counterReason).filter((k) => pendingRides[k]?.ride_type !== "taxi").map((k) => k + counterReason[k]));
   // La «s» de cada id: si el semáforo aparece (llegó el GPS) o se va, se repinta
   // la lista; updateDistances solo cambia el color de un letrero que ya existe.
   if (shape === renderedShape) { updateDistances(); return; }
@@ -3396,6 +3437,11 @@ function renderRideList() {
 
   if (rides.length === 0) {
     el.innerHTML = `<div class="empty">${available ? "Esperando solicitudes..." : "Actívate como disponible para recibir viajes"}</div>`;
+    // Sin solicitudes, el panel vuelve al tamaño que el chofer eligió.
+    sheetSize = sheetPref;
+    applySheet();
+    clearPendingRoute();
+    renderStrip();
     return;
   }
   const pinned = (featuredPinned || myOffers[featuredPendingId] || counterPick[featuredPendingId] !== undefined) && allPending.find((r) => r.id === featuredPendingId);
@@ -3411,6 +3457,9 @@ function renderRideList() {
     ? `<div class="empty" style="padding:8px 0;">+${moreCount} solicitud${moreCount === 1 ? "" : "es"} más lejos</div>`
     : "";
   el.innerHTML = cards + moreHint;
+  applySheet();
+  renderStrip();
+  updatePendingRoute();
 }
 
 // Qué tan cerca (en km) hace falta estar del punto para que el deslizable se
@@ -3593,6 +3642,7 @@ function esperaInfo(r) {
     c: sec < 120 ? "v" : sec < 240 ? "a" : "r",
     text: min < 1 ? "Recién pedida" : `Esperando hace ${min} min`,
     short: min < 1 ? "recién" : `hace ${min} min`,
+    tiny: min < 1 ? "recién" : `${min} min`,
     pct: Math.min(100, (sec / ESPERA_TOTAL_SEG) * 100),
   };
 }
@@ -3614,7 +3664,166 @@ setInterval(() => {
     const mini = document.getElementById(`esperamini-${r.id}`);
     if (mini) mini.textContent = e.short;
   }
+  updateStripLive();
 }, 1000);
+
+// --- Panel que se jala con el dedo (22-dic-2026) ---
+// Tres tamaños: «s» (solo una tira con lo esencial y Aceptar), «m» (la
+// solicitud completa, lo normal) y «l» (también las otras solicitudes).
+// sheetPref es lo que el chofer eligió (se guarda); si lo dejó chico y llega
+// una solicitud, el panel sube solo a mediano para que no se le pase. Durante
+// un viaje el panel se queda como siempre (sin tamaños).
+const SHEET_SIZES = ["s", "m", "l"];
+let sheetPref = (() => { try { const v = localStorage.getItem("mv_sheet"); return SHEET_SIZES.includes(v) ? v : "m"; } catch { return "m"; } })();
+let sheetSize = sheetPref;
+function applySheet() {
+  const p = document.getElementById("panel");
+  if (!p) return;
+  const eff = currentRide ? "m" : sheetSize;
+  const changed = !p.classList.contains("sz-" + eff);
+  p.classList.remove("sz-s", "sz-m", "sz-l");
+  p.classList.add("sz-" + eff);
+  p.style.maxHeight = "";
+  if (changed) setTimeout(afterSheetResize, 320);
+}
+function setSheet(size, byUser) {
+  if (!SHEET_SIZES.includes(size)) return;
+  sheetSize = size;
+  if (byUser) {
+    sheetPref = size;
+    try { localStorage.setItem("mv_sheet", size); } catch {}
+  }
+  applySheet();
+}
+// El mapa cambia de alto con el panel: Leaflet necesita saberlo, y la ruta de
+// la solicitud se vuelve a acomodar para que se vea completa.
+function afterSheetResize() {
+  if (!map) return;
+  map.invalidateSize();
+  const r = pendRoute.id && pendingRides[pendRoute.id];
+  if (r && !currentRide) fitPendingRoute(r);
+}
+(function initSheetDrag() {
+  const grab = document.getElementById("sheetGrab");
+  const p = document.getElementById("panel");
+  if (!grab || !p) return;
+  let startY = null, startH = 0, moved = false;
+  grab.addEventListener("pointerdown", (ev) => {
+    if (currentRide) return;
+    startY = ev.clientY; startH = p.getBoundingClientRect().height; moved = false;
+    try { grab.setPointerCapture(ev.pointerId); } catch {}
+  });
+  grab.addEventListener("pointermove", (ev) => {
+    if (startY == null) return;
+    const dy = startY - ev.clientY;
+    if (!moved && Math.abs(dy) < 8) return;
+    moved = true;
+    p.classList.add("dragging");
+    // Mientras jala, el panel sigue al dedo (de una tira a casi toda la pantalla).
+    if (sheetSize === "s" && dy > 0) p.classList.replace("sz-s", "sz-m");
+    p.style.maxHeight = Math.max(90, Math.min(window.innerHeight * 0.86, startH + dy)) + "px";
+  });
+  const end = (ev) => {
+    if (startY == null) return;
+    const dy = startY - ev.clientY;
+    startY = null;
+    p.classList.remove("dragging");
+    let i = SHEET_SIZES.indexOf(sheetSize);
+    if (!moved) {
+      // Un toque a la rayita: chico ↔ mediano (de grande, a mediano).
+      i = sheetSize === "s" ? 1 : sheetSize === "m" ? 0 : 1;
+    } else {
+      const steps = Math.abs(dy) > 220 ? 2 : Math.abs(dy) > 40 ? 1 : 0;
+      i = Math.max(0, Math.min(2, i + (dy > 0 ? steps : -steps)));
+    }
+    setSheet(SHEET_SIZES[i], true);
+  };
+  grab.addEventListener("pointerup", end);
+  grab.addEventListener("pointercancel", end);
+})();
+
+// Tira del panel chico: quién, qué tan lejos, cuánto lleva esperando y Aceptar.
+function stripHtml(r) {
+  if (!r) {
+    return `<div class="strip-idle">${currentRide ? "" : available ? "Esperando solicitudes…" : "Actívate como disponible para recibir viajes"}</div>`;
+  }
+  const e = esperaInfo(r);
+  const dist = myPos ? haversine(myPos.lat, myPos.lng, r.pickup_lat, r.pickup_lng).toFixed(1) : "?";
+  const moto = r.ride_type !== "taxi" && r.offer_price != null;
+  const canAccept = moto && !myOffers[r.id] && counterPick[r.id] === undefined;
+  const amount = r.offer_price != null ? (r.ride_type === "taxi" ? r.offer_price : motoNet(r.offer_price)) : estimateFare(r).total;
+  const n = Object.keys(pendingRides).length;
+  return `<div class="strip-row">
+      <div class="n"><b>${serviceKindPrefix(r)}${escapeHtml(r.rider_name)}${n > 1 ? ` <small style="display:inline;font-weight:600">+${n - 1}</small>` : ""}</b><small>a <span id="diststrip">${dist}</span> km${e ? ` · ⏱ <span id="esperastrip">${e.tiny}</span>` : ""}${myOffers[r.id] ? " · ⏳ pediste más" : ""}</small></div>
+      ${canAccept
+        ? `<button class="btn btn-go" onclick="acceptRide(${r.id})">Aceptar · $${motoNet(r.offer_price)}</button>`
+        : `<button class="strip-ver" onclick="setSheet('m', true)">Ver${amount != null ? ` · $${amount}` : ""}</button>`}
+    </div>
+    ${e ? `<div class="espera ${e.c}" id="esperastripbar"><div class="espera-bar"><i style="width:${e.pct.toFixed(1)}%"></i></div></div>` : ""}`;
+}
+function renderStrip() {
+  const el = document.getElementById("reqStrip");
+  if (!el) return;
+  const r = !currentRide && featuredPendingId && pendingRides[featuredPendingId];
+  el.innerHTML = stripHtml(r || null);
+  el.dataset.ride = r ? r.id : "";
+}
+function updateStripLive() {
+  const el = document.getElementById("reqStrip");
+  const r = el && el.dataset.ride && pendingRides[el.dataset.ride];
+  if (!r) return;
+  const e = esperaInfo(r);
+  const t = document.getElementById("esperastrip");
+  if (t && e) t.textContent = e.tiny;
+  const bar = document.getElementById("esperastripbar");
+  if (bar && e) { bar.className = `espera ${e.c}`; bar.querySelector(".espera-bar i").style.width = `${e.pct.toFixed(1)}%`; }
+  const d = document.getElementById("diststrip");
+  if (d && myPos) d.textContent = haversine(myPos.lat, myPos.lng, r.pickup_lat, r.pickup_lng).toFixed(1);
+}
+
+// --- Ruta de la solicitud en el mapa (22-dic-2026) ---
+// De la moto al pasajero (línea punteada morada) y del pasajero a su destino
+// (línea oscura por las calles). El mapa se acomoda para que se vea completa.
+const pendRoute = { id: null, layers: [] };
+const pendRouteCache = {};
+function clearPendingRoute() {
+  pendRoute.layers.forEach((l) => map && map.removeLayer(l));
+  pendRoute.layers = [];
+  pendRoute.id = null;
+}
+function fitPendingRoute(r) {
+  if (!map || !r) return;
+  const pts = [[r.pickup_lat, r.pickup_lng]];
+  if (r.dest_lat != null) pts.push([r.dest_lat, r.dest_lng]);
+  if (myPos) pts.push([myPos.lat, myPos.lng]);
+  // Arriba hay más margen: ahí flotan «$ hoy» y los botones del mapa.
+  map.fitBounds(L.latLngBounds(pts), { paddingTopLeft: [50, 100], paddingBottomRight: [50, 40], maxZoom: 17 });
+}
+async function updatePendingRoute() {
+  if (!map) return;
+  const r = !currentRide && featuredPendingId && pendingRides[featuredPendingId];
+  if (!r) { clearPendingRoute(); return; }
+  if (pendRoute.id === r.id) return;
+  clearPendingRoute();
+  pendRoute.id = r.id;
+  if (myPos) {
+    pendRoute.layers.push(L.polyline([[myPos.lat, myPos.lng], [r.pickup_lat, r.pickup_lng]], { color: "#7c3aed", weight: 4, dashArray: "2 9", lineCap: "round", interactive: false }).addTo(map));
+  }
+  fitPendingRoute(r);
+  if (r.dest_lat == null) return;
+  let pts = pendRouteCache[r.id];
+  if (!pts) {
+    try {
+      pts = (await fetchRoute({ lat: r.pickup_lat, lng: r.pickup_lng }, { lat: r.dest_lat, lng: r.dest_lng })).points;
+    } catch {
+      pts = [[r.pickup_lat, r.pickup_lng], [r.dest_lat, r.dest_lng]];
+    }
+    pendRouteCache[r.id] = pts;
+  }
+  if (pendRoute.id !== r.id || currentRide) return; // cambió mientras llegaba la ruta
+  const dark = document.documentElement.dataset.theme === "dark";
+  pendRoute.layers.push(L.polyline(pts, { color: dark ? "#e5e7eb" : "#0f172a", weight: 5, opacity: 0.85, lineCap: "round", interactive: false }).addTo(map));
+}
 
 // Tarjeta grande (modelo B). Taxi y viajes de precio fijo siguen con su
 // contenido de siempre (anticipo, precio a mano...); el mototaxi con "Propón
@@ -3637,14 +3846,26 @@ function featuredRideHtml(r, allPending) {
       <div class="label req-who">${riderAvatarHtml(r.riderPhoto)}<div class="req-who-txt"><b><span class="req-dot" style="background:${color};"></span>${serviceKindPrefix(r)}${escapeHtml(r.rider_name)}</b>${riderTripText(r) ? `<small>${riderTripText(r)}</small>` : ""}</div></div>
       ${forOtherHtml(r)}`;
   if (r.ride_type !== "taxi" && r.offer_price != null) {
-    const trip = r.dest_lat ? `<span class="rq-l"><svg class="li" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="5" r="2.5"/><path d="M8.5 19H15a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 0 1 0-7h6.5"/></svg><span>${genStreetHtml(r.dest_lat, r.dest_lng, "dest")}Viaje de ${haversine(r.pickup_lat, r.pickup_lng, r.dest_lat, r.dest_lng).toFixed(1)} km${r.dest_label ? ` · ${escapeHtml(r.dest_label)}` : ""}</span></span>` : "";
+    // Diseño del 22-dic-2026: quién y cuánto ganas arriba; de dónde a dónde
+    // (con calles); el semáforo con su razón; Aceptar y «Pedir más $» juntos.
     const extra = extraChipHtml(r);
+    const sub = [riderTripText(r), String(fare.text || "").replace(/^Mototaxi · /, "")].filter(Boolean).join(" · ");
     fillReqStreets(r);
     return `
-    <div class="card ride-card pending req-feat fade-in">${head}
-      <div class="req-row">
-        <div class="req-sub"><span class="rq-l"><svg class="li" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.6"/></svg><span>${genStreetHtml(r.pickup_lat, r.pickup_lng, "pickup")}A <span id="dist-${r.id}">${dist}</span> km de ti${r.pickup_label ? ` · ${escapeHtml(r.pickup_label)}` : ""}</span></span>${trip}<span class="rq-l"><svg class="li" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M21.5 20a6.5 6.5 0 0 0-4-6"/></svg><span>${fare.text}</span></span></div>
+    <div class="card ride-card pending req-feat fade-in">
+      <div class="req-lbl">${lbl}</div>
+      ${esperaHtml(r)}
+      <div class="req-top">
+        <div class="label req-who">${riderAvatarHtml(r.riderPhoto)}<div class="req-who-txt"><b><span class="req-dot" style="background:${color};"></span>${serviceKindPrefix(r)}${escapeHtml(r.rider_name)}</b>${sub ? `<small>${sub}</small>` : ""}</div></div>
         <div class="req-gana"><b>$${motoNet(r.offer_price)}</b><small>ganas</small></div>
+      </div>
+      ${forOtherHtml(r)}
+      <div class="req-ruta">
+        <span class="rr-dot"></span>
+        <div>${genStreetHtml(r.pickup_lat, r.pickup_lng, "pickup")}<small>A <span id="dist-${r.id}">${dist}</span> km de ti${r.pickup_label ? ` · ${escapeHtml(r.pickup_label)}` : ""}</small></div>
+        ${r.dest_lat ? `<span class="rr-ln"></span><span></span>
+        <span class="rr-dot d"></span>
+        <div>${genStreetHtml(r.dest_lat, r.dest_lng, "dest")}<small>Viaje de ${haversine(r.pickup_lat, r.pickup_lng, r.dest_lat, r.dest_lng).toFixed(1)} km${r.dest_label ? ` · ${escapeHtml(r.dest_label)}` : ""}</small></div>` : ""}
       </div>
       ${semaforoHtml(r)}
       ${extra ? `<div class="ride-chips">${extra}</div>` : ""}
@@ -3702,7 +3923,7 @@ function selectPendingRide(id) {
   const r = pendingRides[id];
   if (typeof map !== "undefined" && map && r) {
     pauseFollow(); // que no lo regrese a su ubicación mientras ve la recogida
-    map.panTo([r.pickup_lat, r.pickup_lng]);
+    // El mapa ya se acomodó a la ruta de esta solicitud (updatePendingRoute).
   }
   const list = document.getElementById("rideList");
   if (list) list.scrollIntoView({ block: "start", behavior: "smooth" });
@@ -3710,6 +3931,14 @@ function selectPendingRide(id) {
 
 // Botones +$5/+$10/+$15/+$20/Otro: el primer toque solo escoge (el botón
 // grande cambia a "Pedir +$10 · ganas $25"); otro toque al mismo lo quita.
+// «Pedir más $» (22-dic-2026): abre o cierra las opciones +$5/+$10/… .
+const counterOpen = {};
+function toggleCounter(id) {
+  if (counterOpen[id]) delete counterOpen[id];
+  else counterOpen[id] = true;
+  renderRideList();
+}
+
 function pickCounter(id, v) {
   if (counterPick[id] === v) delete counterPick[id];
   else counterPick[id] = v;
@@ -3799,7 +4028,10 @@ function motoOfferBlockHtml(r, mine) {
   const steps = [5, 10, 15, 20].filter((v) => v <= MOTO_COUNTER_MAX_UP);
   const chips = `<div class="req-prop"><div class="t">¿Quieres ganar más?</div><div class="d">Propón tu precio, ${firstName} decide:</div><div class="req-chips">${steps.map((v) => `<button class="${pick === v ? "sel" : ""}" onclick="pickCounter(${r.id}, ${v})">+$${v}</button>`).join("")}<button class="${pick === "otro" ? "sel" : ""}" onclick="pickCounter(${r.id}, 'otro')">Otro</button></div></div>`;
   if (!pick) {
-    return `<button class="btn btn-go" onclick="acceptRide(${r.id})">Aceptar · ganas $${net}</button>${chips}`;
+    // 22-dic-2026: las opciones de «ganar más» se abren con «Pedir más $»
+    // para que la tarjeta no tape el mapa.
+    const open = !!counterOpen[r.id];
+    return `<div class="req-btns"><button class="btn btn-go" onclick="acceptRide(${r.id})">Aceptar · ganas $${net}</button><button class="req-mas${open ? " on" : ""}" onclick="toggleCounter(${r.id})" aria-expanded="${open}">${open ? "Cerrar" : "Pedir<br>más $"}</button></div>${open ? chips : ""}`;
   }
   if (pick === "otro") {
     return `
