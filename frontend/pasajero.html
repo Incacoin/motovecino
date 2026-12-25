@@ -638,7 +638,7 @@ function toggleRiderTheme() {
   html[data-theme="dark"] .brand { color: #fff; }
   html[data-theme="dark"] .brand .brand-icon { box-shadow: 0 0 0 1px #333; }
   html[data-theme="dark"] .credit strong { color: #fff; }
-  html[data-theme="dark"] #themeQuickBtn { background: #111; border-color: #2a2a2a; }
+  html[data-theme="dark"] #themeQuickBtn { background: #111; color: #fff; border-color: #2a2a2a; }
   html[data-theme="dark"] .theme-picker { background: #1a1a1a; }
   html[data-theme="dark"] .theme-picker button { color: #a8a8a8; }
   html[data-theme="dark"] .theme-picker button.active { background: #fff; color: #000; }
@@ -991,6 +991,37 @@ function toggleRiderTheme() {
   html[data-theme="dark"] #form .brand #cityLabel { color: #34d399 !important; }
   #form .entry-title { font-weight: 300; font-size: 27px; letter-spacing: -0.02em; }
   #form .entry-sub { font-family: var(--mvx-mono); font-size: 11px; letter-spacing: .12em; text-transform: uppercase; margin-top: -6px; }
+  /* Entrada con foto (25-dic-2026): mototaxi y taxi arriba, logo y municipio encima.
+     Sin la clase con-foto queda la entrada de antes, con dibujos (comisarías: ahí no hay taxi). */
+  .entry-foto { display: contents; }
+  .entry-foto-img { display: none; }
+  #form.con-foto { padding-top: 0 !important; justify-content: flex-start !important; }
+  #form.con-foto .mvx-grid, #form.con-foto .mvx-clock, #form.con-foto .entry-veh, #form.con-foto .entry-sub, #form.con-foto .maya-motif { display: none; }
+  #form.con-foto .entry-foto { display: block; order: -1; position: relative; align-self: stretch; margin: 0 -24px;
+    height: 300px; height: clamp(230px, min(82vw, 100svh - 520px), 360px); }
+  #form.con-foto .entry-foto-img { display: block; width: 100%; height: 100%; object-fit: cover;
+    -webkit-mask-image: linear-gradient(#000 84%, transparent); mask-image: linear-gradient(#000 84%, transparent); }
+  #form.con-foto .brand { position: absolute; top: 14px; left: 14px; margin: 0 !important; display: flex; flex-wrap: nowrap; align-items: center; gap: 9px;
+    max-width: calc(100vw - 84px); box-sizing: border-box; padding: 5px 13px 5px 5px; border-radius: 14px; background: rgba(255,255,255,.94);
+    font-size: 16px !important; font-weight: 600 !important; letter-spacing: 0; color: #14201a; white-space: nowrap; }
+  #form.con-foto .brand .brand-icon { width: 32px !important; height: 32px !important; border-radius: 10px !important; box-shadow: none !important; flex: none; }
+  #form.con-foto .brand .brand-icon img { width: 100%; height: 100%; }
+  #form.con-foto .brand #cityLabel { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-family: inherit; font-size: 16px !important;
+    letter-spacing: 0 !important; text-transform: none; color: #3b4842; }
+  #form.con-foto #installBanner { position: static; width: min(340px, calc(100vw - 32px)); box-sizing: border-box; }
+  /* Aviso «La ubicación está desactivada» (va fijo arriba): la foto baja para que no tape el logo. */
+  #locationBanner[style*="flex"] ~ #form.con-foto { padding-top: 68px !important; }
+  #locationBanner[style*="flex"] ~ #form.con-foto #themeQuickBtn { top: 82px; }
+  #locationBanner[style*="flex"] ~ #form.con-foto .entry-foto { height: 260px; height: clamp(210px, min(82vw, 100svh - 588px), 360px); }
+  #form.con-foto > .credit { margin-top: auto; }
+  html[data-theme="dark"] #form.con-foto .entry-foto-img { filter: brightness(.6) contrast(1.08); }
+  html[data-theme="dark"] #form.con-foto .brand { background: rgba(6,10,22,.86); color: #fff; }
+  html[data-theme="dark"] #form.con-foto .brand #cityLabel { color: #cbd5e1 !important; }
+  @media (min-width: 700px) {
+    #form.con-foto .entry-foto { align-self: center; width: 680px; margin: 20px 0 0; }
+    #form.con-foto .entry-foto-img { width: auto; max-width: 100%; margin: 0 auto; -webkit-mask-image: linear-gradient(#000 84%, transparent), linear-gradient(90deg, transparent, #000 20%, #000 80%, transparent); -webkit-mask-composite: source-in; mask-image: linear-gradient(#000 84%, transparent), linear-gradient(90deg, transparent, #000 20%, #000 80%, transparent); mask-composite: intersect; }
+    #form.con-foto .brand { top: 0; }
+  }
   /* Sin recuadro, como el admin: los campos van directo sobre el fondo. */
   #form .entry-card { background: none !important; border: none !important; box-shadow: none !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; padding: 6px 0 0 !important; }
   #form .entry-card input { font-weight: 400; }
@@ -1195,7 +1226,7 @@ function closeXmas() {
 </div>
 <div id="toast" class="toast"></div>
 
-<div id="form" class="screen active">
+<div id="form" class="screen active con-foto">
   <button id="themeQuickBtn" onclick="toggleRiderTheme()" title="Tema oscuro" aria-label="Cambiar tema"><svg class="li" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg></button>
   <div id="installBanner" class="card installBanner" style="display:none;">
     <div id="installText"></div>
@@ -1204,7 +1235,10 @@ function closeXmas() {
   </div>
   <div class="mvx-grid" aria-hidden="true"></div>
   <div class="mvx-clock" id="mvxClock"></div>
-  <div class="brand"><span class="brand-icon"><img src="icons/logo-mark.svg" alt="" /></span>MotoVecino<span id="cityLabel"></span></div>
+  <div class="entry-foto">
+    <img class="entry-foto-img" src="/inicio/entrada-mototaxi-taxi.webp" alt="" width="1920" height="910" />
+    <div class="brand"><span class="brand-icon"><img src="icons/logo-mark.svg" alt="" /></span>MotoVecino<span id="cityLabel"></span></div>
+  </div>
   <div class="entry-veh" id="entryVehRider"></div>
   <script>document.getElementById("entryVehRider").innerHTML = MVVeh.motoSide(112) + MVVeh.taxiSide(124);</script>
   <div class="entry-title">Pide tu mototaxi o taxi</div>
@@ -1884,6 +1918,8 @@ function initCityBrand(attempt) {
             if (t) t.textContent = "Pide tu motocarro";
             const v = document.getElementById("entryVehRider");
             if (v) v.innerHTML = MVVeh.motoSide(124);
+            // La foto trae un taxi: aquí se queda la entrada con dibujos.
+            document.getElementById("form").classList.remove("con-foto");
           }
           if (data.city) { resolvedCityId = data.city; updateFareEstimate(); checkFoodSection(true); checkTourSection(); }
           // Mientras no marque recogida, el aviso se basa en dónde está el celular.
