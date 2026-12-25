@@ -650,10 +650,12 @@ CREATE TABLE IF NOT EXISTS support_push_subs (
 ALTER TABLE support_messages ADD COLUMN IF NOT EXISTS media_url TEXT;
 ALTER TABLE support_messages ADD COLUMN IF NOT EXISTS media_type TEXT;
 -- Preguntas de lugares nuevos, aparte de Soporte (25-dic-2026, nuevosLugares.js).
--- threads.tema: 'lugar', 'soporte' (el dueño la regresó a mano) o NULL (Soporte).
+-- threads.tema: 'lugar', 'soporte' (queja de un viaje, o el dueño la pasó a mano) o NULL (Soporte).
+-- threads.lugar_id: clave del municipio; vacía si solo se sabe el estado.
 -- messages.tema: 'lugar' = respuesta de la IA que cuenta para su tope; 'limite' = aviso de tope.
 ALTER TABLE support_threads ADD COLUMN IF NOT EXISTS tema TEXT;
 ALTER TABLE support_threads ADD COLUMN IF NOT EXISTS lugar TEXT;
+ALTER TABLE support_threads ADD COLUMN IF NOT EXISTS lugar_id TEXT;
 ALTER TABLE support_threads ADD COLUMN IF NOT EXISTS tema_at TEXT;
 ALTER TABLE support_messages ADD COLUMN IF NOT EXISTS tema TEXT;
 CREATE INDEX IF NOT EXISTS idx_support_messages_tema ON support_messages(created_at) WHERE tema IS NOT NULL;

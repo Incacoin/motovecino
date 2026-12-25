@@ -139,21 +139,29 @@ router.post("/support/chat", async (req, res) => {
     ).get(thread.id);
     if (Number(day.n) >= USER_DAY_LIMIT) return res.status(429).json({ error: "Ya mandaste muchos mensajes hoy. Te contestamos aquí en cuanto podamos." });
     thread = await lugares.clasificar(thread, { account: user, phone: user.phone, text });
-    const esLugar = thread.tema === "lugar";
-    if (esLugar && thread.mode !== "humano" && bot.enabled() && !(await lugares.cupo(thread.id)).ok) return res.status(429).json({ error: lugares.TEXTO_LIMITE });
-    await addMessage(thread.id, "usuario", text);
-    if (thread.mode === "humano") {
-      await db.prepare("UPDATE support_threads SET needs_human = 1 WHERE id = ?").run(thread.id);
-    } else if (!bot.enabled()) {
-      // Sin asistente (sin clave o SUPPORT_BOT=off): va directo al equipo, sin
-      // mensaje automático; ayuda.html ya dice que una persona contesta.
-      await handOff(thread, "Asistente apagado");
-    } else {
-      const history = (await messagesOf(thread.id, HISTORY_FOR_BOT)).map((m) => ({ sender: m.sender, text: m.text }));
-      const answer = await bot.reply(history, [await userContext(user), ...lugares.contexto(thread)].join("\n"));
-      await addMessage(thread.id, "asistente", answer.text, null, esLugar ? "lugar" : null);
-      if (answer.handoff) await handOff(thread, answer.reason);
-    }
+    // Lugares nuevos: con su propio tope de respuestas de la IA (nuevosLugares.js).
+    const conTope = thread.tema === "lugar" && thread.mode !== "humano" && bot.enabled();
+    const cupo = conTope ? await lugares.apartar(thread.id) : { ok: true };
+    if (cupo.ocupado) return res.status(429).json({ error: "Espera un momento a que te conteste." });
+    try {
+      await addMessage(thread.id, "usuario", text);
+      if (thread.mode === "humano") {
+        await db.prepare("UPDATE support_threads SET needs_human = 1 WHERE id = ?").run(thread.id);
+      } else if (!bot.enabled()) {
+        // Sin asistente (sin clave o SUPPORT_BOT=off): va directo al equipo, sin
+        // mensaje automático; ayuda.html ya dice que una persona contesta.
+        await handOff(thread, "Asistente apagado");
+      } else if (!cupo.ok) {
+        const urge = lugares.esUrgente(text);
+        await addMessage(thread.id, "asistente", urge ? bot.HANDOFF_TEXT : lugares.TEXTO_LIMITE, null, urge ? null : "limite");
+        if (urge) await handOff(thread, "Llegó al tope del asistente y pide a una persona");
+      } else {
+        const history = (await messagesOf(thread.id, HISTORY_FOR_BOT)).map((m) => ({ sender: m.sender, text: m.text }));
+        const answer = await bot.reply(history, [await userContext(user), ...lugares.contexto(thread)].join("\n"));
+        await addMessage(thread.id, "asistente", answer.text, null, conTope ? "lugar" : null);
+        if (answer.handoff) await handOff(thread, answer.reason);
+      }
+    } finally { if (conTope && cupo.ok) lugares.soltar(thread.id); }
     thread = await threadFor(user);
     if (thread.needs_human) notifyOwner(user, thread, text);
   }

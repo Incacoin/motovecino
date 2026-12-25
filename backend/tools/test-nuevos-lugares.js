@@ -12,7 +12,7 @@ const db = require("../db");
 const bot = require("../supportBot");
 const { signatureFor } = require("../whatsappSupport");
 const lugares = require("../nuevosLugares");
-const { ESTADOS_LISTA, municipiosDe, activo } = require("../municipios");
+const { ESTADOS_LISTA, municipiosDe, ACTIVOS } = require("../municipios");
 
 let pass = 0, fail = 0;
 const check = (label, cond, extra) => { if (cond) pass++; else { fail++; console.log("✗", label, extra === undefined ? "" : JSON.stringify(extra).slice(0, 300)); } };
@@ -52,7 +52,7 @@ bot.reply = async (h, ctx) => { contextos.push(ctx); return { text: "respuesta",
   let malos = 0;
   for (const e of ESTADOS_LISTA) for (const m of municipiosDe(e.id)) {
     const r = lugares.lugarDelTexto(frase(m.name, e.label));
-    if (!r || r.nombre !== `${m.name}, ${e.label}`) malos++; else if (r.activo !== !!activo(m.id) && !municipiosDe(e.id).some((x) => x.id !== m.id && x.name === m.name)) malos++;
+    if (!r || r.nombre !== `${m.name}, ${e.label}`) malos++;
   }
   check("reconoce todos los municipios", malos === 0, malos);
   check("alcaldía también", !!lugares.lugarDelTexto("Hola, soy de Iztapalapa, Ciudad de México. Quiero saber cómo llega MotoVecino a mi alcaldía.").nombre);
@@ -72,6 +72,9 @@ bot.reply = async (h, ctx) => { contextos.push(ctx); return { text: "respuesta",
   check("la 5a: ya no gasta", (await wa(ana, "otra más")).length === 0);
   t = await hilo(ana);
   check("el tope no le avisa al dueño", !t.needs_human && t.mode === "bot", t);
+  check("con tope, PERSONA sí pasa al dueño", (await wa(ana, "Persona"))[0] === bot.HANDOFF_TEXT_WA && Number((await hilo(ana)).needs_human) === 1);
+  for (const x of ["ya junté a mis 10 choferes", "tuve un accidente", "es urgente", "ya somos 12"]) check("urgente: " + x, lugares.esUrgente(x));
+  for (const x of ["cuanto cuesta", "gracias", "ok y cuando llegan"]) check("no urgente: " + x, !lugares.esUrgente(x));
 
   // ---- Tope entre todos, sin quitarle a los de aquí ----
   const beto = tel();
@@ -89,7 +92,9 @@ bot.reply = async (h, ctx) => { contextos.push(ctx); return { text: "respuesta",
   await wa(local, frase("Peto", "Yucatán"));
   check("de aquí, preguntando por Peto: lugar nuevo", (await hilo(local)).tema === "lugar");
   await wa(local, "una queja de mi viaje #12");
-  check("su queja regresa a Soporte", !(await hilo(local)).tema);
+  check("su queja regresa a Soporte", (await hilo(local)).tema === "soporte");
+  await wa(local, "me cobró de más");
+  check("y el siguiente mensaje se queda ahí", (await hilo(local)).tema === "soporte");
   await wa(local, frase("Peto", "Yucatán"));
   await db.prepare("UPDATE support_threads SET tema_at = datetime('now', '-2 days') WHERE id = ?").run((await hilo(local)).id);
   await wa(local, "hola");
@@ -99,6 +104,15 @@ bot.reply = async (h, ctx) => { contextos.push(ctx); return { text: "respuesta",
   const camp = await rider("campeche", 0);
   await wa(camp, "hola");
   check("cuenta de Campeche: lugar nuevo", (await hilo(camp)).lugar === "Campeche");
+  check("no se le dice a la IA que no estamos en todo el estado", contextos.at(-1).includes("no se sabe en cuál"), contextos.at(-1));
+  // Su municipio abre: deja de ser lugar nuevo.
+  const pepe = tel();
+  await wa(pepe, frase("Peto", "Yucatán"));
+  const peto = (await hilo(pepe)).lugar_id;
+  ACTIVOS[peto] = { status: "servicio" };
+  await wa(pepe, "ya puedo pedir viaje?");
+  check("cuando abre Peto, vuelve a Soporte", (await hilo(pepe)).tema === null);
+  delete ACTIVOS[peto];
   const esp = tel();
   await db.prepare("INSERT INTO lista_espera (kind, name, phone, municipio_id, municipio, estado) VALUES ('chofer', 'Eva', ?, '04004', 'Champotón', 'campeche')").run(esp);
   pasar = true;
@@ -121,7 +135,21 @@ bot.reply = async (h, ctx) => { contextos.push(ctx); return { text: "respuesta",
   const chat = async (text) => (await fetch(base + "/api/support/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ phone: app1, pin: "t" + app1, text }) }));
   const st = []; let ult;
   for (const x of ["a", "b", "c", "d"]) { ult = await chat(x); st.push(ult.status); }
-  check("Ayuda: 3 respuestas y tope", st.join() === "200,200,200,429" && (await ult.json()).error === lugares.TEXTO_LIMITE, st);
+  check("Ayuda: 3 respuestas y tope", st.join() === "200,200,200,200" && (await ult.json()).messages.at(-1).text === lugares.TEXTO_LIMITE, st);
+  check("Ayuda: urgente pasa al dueño", (await (await chat("es urgente")).json()).waiting === true);
+
+  // ---- Muchos mensajes a la vez no se saltan el tope ----
+  await db.prepare("UPDATE support_messages SET tema = NULL WHERE tema IS NOT NULL").run();
+  const app2 = await rider("oaxaca", 0);
+  const antes = contextos.length, lento = bot.reply;
+  let aLaVez = 0, max = 0;
+  bot.reply = async (...a) => { max = Math.max(max, ++aLaVez); await wait(300); aLaVez--; return lento(...a); };
+  const chat2 = () => fetch(base + "/api/support/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ phone: app2, pin: "t" + app2, text: "hola" }) });
+  await Promise.all(Array.from({ length: 12 }, chat2));
+  check("12 a la vez: nunca dos respuestas juntas ni más del tope", max === 1 && contextos.length - antes <= lugares.POR_PERSONA, [max, contextos.length - antes]);
+  await db.prepare("UPDATE support_messages SET tema = NULL WHERE tema IS NOT NULL").run();
+  const n = contextos.length;
+  check("después sigue contestando", (await chat2()).status === 200 && contextos.length === n + 1);
 
   srv.close();
   console.log(`${fail ? "✗" : "✓"} ${pass} bien, ${fail} mal`);

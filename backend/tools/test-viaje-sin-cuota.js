@@ -187,7 +187,7 @@ async function main() {
   // ---------- Negocios apagados sin PUNTOS_NEGOCIOS (en este proceso) ----------
   const { catalog } = require("../puntosPremios");
   const guard = process.env.PUNTOS_NEGOCIOS;
-  const biz = await db.prepare("SELECT id FROM businesses LIMIT 1").get();
+  const biz = await db.prepare("SELECT id FROM businesses WHERE active = 1 AND status = 'aprobado' AND city = (SELECT city FROM riders WHERE id = ?) ORDER BY id LIMIT 1").get(rider.id);
   const pz = await db
     .prepare("INSERT INTO puntos_premios (kind, audience, title, cost, business_id, estado) VALUES ('aliado', 'all', ?, 50, ?, 'aprobado')")
     .run(`Aliado prueba ${stamp}`, biz ? biz.id : null);

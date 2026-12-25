@@ -213,16 +213,26 @@ function createRouter(support) {
     if (!thread || thread.mode === "humano") return;
     const history = (await support.messagesOf(thread.id, HISTORY_FOR_BOT)).map((m) => ({ sender: m.sender, text: m.text }));
     if (!history.length || history[history.length - 1].sender !== "usuario") return; // ya se contestó
-    const esLugar = thread.tema === "lugar";
-    if (esLugar) {
-      const c = await lugares.cupo(thread.id);
-      if (!c.ok) {
-        // Se le avisa una vez al día; lo demás queda guardado en el panel.
-        if (c.avisado) return;
-        await support.addMessage(thread.id, "asistente", lugares.TEXTO_LIMITE, null, "limite");
-        return sendText(contact.wa_from, lugares.TEXTO_LIMITE);
-      }
+    if (thread.tema !== "lugar") return answerWithBot(thread, contact, history);
+    const c = await lugares.apartar(thread.id);
+    if (c.ok) {
+      try { return await answerWithBot(thread, contact, history); } finally { lugares.soltar(thread.id); }
     }
+    // Se acabó su tope: lo urgente pasa al dueño; lo demás se avisa una vez al
+    // día y queda guardado en el panel.
+    const last = history[history.length - 1].text;
+    if (lugares.esUrgente(last)) {
+      await support.handOff(thread, "Llegó al tope del asistente y pide a una persona");
+      notifyOwner(contact, thread, last);
+      await sendText(contact.wa_from, bot.HANDOFF_TEXT_WA);
+      await support.addMessage(thread.id, "asistente", bot.HANDOFF_TEXT_WA);
+    } else if (!c.avisado && !c.ocupado) {
+      await sendText(contact.wa_from, lugares.TEXTO_LIMITE);
+      await support.addMessage(thread.id, "asistente", lugares.TEXTO_LIMITE, null, "limite");
+    }
+  }
+
+  async function answerWithBot(thread, contact, history) {
     const account = await accountOf(contact.phone);
     const res = await bot.reply(history, [await contextFor(contact, account), ...lugares.contexto(thread)].join("\n"), { channel: "whatsapp" });
     try {
@@ -233,7 +243,7 @@ function createRouter(support) {
       notifyOwner(contact, thread, history[history.length - 1].text);
       return;
     }
-    await support.addMessage(thread.id, "asistente", res.text, null, esLugar ? "lugar" : null);
+    await support.addMessage(thread.id, "asistente", res.text, null, thread.tema === "lugar" ? "lugar" : null);
     console.log(`[whatsapp] contestado a …${contact.phone.slice(-4)}${res.handoff ? " (pasa al equipo)" : ""}`);
     if (res.handoff) {
       await support.handOff(thread, res.reason);
