@@ -8,16 +8,17 @@
   "use strict";
   var DURA = 2.05, SALE = 0.28, TOPE = 5000;
   var RITMO = DURA / 2.72; // 2.72 s de animación + 0.28 s al desvanecerse = 3 segundos
+  function hayViaje() { try { return !!localStorage.getItem("motoya_active_ride"); } catch (e) { return false; } }
   function toca() {
     try {
       if (/[?&]arranque=1/.test(location.search)) return true; // para probarla
       if (!(matchMedia("(display-mode: standalone)").matches || navigator.standalone === true)) return false;
-      if (matchMedia("(prefers-reduced-motion: reduce)").matches) return false;
-      if (location.search || location.hash) return false;
-      if (localStorage.getItem("motoya_active_ride")) return false;
+      // La marca se guarda antes que nada: si esta apertura empezó sin animación
+      // (viaje en curso, enlace), no debe salir después al recargar la página.
       if (sessionStorage.getItem("mv_arranque")) return false;
       sessionStorage.setItem("mv_arranque", "1"); // si no se puede guardar, no sale
-      return true;
+      if (matchMedia("(prefers-reduced-motion: reduce)").matches) return false;
+      return !location.search && !location.hash && !hayViaje();
     } catch (e) { return false; }
   }
   if (!toca()) return;
@@ -111,7 +112,8 @@
     if (!vivo) return;
     // Si el celular se traba mientras carga, la animación espera en vez de brincar.
     if (antes) t += Math.min((ahora - antes) / 1000, .05) * RITMO; antes = ahora;
-    if (t >= DURA) return acaba();
+    // Viaje agendado que ya salió: la app lo descubre al cargar. Se quita al momento.
+    if (t >= DURA || hayViaje()) return acaba();
     try { dibuja(t); if (meta && meta.content !== "#0a0c10") meta.content = "#0a0c10"; } catch (e) { return acaba(true); }
     requestAnimationFrame(cuadro);
   }
