@@ -22,6 +22,7 @@ const TESTS = [
   ["pedidos", []],
   ["registro-negocio", []],
   ["municipio-una-vez", []],
+  ["estados", ["ADMIN_PIN", "DATABASE_URL"]],
   ["sesion", []],
   ["google", ["DATABASE_URL", "GOOGLE_CLIENT_ID", "GOOGLE_CERTS_URL"]],
   ["clave", []],

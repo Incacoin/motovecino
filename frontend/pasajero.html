@@ -67,6 +67,7 @@ function toggleRiderTheme() {
 <script src="buscador.js?v=5"></script>
 <script src="huella.js?v=2"></script>
 <script src="google.js?v=1"></script>
+<script src="espera.js?v=1"></script>
 <script src="turismo.js?v=1"></script>
 <script src="monedas.js?v=9"></script>
 <style>
@@ -1208,6 +1209,7 @@ function closeXmas() {
   <script>document.getElementById("entryVehRider").innerHTML = MVVeh.motoSide(112) + MVVeh.taxiSide(124);</script>
   <div class="entry-title">Pide tu mototaxi</div>
   <div class="entry-sub">Pasajes y domicilios para negocios</div>
+  <div id="espCard"></div>
   <div class="entry-card">
   <div class="wb-only" id="wbBox">
     <div class="wb-hello">Hola de nuevo, <span id="wbName"></span></div>
@@ -1840,10 +1842,17 @@ function initCityBrand(attempt) {
           // Dentro del pueblo: "MotoVecino Tekax". En un pueblo vecino o más
           // lejos: "MotoVecino Yucatán" — no ponerle a Akil el nombre de Tekax.
           // Akil/Oxkutzcab/Ticul (motoSoon): ya llegamos aunque solo haya taxi.
-          // Otro estado u otro país: solo "MotoVecino", sin "Yucatán" (17-oct-2026).
+          // Otro estado: "MotoVecino Campeche" (24-dic-2026, estados.js). Otro
+          // país: solo "MotoVecino".
           if (data.zone === "in" || data.motoSoon) applyCityLabel(data.label);
+          else if (data.estado) applyCityLabel(data.estado.label);
           else if (data.inYucatan !== false) applyCityLabel("Yucatán");
-          if (!pickup) zoneOutsideYucatan = data.inYucatan === false;
+          // Aquí no hay servicio: tarjeta de la lista de espera desde la entrada.
+          if (!pickup) {
+            zoneOutsideYucatan = data.inYucatan === false;
+            MVEspera.set(data.estado, deviceCoords.lat, deviceCoords.lng);
+            MVEspera.showEntry(data.zone === "out" && !data.motoSoon);
+          }
           // Comisarías (Progreso): puros motocarros, sin taxi en la entrada.
           if (data.rideStyle === "comisarias") {
             rideWord = "motocarro";
@@ -1863,6 +1872,11 @@ function initCityBrand(attempt) {
   );
 }
 initCityBrand();
+// Se anotó en la lista: el aviso del mapa cambia a "Ya estás en la lista".
+document.addEventListener("mv-espera", () => {
+  const card = document.querySelector("#zoneNotice .esp-card");
+  if (card) card.outerHTML = MVEspera.cardHtml();
+});
 
 let map, statusMap;
 let chatExpanded = false;
@@ -2542,7 +2556,10 @@ function applyZone(zone, zoneLabel, com, soon, offer, reach) {
     tabMoto.classList.add("unavailable");
     renderVehCards("Ya estamos llegando");
   } else {
-    notice.innerHTML = zoneOutsideYucatan
+    // Con estado conocido: la lista de espera. Sin él (otro país), como antes.
+    const espera = MVEspera.cardHtml();
+    if (espera) notice.classList.remove("out"); // invitación, no error
+    notice.innerHTML = espera ? espera : zoneOutsideYucatan
       ? "<strong>Todavía no llegamos a tu zona.</strong> ¡Pronto estaremos ahí!"
       : "<strong>MotoVecino todavía no llega a tu zona.</strong> ¡Pronto en más municipios de Yucatán!";
     if (pickup) document.getElementById("pickHint").textContent = "Todavía no llegamos a este punto";
@@ -2600,7 +2617,7 @@ function checkPickupZone() {
   motoReach = null;
   fetch(API + `/api/cities/resolve?lat=${pickup.lat}&lng=${pickup.lng}`)
     .then((r) => r.json())
-    .then((data) => { if (seq === zoneCheckSeq && pickup) { zoneOutsideYucatan = data.inYucatan === false; applyZone(data.zone, data.zoneLabel, data.comisaria, data.motoSoon, data.cityOffer ?? null, data.motoReach ?? null); setFamilyAvailable(data.familyRides); } })
+    .then((data) => { if (seq === zoneCheckSeq && pickup) { zoneOutsideYucatan = data.inYucatan === false; MVEspera.set(data.estado, pickup.lat, pickup.lng); applyZone(data.zone, data.zoneLabel, data.comisaria, data.motoSoon, data.cityOffer ?? null, data.motoReach ?? null); setFamilyAvailable(data.familyRides); } })
     .catch(() => {});
 }
 

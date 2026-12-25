@@ -4,7 +4,8 @@ const db = require("../db");
 const { AVISO_LEGAL_VERSION, SERVICE_FEE, TAXI_COMMISSION_RATE, TAXI_COMMISSION_CAP, LAUNCH_DATE, TRIAL_END_DATE, DRIVER_STALE_SECONDS } = require("../constants");
 const { recomputeFounders } = require("../founders");
 const { isRateLimited, recordFailedAttempt, clearAttempts, RATE_LIMIT_MESSAGE } = require("../pinRateLimit");
-const { getCityById, ADMIN_ZONES, zoneAt, zoneById, PROGRESO_ZONES, serviceFeeFor, feeFreeSqlCond } = require("../cities");
+const { DEFAULT_CITY_ID, getCityById, ADMIN_ZONES, zoneAt, zoneById, PROGRESO_ZONES, serviceFeeFor, feeFreeSqlCond } = require("../cities");
+const { estadoById } = require("../estados");
 // Viajes de municipios en prueba sin costo (cities.js feeFreeUntil): cuota $0.
 const FEE_FREE_COND = feeFreeSqlCond();
 const { AGRUPACIONES, POR_SU_CUENTA, NOMBRE_OTRA, agrupacionesDe, grupoValido, grupoOtroValido, numeroValido } = require("../agrupaciones");
@@ -908,11 +909,49 @@ router.post("/admin/chofer-solicitudes/:id/reject", checkAdminPin, async (req, r
   res.json({ ok: true });
 });
 
+// «Fuera de zona» (24-dic-2026): cuentas sin municipio confirmado. Siguen con
+// city = 'tekax' por dentro (es el cajón por defecto), pero no son gente de
+// Tekax: abrieron la app en otro lado o no dieron ubicación, y nunca han pedido
+// viaje. En cuanto abren la app en un municipio abierto o piden viaje, salen
+// solas de aquí (city_located, ver /riders/locate y rides.js).
+const fueraSql = (t) => `(${t}.city = '${DEFAULT_CITY_ID}' AND ${t}.city_located = 0 AND NOT EXISTS (SELECT 1 FROM rides fz WHERE fz.rider_id = ${t}.id))`;
+
+// Por estado: cuentas ya hechas + lista de espera. Solo el dueño (junta
+// teléfonos de todo el país).
+router.post("/admin/fuera-zona/list", checkAdminPin, async (req, res) => {
+  if (req.adminRole !== "tekax") return res.status(403).json({ error: "Esto solo lo puede hacer el dueño." });
+  const [cuentas, espera] = await Promise.all([
+    db.prepare(`SELECT r.estado, COUNT(*) AS n FROM riders r WHERE r.es_prueba = 0 AND ${fueraSql("r")} GROUP BY r.estado`).all(),
+    db.prepare("SELECT id, kind, name, phone, municipio, estado, created_at FROM lista_espera ORDER BY updated_at DESC, id DESC").all(),
+  ]);
+  const rows = new Map();
+  const row = (id) => {
+    const key = id || "sin";
+    if (!rows.has(key)) rows.set(key, { id: key, label: key === "sin" ? "Sin confirmar" : key === "otro" ? "Otro país" : estadoById(key)?.label || key, cuentas: 0, pasajeros: 0, choferes: 0 });
+    return rows.get(key);
+  };
+  for (const c of cuentas) row(c.estado).cuentas = Number(c.n) || 0;
+  for (const e of espera) row(e.estado)[e.kind === "chofer" ? "choferes" : "pasajeros"]++;
+  const last = (r) => (r.id === "sin" ? 2 : r.id === "otro" ? 1 : 0);
+  res.json({
+    estados: [...rows.values()].sort((a, b) => last(a) - last(b) || (b.pasajeros + b.choferes + b.cuentas) - (a.pasajeros + a.choferes + a.cuentas) || a.label.localeCompare(b.label, "es")),
+    espera: espera.map((e) => ({ ...e, estadoLabel: estadoById(e.estado)?.label || e.estado })),
+  });
+});
+
+// Quitar a alguien de la lista de espera (lo pidió, o ya se le atendió).
+router.post("/admin/fuera-zona/:id/delete", checkAdminPin, async (req, res) => {
+  if (req.adminRole !== "tekax") return res.status(403).json({ error: "Esto solo lo puede hacer el dueño." });
+  const r = await db.prepare("DELETE FROM lista_espera WHERE id = ?").run(req.params.id);
+  if (!r.changes) return res.status(404).json({ error: "No encontrado" });
+  res.json({ ok: true });
+});
+
 router.post("/admin/riders/list", checkAdminPin, async (req, res) => {
   const riders = await db
     .prepare(
       `SELECT r.id, r.name, r.phone, r.created_at, r.last_ride_at, r.no_show_count, r.es_prueba,
-              r.play_last_open, r.play_opens,
+              r.play_last_open, r.play_opens, r.estado, CASE WHEN ${fueraSql("r")} THEN 1 ELSE 0 END AS fuera,
               (SELECT COUNT(*) FROM rides WHERE rider_id = r.id AND status = 'completado') AS trips,
               (SELECT COUNT(*) FROM blocked_phones b WHERE b.phone = r.phone) AS bloqueado,
               (SELECT COUNT(*) FROM rides x WHERE x.rider_id = r.id AND ${faultSql("x")} AND x.updated_at >= datetime('now', '-${AUTO_DAYS} days')
@@ -927,6 +966,8 @@ router.post("/admin/riders/list", checkAdminPin, async (req, res) => {
   // «Pausado»: frenado solo por faltas recientes (misma regla que riderBlock.js).
   for (const r of riders) {
     r.bloqueado = Number(r.bloqueado) > 0;
+    r.fuera = Number(r.fuera) > 0;
+    r.estado = r.fuera ? (r.estado === "otro" ? "Otro país" : estadoById(r.estado)?.label || "Sin confirmar") : null;
     r.pausado = !r.bloqueado && Number(r.faltas) >= AUTO_LIMIT && Number(r.faltas_choferes) >= AUTO_MIN_DRIVERS;
     delete r.faltas_choferes;
   }
@@ -1153,7 +1194,8 @@ const DRIVER_ONLINE = `(status = 'en_viaje' OR (status = 'disponible' AND last_s
 //   que un chofer aceptó y luego soltó: dice dónde falta reclutar.
 async function statsByCity() {
   const [riders, ridersActive7d, drivers, driversOnline, noDriver7d] = await Promise.all([
-    db.prepare("SELECT city, COUNT(*) AS n FROM riders WHERE es_prueba = 0 GROUP BY city").all(),
+    // Los de «Fuera de zona» van en su propio renglón, no en Tekax.
+    db.prepare(`SELECT zona AS city, COUNT(*) AS n FROM (SELECT CASE WHEN ${fueraSql("r")} THEN 'fuera' ELSE r.city END AS zona FROM riders r WHERE r.es_prueba = 0) z GROUP BY zona`).all(),
     db.prepare(
       `SELECT p.city, COUNT(*) AS n FROM riders p
        WHERE p.es_prueba = 0
@@ -1181,7 +1223,7 @@ async function statsByCity() {
   put(noDriver7d, "noDriver7d");
 
   return Object.values(rows)
-    .map((r) => ({ ...r, label: getCityById(r.city)?.label || r.city }))
+    .map((r) => ({ ...r, label: r.city === "fuera" ? "Fuera de zona" : getCityById(r.city)?.label || r.city }))
     .sort((a, b) => b.riders - a.riders || b.drivers - a.drivers || a.label.localeCompare(b.label));
 }
 

@@ -16,6 +16,8 @@ const BOOKING_CHAT_RETENTION_DAYS = 30;
 // Si se cambia aquí, cambiarlo allá.
 const INE_RETENTION_DAYS = 30;
 const INE_PENDIENTE_MAX_DAYS = 90;
+// Lista de espera (routes/espera.js): 1 año desde la última vez que se anotó.
+const ESPERA_RETENTION_DAYS = 365;
 
 // Una vez al día basta — el plazo se mide en días, no en minutos.
 const PURGE_INTERVAL_MS = 24 * 60 * 60 * 1000;
@@ -81,6 +83,8 @@ async function purgeOldPersonalData() {
         "UPDATE rides SET delivery_photo = NULL WHERE delivery_photo IS NOT NULL AND julianday('now') - julianday(created_at) > ?"
       )
       .run(RECEIPT_RETENTION_DAYS);
+
+    await db.prepare("DELETE FROM lista_espera WHERE julianday('now') - julianday(updated_at) > ?").run(ESPERA_RETENTION_DAYS);
 
     // INE de solicitudes de chofer: solo sirve para revisar al chofer al darlo
     // de alta. Después queda la fecha de «INE verificada», no la foto.

@@ -23,6 +23,8 @@ const passkeyRoutes = require("./routes/passkeys");
 const googleRoutes = require("./routes/google");
 const supportRoutes = require("./routes/support");
 const puntosRoutes = require("./routes/puntos");
+const esperaRoutes = require("./routes/espera");
+const { estadoAt } = require("./estados");
 const menuImages = require("./menuImages");
 const familyRides = require("./routes/familyRides");
 const { router: photoRoutes } = require("./photos");
@@ -303,14 +305,18 @@ app.get("/api/cities/resolve", async (req, res) => {
   const cityOffer = comisaria ? null : cityOfferRules(getCityById(zoneCityId));
   // inYucatan: sin municipio cercano, ¿sigue en Yucatán o ya es otro
   // estado/país? Fuera de Yucatán la app dice solo "MotoVecino" (17-oct-2026).
-  const inYucatan = isInYucatan(lat, lng) !== false;
+  // estado (24-dic-2026): en cuál de los 32 está, para "MotoVecino Campeche" y
+  // la lista de espera. null = otro país o sin ubicación. El dibujo de estados
+  // es más preciso que el contorno viejo de Yucatán, que queda de respaldo.
+  const estado = estadoAt(lat, lng);
+  const inYucatan = estado ? estado.id === "yucatan" : isInYucatan(lat, lng) !== false;
   // motoReach (17-nov-2026): hasta dónde deja el mototaxi (centro + km). La app
   // no deja elegir mototaxi si el destino queda más lejos (POST /rides igual).
   // Solo donde sí hay mototaxi (zone "in" de un municipio real); fuera, null.
   const reach = city && zone === "in" ? motoReach(zoneCityId) : null;
   res.json(city
-    ? { city: city.id, label: comisaria ? comisaria.label : city.label, inService, zone, zoneLabel, familyRides: familyOn, rideStyle: city.rideStyle || null, comisaria, motoSoon, cityOffer, inYucatan, motoReach: reach }
-    : { city: null, label: null, inService: false, zone, zoneLabel, familyRides: familyOn, rideStyle: null, comisaria: null, motoSoon: false, cityOffer, inYucatan, motoReach: reach });
+    ? { city: city.id, label: comisaria ? comisaria.label : city.label, inService, zone, zoneLabel, familyRides: familyOn, rideStyle: city.rideStyle || null, comisaria, motoSoon, cityOffer, inYucatan, estado, motoReach: reach }
+    : { city: null, label: null, inService: false, zone, zoneLabel, familyRides: familyOn, rideStyle: null, comisaria: null, motoSoon: false, cityOffer, inYucatan, estado, motoReach: reach });
 });
 
 app.use("/api", driverRoutes);
@@ -328,6 +334,7 @@ app.use("/api", passkeyRoutes);
 app.use("/api", googleRoutes);
 app.use("/api", supportRoutes);
 app.use("/api", puntosRoutes);
+app.use("/api", esperaRoutes);
 
 // Última red de seguridad: si algo revienta sin que la ruta lo haya
 // atrapado (un tipo de dato inesperado, un error de la base, etc.), esto

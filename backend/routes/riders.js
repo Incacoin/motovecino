@@ -7,6 +7,7 @@ const { toStored } = require("../imageStore");
 const { otpEnabled, sendOtp, verifyOtp, sendWelcome } = require("../whatsappOtp");
 const { parseRiderPhone } = require("../phone");
 const { rideCityAt, resolveCity } = require("../cities");
+const { estadoAt } = require("../estados");
 
 const router = express.Router();
 
@@ -140,12 +141,15 @@ router.post("/riders/register", async (req, res) => {
   // Ya quedó en su municipio de verdad (no en Tekax por no tener ubicación):
   // /riders/locate ya no la mueve. Ver más abajo.
   const located = hasGps && isRealCity(lat, lng) ? 1 : 0;
+  // Fuera de los municipios abiertos: se anota solo el estado, para el cuadro
+  // «Fuera de zona» del admin.
+  const estado = hasGps && !located ? estadoOf(lat, lng) : null;
 
   if (existing) {
     // Rider de antes de que existiera el PIN (dato viejo) — se lo asignamos
     // ahora, de una vez, en vez de dejarlo sin dueño para siempre.
     // Sin ubicación real no se toca su municipio (no regresarla a Tekax).
-    if (located) await db.prepare("UPDATE riders SET name = ?, pin = ?, city = ?, city_located = 1 WHERE id = ?").run(name, pin, city, existing.id);
+    if (located) await db.prepare("UPDATE riders SET name = ?, pin = ?, city = ?, city_located = 1, estado = NULL WHERE id = ?").run(name, pin, city, existing.id);
     else await db.prepare("UPDATE riders SET name = ?, pin = ? WHERE id = ?").run(name, pin, existing.id);
     sendWelcome(parsed.e164, name);
     return res.status(200).json({ id: existing.id, name, phone, pin, isNewPin: true });
@@ -164,8 +168,8 @@ router.post("/riders/register", async (req, res) => {
     if (inv && inv.promoterId) promoterId = inv.promoterId;
   } catch (e) { console.error("[invita-pasajeros]", e.message); }
   const result = await db
-    .prepare("INSERT INTO riders (phone, name, pin, city, city_located, referred_by_driver_id, referred_by_rider_id, referred_by_promoter_id, referred_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))")
-    .run(phone, name, pin, city, located, inviterId, riderInviter, promoterId, (inviterId || riderInviter || promoterId) ? new Date().toISOString().slice(0, 19).replace("T", " ") : null);
+    .prepare("INSERT INTO riders (phone, name, pin, city, city_located, estado, referred_by_driver_id, referred_by_rider_id, referred_by_promoter_id, referred_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))")
+    .run(phone, name, pin, city, located, estado, inviterId, riderInviter, promoterId, (inviterId || riderInviter || promoterId) ? new Date().toISOString().slice(0, 19).replace("T", " ") : null);
   // Sin await: el WhatsApp de bienvenida no hace esperar a la persona.
   sendWelcome(parsed.e164, name);
   res.status(201).json({ id: result.lastInsertRowid, name, phone, pin, isNewPin: true });
@@ -287,6 +291,9 @@ function isRealCity(lat, lng) {
   return !!(c && !c.testOnly);
 }
 
+// Estado donde está el celular; 'otro' = otro país.
+const estadoOf = (lat, lng) => (estadoAt(lat, lng) || { id: "otro" }).id;
+
 // Acomodar el municipio UNA sola vez (9-nov-2026). Quien se registró sin
 // ubicación quedó en Tekax; la primera vez que la app consigue dónde está su
 // celular, se pasa a ese municipio. Solo si todavía no ha pedido ningún viaje
@@ -301,7 +308,7 @@ router.post("/riders/locate", async (req, res) => {
   const lng = Number(req.body && req.body.lng);
   if (!phone || !pin) return res.status(400).json({ error: "Falta teléfono o PIN" });
   if (!Number.isFinite(lat) || !Number.isFinite(lng)) return res.status(400).json({ error: "Falta ubicación" });
-  const rider = await db.prepare("SELECT id, city, city_located FROM riders WHERE phone = ? AND pin = ?").get(phone, pin);
+  const rider = await db.prepare("SELECT id, city, city_located, estado FROM riders WHERE phone = ? AND pin = ?").get(phone, pin);
   if (!rider) {
     recordFailedAttempt(req.ip, req.body);
     return res.status(404).json({ error: "No autorizado" });
@@ -309,17 +316,24 @@ router.post("/riders/locate", async (req, res) => {
   clearAttempts(req.ip);
   if (Number(rider.city_located)) return res.json({ ok: true, moved: false, done: true });
   // Fuera de los municipios (o en zona de prueba): no se gasta su única vez.
-  if (!isRealCity(lat, lng)) return res.json({ ok: true, moved: false, done: false });
+  if (!isRealCity(lat, lng)) {
+    const estado = estadoOf(lat, lng);
+    if (estado !== rider.estado) {
+      // Con viajes ya tiene municipio: su estado no se guarda.
+      await db.prepare("UPDATE riders SET estado = ? WHERE id = ? AND NOT EXISTS (SELECT 1 FROM rides WHERE rides.rider_id = riders.id)").run(estado, rider.id);
+    }
+    return res.json({ ok: true, moved: false, done: false });
+  }
   const city = rideCityAt(lat, lng);
   const r = await db
     .prepare(
-      `UPDATE riders SET city = ?, city_located = 1
+      `UPDATE riders SET city = ?, city_located = 1, estado = NULL
        WHERE id = ? AND city_located = 0 AND NOT EXISTS (SELECT 1 FROM rides WHERE rides.rider_id = riders.id)`
     )
     .run(city, rider.id);
   if (!r.changes) {
     // Ya tiene viajes: solo se marca para no volver a preguntar.
-    await db.prepare("UPDATE riders SET city_located = 1 WHERE id = ?").run(rider.id);
+    await db.prepare("UPDATE riders SET city_located = 1, estado = NULL WHERE id = ?").run(rider.id);
     return res.json({ ok: true, moved: false, done: true });
   }
   res.json({ ok: true, moved: city !== rider.city, city, done: true });

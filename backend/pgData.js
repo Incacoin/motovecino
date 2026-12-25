@@ -52,6 +52,7 @@ const TABLES = [
   // Entrar con Google (21-dic): si no se respalda, al regresar un respaldo
   // todos tendrían que volver a conectar su Google con el código.
   "user_google",
+  "lista_espera",
 ];
 
 // Llave para ordenar (las tablas de ajustes no tienen id).

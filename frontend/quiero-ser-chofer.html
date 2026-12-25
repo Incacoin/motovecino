@@ -31,6 +31,7 @@
 </script>
 <link rel="stylesheet" href="style.css" />
 <script src="vehiculos-mapa.js?v=4"></script>
+<script src="espera.js?v=1"></script>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@200;300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" />
 <style>
   body { display: flex; align-items: center; justify-content: center; min-height: 100vh; padding: 24px; }
@@ -453,6 +454,7 @@
     <p>Todavía no abrimos el registro en tu zona.</p>
     <p class="soon-places" id="soonPlaces"><span>Ya estamos llegando</span><br>Chicxulub · Chelem · Chuburná</p>
     <p id="soonWho"><strong>¿Manejas mototaxi, motocarro o taxi?</strong> Escríbenos y te apartamos tu lugar. Te avisamos en cuanto abramos en tu zona.</p>
+    <button type="button" class="btn" id="esperaBtn" onclick="MVEspera.open('chofer')" style="display:none;margin:4px 0 10px;">Apartar mi lugar</button>
     <a class="btn" id="interestWaBtn" href="#" target="_blank" rel="noopener" style="display:inline-block;margin-top:6px;text-decoration:none;">💬 Apartar mi lugar por WhatsApp</a>
     <p id="soonDaniel" style="display:none;margin-top:10px;font-size:14px;opacity:.8">Daniel · WhatsApp 999 255 2383</p>
   </div>
@@ -648,7 +650,8 @@ const DANIEL_WHATSAPP_NUMBER = "9992552383";
 const SUR_SOON = { ticul: "Ticul", oxkutzcab: "Oxkutzcab", akil: "Akil" };
 
 // outsideYucatan: otro estado/país → sin "Yucatán" en el letrero (17-oct-2026).
-function showComingSoon(comisariaLabel, surLabel, outsideYucatan) {
+// estado (24-dic-2026): con él sale su nombre y la lista de espera (espera.js).
+function showComingSoon(comisariaLabel, surLabel, outsideYucatan, estado) {
   // Cada chofer de otro pueblo que escribe aquí es una señal real de demanda
   // para decidir a qué pueblo abrir después (p. ej. Akil).
   const costa = !!comisariaLabel;
@@ -680,6 +683,15 @@ function showComingSoon(comisariaLabel, surLabel, outsideYucatan) {
     document.querySelectorAll("#cityLabel").forEach((el) => (el.textContent = " Yucatán"));
     document.title = "MotoVecino Yucatán — Quiero ser chofer";
   }
+  if (!costa && !surLabel && MVEspera.set(estado, detectedLat, detectedLng)) {
+    document.querySelectorAll("#cityLabel").forEach((el) => (el.textContent = " " + estado.label));
+    document.title = "MotoVecino " + estado.label + " — Quiero ser chofer";
+    document.getElementById("soonTitle").textContent = estado.label + " ya está en nuestro mapa";
+    document.getElementById("soonWho").innerHTML = "<strong>¿Manejas mototaxi, motocarro o taxi?</strong> Aparta tu lugar y te avisamos en cuanto abramos cerca de ti.";
+    document.getElementById("esperaBtn").style.display = "";
+    btn.textContent = "O escríbenos por WhatsApp";
+    btn.style.cssText += ";background:none!important;box-shadow:none!important;border:none!important;color:var(--text)!important;text-decoration:underline!important;font-size:14px!important;margin-top:0;";
+  }
   document.getElementById("formScreen").style.display = "none";
   document.getElementById("comingSoonScreen").style.display = "block";
 }
@@ -704,7 +716,7 @@ function tryLocateCity(attempt) {
       fetch(`/api/cities/resolve?lat=${pos.coords.latitude}&lng=${pos.coords.longitude}`)
         .then((r) => r.json())
         .then((data) => {
-          if (!data.city) { showComingSoon("", "", data.inYucatan === false); return; }
+          if (!data.city) { showComingSoon("", "", data.inYucatan === false, data.estado); return; }
           if (data.rideStyle === "comisarias") {
             isComisaria = true;
             const sel = document.getElementById("vehicleType");
@@ -717,7 +729,7 @@ function tryLocateCity(attempt) {
             document.getElementById("qsVeh").innerHTML = MVVeh.motoSide(140);
             updateVehicleLabels();
           }
-          if (!data.inService) { showComingSoon(isComisaria ? data.label : "", SUR_SOON[data.city] || ""); return; }
+          if (!data.inService) { showComingSoon(isComisaria ? data.label : "", SUR_SOON[data.city] || "", data.inYucatan === false, data.estado); return; }
           applyCityFromDetection(data.city, data.label);
         })
         .catch(() => showManualCityPicker());
