@@ -9,7 +9,8 @@ const bot = require("../supportBot");
 const push = require("../push");
 const { isRateLimited, recordFailedAttempt, clearAttempts, RATE_LIMIT_MESSAGE } = require("../pinRateLimit");
 const { checkAdminPin } = require("./admin");
-const { CITIES } = require("../cities");
+const { CITIES, DEFAULT_CITY_ID } = require("../cities");
+const { estadoById } = require("../estados");
 const whatsapp = require("../whatsappSupport");
 const cityLabel = (id) => { const c = CITIES.find((x) => x.id === (id || "tekax")); return c ? c.label : (id === "progreso" ? "Progreso" : String(id)); };
 
@@ -71,6 +72,22 @@ async function handOff(thread, reason) {
     .run(String(reason || "").slice(0, 200) || null, thread.id);
 }
 
+// Quien no ha dado su ubicación, o la dio fuera de los municipios abiertos, trae
+// el municipio de relleno (Tekax): al asistente se le dice lo que sí se sabe.
+async function municipioDe(user, rides) {
+  if (user.type === "chofer" || user.city !== DEFAULT_CITY_ID || rides.length) return cityLabel(user.city);
+  const r = await db.prepare("SELECT city_located, estado FROM riders WHERE id = ?").get(user.id);
+  if (!r || r.city_located) return cityLabel(user.city);
+  const e = estadoById(r.estado);
+  return e ? `todavía no estamos en el suyo (abrió la app en ${e.label}; no se sabe en qué municipio)` : "no se sabe";
+}
+
+// Lo que apuntó con ese mismo número en la lista de espera (routes/espera.js).
+async function esperaLines(phone) {
+  const rows = await db.prepare("SELECT kind, municipio, estado, encargado FROM lista_espera WHERE phone = ? ORDER BY id").all(phone || "");
+  return rows.map((e) => `Ya se apuntó en la lista de espera como ${e.kind === "chofer" ? "chofer" : "pasajero"}${e.encargado ? " (quiere ser el encargado)" : ""} en ${e.municipio}, ${estadoById(e.estado)?.label || e.estado}.`);
+}
+
 // Lo que el asistente puede saber de quien escribe: nombre, municipio y sus
 // últimos viajes (para contestar "¿por qué me cobraron…?"). Nada de teléfonos.
 async function userContext(user) {
@@ -81,7 +98,8 @@ async function userContext(user) {
   ).all(user.id);
   const lines = [
     `Es ${user.type === "chofer" ? `chofer (${user.vehicle_type === "taxi" ? "taxi" : user.vehicle_type || "mototaxi"})` : "pasajero"}.`,
-    `Nombre: ${String(user.name || "").split(/\s+/)[0] || "sin nombre"}. Municipio: ${cityLabel(user.city)}.`,
+    `Nombre: ${String(user.name || "").split(/\s+/)[0] || "sin nombre"}. Municipio: ${await municipioDe(user, rides)}.`,
+    ...(await esperaLines(user.phone)),
   ];
   if (rides.length) {
     lines.push("Últimos viajes (hora UTC):");
@@ -334,6 +352,7 @@ router.post("/admin/support/:id/resolve", checkAdminPin, ownerOnly, async (req, 
 
 // WhatsApp del 7972 (ver whatsappSupport.js): usa estas mismas piezas, así
 // sus pláticas salen en la misma pestaña Soporte.
-router.use(whatsapp.createRouter({ threadFor, messagesOf, addMessage, handOff, userContext }));
+router.use(whatsapp.createRouter({ threadFor, messagesOf, addMessage, handOff, userContext, esperaLines }));
 
 module.exports = router;
+module.exports.userContext = userContext; // tools/test-asistente.js

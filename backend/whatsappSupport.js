@@ -194,6 +194,7 @@ function createRouter(support) {
       lines.push(await support.userContext(account));
     } else {
       lines.push("No tiene cuenta en la app con este número (puede usar otro número, o ser alguien nuevo). Municipio: no se sabe.");
+      lines.push(...(await support.esperaLines(contact.phone)));
     }
     return lines.join("\n");
   }
