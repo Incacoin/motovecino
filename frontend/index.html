@@ -109,11 +109,12 @@ button{font:inherit;color:inherit}
 .portada .btn.verde::after{display:none}
 .acciones{display:flex;flex-wrap:wrap;gap:12px;margin-top:32px}
 @media (max-width:520px){.acciones .btn{flex:1 1 100%}}
-/* Celular bajito: los botones van antes de la foto para que se vean sin bajar */
-@media (max-width:899px) and (max-height:739px){
-  .portada .acciones{position:static;order:1;margin-top:20px}
-  .foto{order:2;height:82vw}
-  .foto img{top:-18vw}
+/* Celular bajito: los botones van antes de la foto para que se vean sin bajar.
+   La clase se pone al abrir (no con max-height): si no, los botones brincan cuando se esconde la barra del navegador */
+@media (max-width:599px){
+  .bajito .portada .acciones{position:static;order:1;margin-top:20px}
+  .bajito .foto{order:2;height:82vw}
+  .bajito .foto img{top:-18vw}
 }
 /* Tableta o celular acostado */
 @media (min-width:600px) and (max-width:899px){
@@ -434,7 +435,8 @@ footer .wrap{display:grid;gap:26px}
   .ent,.js .rev{opacity:1!important;transform:none!important}
 }
 </style>
-<script>document.documentElement.classList.add('js')</script>
+<script>document.documentElement.classList.add('js');
+(function(){var a=0;function m(){if(innerWidth===a)return;a=innerWidth;document.documentElement.classList.toggle('bajito',innerHeight<740)}m();addEventListener('resize',m)})()</script>
 </head>
 <body>
 
