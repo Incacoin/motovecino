@@ -9,9 +9,10 @@ const bot = require("../supportBot");
 const push = require("../push");
 const { isRateLimited, recordFailedAttempt, clearAttempts, RATE_LIMIT_MESSAGE } = require("../pinRateLimit");
 const { checkAdminPin } = require("./admin");
-const { CITIES, DEFAULT_CITY_ID } = require("../cities");
+const { CITIES } = require("../cities");
 const { estadoById } = require("../estados");
 const whatsapp = require("../whatsappSupport");
+const lugares = require("../nuevosLugares");
 const cityLabel = (id) => { const c = CITIES.find((x) => x.id === (id || "tekax")); return c ? c.label : (id === "progreso" ? "Progreso" : String(id)); };
 
 const router = express.Router();
@@ -61,9 +62,10 @@ async function messagesOf(threadId, limit = 80) {
 }
 
 // media: { url, type } — foto/audio/video que llegó por WhatsApp (ver whatsappSupport.js).
-async function addMessage(threadId, sender, text, media = null) {
-  await db.prepare("INSERT INTO support_messages (thread_id, sender, text, media_url, media_type) VALUES (?, ?, ?, ?, ?)")
-    .run(threadId, sender, text, media ? media.url : null, media ? media.type : null);
+// tema: ver nuevosLugares.js.
+async function addMessage(threadId, sender, text, media = null, tema = null) {
+  await db.prepare("INSERT INTO support_messages (thread_id, sender, text, media_url, media_type, tema) VALUES (?, ?, ?, ?, ?, ?)")
+    .run(threadId, sender, text, media ? media.url : null, media ? media.type : null, tema);
   await db.prepare("UPDATE support_threads SET updated_at = datetime('now') WHERE id = ?").run(threadId);
 }
 
@@ -74,14 +76,10 @@ async function handOff(thread, reason) {
 
 // Quien no ha dado su ubicación, o la dio fuera de los municipios abiertos, trae
 // el municipio de relleno (Tekax): al asistente se le dice lo que sí se sabe.
-async function municipioDe(user, rides) {
-  if (user.type === "chofer" || user.city !== DEFAULT_CITY_ID || rides.length) return cityLabel(user.city);
-  // Igual que fueraSql (admin.js): quien ya agendó o le compró a un negocio sí es de aquí.
-  const r = await db.prepare(`SELECT city_located, estado,
-      (SELECT COUNT(*) FROM ride_bookings WHERE rider_id = riders.id) + (SELECT COUNT(*) FROM business_orders WHERE rider_id = riders.id) AS usos
-    FROM riders WHERE id = ?`).get(user.id);
-  if (!r || r.city_located || Number(r.usos)) return cityLabel(user.city);
-  const e = estadoById(r.estado);
+async function municipioDe(user) {
+  const fuera = await lugares.sinMunicipio(user);
+  if (!fuera) return cityLabel(user.city);
+  const e = fuera.estado;
   return e ? `todavía no estamos en el suyo (abrió la app en ${e.label}; no se sabe en qué municipio)` : "no se sabe";
 }
 
@@ -101,7 +99,7 @@ async function userContext(user) {
   ).all(user.id);
   const lines = [
     `Es ${user.type === "chofer" ? `chofer (${user.vehicle_type === "taxi" ? "taxi" : user.vehicle_type || "mototaxi"})` : "pasajero"}.`,
-    `Nombre: ${String(user.name || "").split(/\s+/)[0] || "sin nombre"}. Municipio: ${await municipioDe(user, rides)}.`,
+    `Nombre: ${String(user.name || "").split(/\s+/)[0] || "sin nombre"}. Municipio: ${await municipioDe(user)}.`,
     ...(await esperaLines(user.phone)),
   ];
   if (rides.length) {
@@ -120,8 +118,8 @@ async function userContext(user) {
 function notifyOwner(user, thread, text) {
   const who = `${String(user.name || "").split(/\s+/)[0] || "Alguien"} (${user.type})`;
   push.notifySupport("admin", 0, {
-    kind: "admin", tag: `ayuda-${thread.id}`, url: "/admin.html#soporte",
-    title: `💬 ${who} te escribió en Ayuda`, body: text.slice(0, 140),
+    kind: "admin", tag: `ayuda-${thread.id}`, url: thread.tema === "lugar" ? "/admin.html#fuera" : "/admin.html#soporte",
+    title: thread.tema === "lugar" ? `📍 ${who} pregunta por ${thread.lugar || "un lugar nuevo"}` : `💬 ${who} te escribió en Ayuda`, body: text.slice(0, 140),
   }).catch((e) => console.warn("[ayuda] aviso al dueño:", e.message));
 }
 
@@ -140,6 +138,9 @@ router.post("/support/chat", async (req, res) => {
       "SELECT COUNT(*) AS n FROM support_messages WHERE thread_id = ? AND sender = 'usuario' AND created_at >= datetime('now', '-1 days')"
     ).get(thread.id);
     if (Number(day.n) >= USER_DAY_LIMIT) return res.status(429).json({ error: "Ya mandaste muchos mensajes hoy. Te contestamos aquí en cuanto podamos." });
+    thread = await lugares.clasificar(thread, { account: user, phone: user.phone, text });
+    const esLugar = thread.tema === "lugar";
+    if (esLugar && thread.mode !== "humano" && bot.enabled() && !(await lugares.cupo(thread.id)).ok) return res.status(429).json({ error: lugares.TEXTO_LIMITE });
     await addMessage(thread.id, "usuario", text);
     if (thread.mode === "humano") {
       await db.prepare("UPDATE support_threads SET needs_human = 1 WHERE id = ?").run(thread.id);
@@ -149,8 +150,8 @@ router.post("/support/chat", async (req, res) => {
       await handOff(thread, "Asistente apagado");
     } else {
       const history = (await messagesOf(thread.id, HISTORY_FOR_BOT)).map((m) => ({ sender: m.sender, text: m.text }));
-      const answer = await bot.reply(history, await userContext(user));
-      await addMessage(thread.id, "asistente", answer.text);
+      const answer = await bot.reply(history, [await userContext(user), ...lugares.contexto(thread)].join("\n"));
+      await addMessage(thread.id, "asistente", answer.text, null, esLugar ? "lugar" : null);
       if (answer.handoff) await handOff(thread, answer.reason);
     }
     thread = await threadFor(user);
@@ -229,21 +230,29 @@ router.post("/admin/support/push/subscribe", checkAdminPin, ownerOnly, async (re
 });
 
 router.post("/admin/support/list", checkAdminPin, ownerOnly, async (req, res) => {
-  const threads = await db.prepare(
+  // Aparte: las preguntas de lugares nuevos (nuevosLugares.js) no se mezclan con Soporte.
+  const [threads, nuevos] = await Promise.all([listThreads("<>"), listThreads("=")]);
+  const waiting = (l) => l.filter((t) => t.waiting).length;
+  res.json({ bot: bot.enabled(), waiting: waiting(threads), threads, lugares: { waiting: waiting(nuevos), threads: nuevos, porPersona: lugares.POR_PERSONA, porDia: lugares.ENTRE_TODOS } });
+});
+
+// op: "=" solo lugares nuevos; "<>" todo lo demás.
+async function listThreads(op) {
+  const rows = await db.prepare(
     `SELECT t.*, (SELECT COUNT(*) FROM support_messages m WHERE m.thread_id = t.id) AS total
-     FROM support_threads t ORDER BY t.needs_human DESC, t.updated_at DESC LIMIT 60`
+     FROM support_threads t WHERE COALESCE(t.tema, '') ${op} 'lugar' ORDER BY t.needs_human DESC, t.updated_at DESC LIMIT 60`
   ).all();
   const out = [];
-  for (const t of threads) {
+  for (const t of rows) {
     if (!Number(t.total)) continue;
     const last = await db.prepare("SELECT sender, text, created_at FROM support_messages WHERE thread_id = ? ORDER BY id DESC LIMIT 1").get(t.id);
     out.push({
-      id: t.id, mode: t.mode, waiting: !!t.needs_human, reason: t.handoff_reason, updated_at: t.updated_at,
+      id: t.id, mode: t.mode, waiting: !!t.needs_human, reason: t.handoff_reason, lugar: t.lugar, updated_at: t.updated_at,
       user: await userOf(t), last: last ? { sender: last.sender, text: last.text.slice(0, 100), created_at: last.created_at } : null,
     });
   }
-  res.json({ bot: bot.enabled(), waiting: out.filter((t) => t.waiting).length, threads: out });
-});
+  return out;
+}
 
 async function adminThread(id, res) {
   const t = await db.prepare("SELECT * FROM support_threads WHERE id = ?").get(id);
@@ -300,7 +309,7 @@ async function rideOf(t, user) {
 }
 async function adminView(t) {
   const user = await userOf(t);
-  return { id: t.id, mode: t.mode, waiting: !!t.needs_human, reason: t.handoff_reason, user, ride: await rideOf(t, user), messages: await messagesOf(t.id, 200) };
+  return { id: t.id, mode: t.mode, waiting: !!t.needs_human, reason: t.handoff_reason, tema: t.tema, lugar: t.lugar, user, ride: await rideOf(t, user), messages: await messagesOf(t.id, 200) };
 }
 
 router.post("/admin/support/:id", checkAdminPin, ownerOnly, async (req, res) => {
@@ -350,6 +359,14 @@ router.post("/admin/support/:id/resolve", checkAdminPin, ownerOnly, async (req, 
   const t = await adminThread(req.params.id, res);
   if (!t) return;
   await db.prepare("UPDATE support_threads SET mode = 'bot', needs_human = 0, handoff_reason = NULL WHERE id = ?").run(t.id);
+  res.json(await adminView(await adminThread(t.id, res)));
+});
+
+// Pasarla a mano de Soporte a lugares nuevos, o al revés.
+router.post("/admin/support/:id/tema", checkAdminPin, ownerOnly, async (req, res) => {
+  const t = await adminThread(req.params.id, res);
+  if (!t) return;
+  await db.prepare("UPDATE support_threads SET tema = ?, tema_at = datetime('now') WHERE id = ?").run(req.body.tema === "lugar" ? "lugar" : "soporte", t.id);
   res.json(await adminView(await adminThread(t.id, res)));
 });
 

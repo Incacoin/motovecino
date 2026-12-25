@@ -20,6 +20,7 @@ const express = require("express");
 const db = require("./db");
 const bot = require("./supportBot");
 const push = require("./push");
+const lugares = require("./nuevosLugares");
 
 const WEBHOOK_PATH = "/api/whatsapp/incoming";
 const DEFAULT_WEBHOOK_URL = "https://motovecinoapp.com" + WEBHOOK_PATH;
@@ -202,8 +203,8 @@ function createRouter(support) {
   function notifyOwner(contact, thread, text) {
     const who = contact.profile_name || contact.phone;
     push.notifySupport("admin", 0, {
-      kind: "admin", tag: `ayuda-${thread.id}`, url: "/admin.html#soporte",
-      title: `💬 ${who} te escribió por WhatsApp`, body: text.slice(0, 140),
+      kind: "admin", tag: `ayuda-${thread.id}`, url: thread.tema === "lugar" ? "/admin.html#fuera" : "/admin.html#soporte",
+      title: thread.tema === "lugar" ? `📍 ${who} pregunta por ${thread.lugar || "un lugar nuevo"}` : `💬 ${who} te escribió por WhatsApp`, body: text.slice(0, 140),
     }).catch((e) => console.warn("[whatsapp] aviso al dueño:", e.message));
   }
 
@@ -212,8 +213,18 @@ function createRouter(support) {
     if (!thread || thread.mode === "humano") return;
     const history = (await support.messagesOf(thread.id, HISTORY_FOR_BOT)).map((m) => ({ sender: m.sender, text: m.text }));
     if (!history.length || history[history.length - 1].sender !== "usuario") return; // ya se contestó
+    const esLugar = thread.tema === "lugar";
+    if (esLugar) {
+      const c = await lugares.cupo(thread.id);
+      if (!c.ok) {
+        // Se le avisa una vez al día; lo demás queda guardado en el panel.
+        if (c.avisado) return;
+        await support.addMessage(thread.id, "asistente", lugares.TEXTO_LIMITE, null, "limite");
+        return sendText(contact.wa_from, lugares.TEXTO_LIMITE);
+      }
+    }
     const account = await accountOf(contact.phone);
-    const res = await bot.reply(history, await contextFor(contact, account), { channel: "whatsapp" });
+    const res = await bot.reply(history, [await contextFor(contact, account), ...lugares.contexto(thread)].join("\n"), { channel: "whatsapp" });
     try {
       await sendText(contact.wa_from, res.text);
     } catch (e) {
@@ -222,7 +233,7 @@ function createRouter(support) {
       notifyOwner(contact, thread, history[history.length - 1].text);
       return;
     }
-    await support.addMessage(thread.id, "asistente", res.text);
+    await support.addMessage(thread.id, "asistente", res.text, null, esLugar ? "lugar" : null);
     console.log(`[whatsapp] contestado a …${contact.phone.slice(-4)}${res.handoff ? " (pasa al equipo)" : ""}`);
     if (res.handoff) {
       await support.handOff(thread, res.reason);
@@ -267,11 +278,12 @@ function createRouter(support) {
 
       console.log(`[whatsapp] mensaje recibido de …${phone.slice(-4)}`);
       const contact = await contactFor(waFrom, phone, b.ProfileName);
-      const thread = await support.threadFor({ type: "whatsapp", id: contact.id });
+      let thread = await support.threadFor({ type: "whatsapp", id: contact.id });
       const day = await db.prepare(
         "SELECT COUNT(*) AS n FROM support_messages WHERE thread_id = ? AND sender = 'usuario' AND created_at >= datetime('now', '-1 days')"
       ).get(thread.id);
       if (Number(day.n) >= USER_DAY_LIMIT) return; // ya no se guarda ni se contesta (cuesta)
+      thread = await lugares.clasificar(thread, { account: await accountOf(phone), phone, text });
       await support.addMessage(thread.id, "usuario", text, mediaOf(b));
 
       if (thread.mode === "humano") {

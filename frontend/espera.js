@@ -74,6 +74,8 @@
   #espOverlay .esp-send { display: block; width: 100%; min-height: 52px; margin-top: 10px; padding: 12px; border: 1.5px solid #15803d; border-radius: 14px; background: #15803d; color: #fff; font: 800 16px Inter, sans-serif; text-align: center; text-decoration: none; cursor: pointer; }
   #espOverlay .esp-send.alt { background: none; color: inherit; border-color: var(--e-line); }
   #espOverlay .esp-send:disabled { opacity: .55; }
+  #espOverlay .esp-duda { display: block; margin-top: 6px; padding: 13px 8px; font-size: 15px; text-align: center; text-decoration: none; color: var(--e-dim); }
+  #espOverlay .esp-duda b { color: var(--e-gr); text-decoration: underline; }
   #espOverlay .esp-legal { font-size: 12px; } #espOverlay .esp-legal a { color: inherit; }
   #espOverlay ol { margin: 8px 0 6px; padding: 0; list-style: none; counter-reset: e; }
   #espOverlay ol li { position: relative; padding: 11px 0 11px 44px; border-bottom: 1px solid var(--e-line); font-size: 15px; line-height: 1.4; counter-increment: e; }
@@ -225,6 +227,10 @@
     form(estado, m, meta, kind);
   }
 
+  // Dudas por WhatsApp: contesta el asistente. backend/nuevosLugares.js reconoce
+  // este texto: si se cambia aquí, cambiarlo allá.
+  const dudas = (estado, m) => `<a class="esp-duda" target="_blank" rel="noopener" href="https://wa.me/529971407972?text=${encodeURIComponent(`Hola, soy de ${m.name}, ${estado.label}. Quiero saber cómo llega MotoVecino a mi ${lugar(estado)}.`)}">¿Tienes dudas? <b>Pregunta por WhatsApp</b></a>`;
+
   const barra = (m, meta) => `<div class="esp-num">${m.choferes >= meta.abrir ? `Ya se apuntaron ${meta.abrir} choferes` : `${m.choferes} de ${meta.abrir} choferes`}</div>
     <div class="esp-bar"><i style="width:${Math.min(100, (m.choferes / meta.abrir) * 100)}%"></i></div>`;
 
@@ -240,7 +246,7 @@
     }[m.status];
     body.innerHTML = `${m.choferes ? "" : tag(m, meta)}<p>${esc(txt)}</p>${m.choferes ? barra(m, meta) : ""}
       ${m.status === "servicio" ? "" : `<button type="button" class="esp-send" data-k="pasajero">${m.registro ? "Avísenme cuando haya choferes" : "Quiero que llegue aquí"}</button>`}
-      <button type="button" class="esp-send alt" data-k="chofer">Quiero ser chofer</button>`;
+      <button type="button" class="esp-send alt" data-k="chofer">Quiero ser chofer</button>${m.choferes === null ? "" : dudas(estado, m)}`;
     body.querySelectorAll("[data-k]").forEach((b) => b.addEventListener("click", () => {
       if (b.dataset.k === "pasajero") return form(estado, m, meta, "pasajero");
       if (m.registro) { // el alta ya está abierta: el registro de siempre
@@ -267,6 +273,7 @@
       </ol>
       ${m.choferes ? barra(m, meta) : ""}
       <button type="button" class="esp-send">Entiendo, quiero apuntarme</button>
+      ${dudas(estado, m)}
       <p class="esp-legal">Apuntarte no te compromete a nada. MotoVecino confirma con el encargado antes de abrir.</p>`;
     body.querySelector(".esp-send").addEventListener("click", () => form(estado, m, meta, "chofer"));
   }

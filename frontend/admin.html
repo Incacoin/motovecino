@@ -583,6 +583,7 @@
   .sup-item:last-child { border-bottom: 0; }
   .sup-item .sup-who { font-weight: 700; }
   .sup-item .sup-last { color: var(--text-dim); font-size: 13px; margin-top: 2px; }
+  .tab-panel.sup-open > .section-card:not(#supportThreadCard) { display: none; }
   .sup-tag { display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: rgba(127,127,127,.15); margin-left: 6px; }
   .sup-tag.wait { background: #ef4444; color: #fff; }
   .sup-msgs { display: flex; flex-direction: column; gap: 6px; max-height: 55vh; overflow-y: auto; padding: 8px 0; }
@@ -874,7 +875,7 @@
     <div class="drawer-grp">Personas</div>
     <button id="tabBtn-choferes" class="drawer-row" onclick="switchTab('choferes')"><span class="row-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M16 4.5a3 3 0 0 1 0 6M18 14c2 .6 3.5 2.8 3.5 6"/></svg></span>Choferes<span class="nav-count" id="navCount-choferes"></span></button>
     <button id="tabBtn-pasajeros" class="drawer-row" onclick="switchTab('pasajeros')"><span class="row-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="7" r="3.5"/><path d="M5 21c0-3.9 3.1-7 7-7s7 3.1 7 7"/></svg></span>Pasajeros</button>
-    <button id="tabBtn-fuera" class="drawer-row" style="display:none" onclick="switchTab('fuera')"><span class="row-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.4"/></svg></span>Fuera de zona</button>
+    <button id="tabBtn-fuera" class="drawer-row" style="display:none" onclick="switchTab('fuera')"><span class="row-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.4"/></svg></span>Fuera de zona<span class="nav-count" id="navCount-fuera"></span></button>
     <button id="tabBtn-negocios" class="drawer-row" onclick="switchTab('negocios')"><span class="row-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l1.5-5h15L21 9"/><path d="M4 9v11h16V9"/><path d="M3 9h18"/><path d="M9 20v-6h6v6"/></svg></span>Negocios</button>
     <div class="drawer-grp owner-only">Crecimiento</div>
     <button id="tabBtn-premios" class="drawer-row" onclick="switchTab('premios')"><span class="row-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8 21h8M9 17h6"/></svg></span>Premios e invitaciones<span class="nav-count" id="navCount-premios"></span></button>
@@ -1186,6 +1187,11 @@
 
   <div id="tabPanel-fuera" class="tab-panel">
   <div class="section-card">
+  <h1>Preguntas de nuevos lugares</h1>
+  <p class="section-hint" id="lugaresHint"></p>
+  <div id="lugaresList" class="ago">Cargando…</div>
+  </div>
+  <div class="section-card">
   <h1>Municipios más cerca de abrir</h1>
   <p class="section-hint" id="mpiosHint">Al completar el grupo de choferes, habla con el encargado y decide tú si se abre. Nada se abre solo.</p>
   <div class="table-wrap">
@@ -1331,6 +1337,7 @@
   <div style="margin-top:10px;display:flex;gap:10px;flex-wrap:wrap;">
     <button class="btn-sm" onclick="replySupport()">Enviar respuesta</button>
     <button class="btn-sm" id="supportResolveBtn" onclick="resolveSupport()">Resuelto (vuelve el asistente)</button>
+    <button class="btn-sm" id="supportMoveBtn" onclick="moveSupport()"></button>
   </div>
   <p class="section-hint" style="margin-top:8px;">Tu respuesta sale como "Equipo MotoVecino". Si la persona activó los avisos le llega al celular; si no, la ve al abrir Ayuda.</p>
   <p class="section-hint" id="supportMsg" style="margin-top:4px;"></p>
@@ -1912,18 +1919,26 @@ async function loadSupport() {
   badge.textContent = d.waiting;
   badge.style.display = d.waiting ? "inline-flex" : "none";
   todoState.support = d.waiting || 0;
+  todoState.lugares = d.lugares.waiting;
   renderTodo();
   document.getElementById("supportResolveBtn").textContent = d.bot ? "Resuelto (vuelve el asistente)" : "Resuelto";
   refreshSupportPush();
   document.getElementById("supportHint").innerHTML = d.bot
     ? 'Pláticas de "Ayuda" y del WhatsApp 7972. Contesta el Asistente MotoVecino; las que dicen <b>Espera respuesta</b> son para ti.'
     : '<b>Contestas tú:</b> el asistente automático está apagado, así que todas las pláticas de Ayuda te llegan a ti.';
-  const list = document.getElementById("supportList");
-  list.classList.toggle("ago", !d.threads.length);
-  list.innerHTML = d.threads.length ? d.threads.map((t) => `
-    <div class="sup-item" onclick="openSupportThread(${t.id})">
+  document.getElementById("lugaresHint").textContent = d.bot
+    ? `Gente de municipios donde todavía no estamos. Contesta el Asistente: hasta ${d.lugares.porPersona} respuestas al día por persona y ${d.lugares.porDia} entre todos.`
+    : "Gente de municipios donde todavía no estamos. Contestas tú: el asistente está apagado.";
+  renderSupportList("supportList", d.threads, "soporte");
+  renderSupportList("lugaresList", d.lugares.threads, "fuera");
+}
+function renderSupportList(id, threads, panel) {
+  const list = document.getElementById(id);
+  list.classList.toggle("ago", !threads.length);
+  list.innerHTML = threads.length ? threads.map((t) => `
+    <div class="sup-item" onclick="openSupportThread(${t.id}, '${panel}')">
       <div>
-        <div class="sup-who">${escapeHtml(t.user.name || "Sin nombre")}<span class="sup-tag">${SUPPORT_TYPE[t.user.type] || escapeHtml(t.user.type)}</span>${t.waiting ? '<span class="sup-tag wait">Espera respuesta</span>' : ""}</div>
+        <div class="sup-who">${escapeHtml(t.user.name || "Sin nombre")}<span class="sup-tag">${SUPPORT_TYPE[t.user.type] || escapeHtml(t.user.type)}</span>${panel === "fuera" && t.lugar ? `<span class="sup-tag">${escapeHtml(t.lugar)}</span>` : ""}${t.waiting ? '<span class="sup-tag wait">Espera respuesta</span>' : ""}</div>
         <div class="sup-last">${t.last ? escapeHtml((t.last.sender === "usuario" ? "" : t.last.sender === "equipo" ? "Tú: " : "Asistente: ") + t.last.text) : ""}</div>
         ${t.waiting && t.reason ? `<div class="sup-last"><b>Motivo:</b> ${escapeHtml(t.reason)}</div>` : ""}
       </div>
@@ -1965,10 +1980,18 @@ async function enableSupportPush() {
   }
   refreshSupportPush();
 }
+let supportOpenTema = null;
+async function moveSupport() {
+  if (!supportOpenId) return;
+  try { await supportPost(`/${supportOpenId}/tema`, { tema: supportOpenTema === "lugar" ? "soporte" : "lugar" }); closeSupportThread(); }
+  catch (e) { document.getElementById("supportMsg").textContent = e.message; }
+}
 function renderSupportThread(t) {
   const u = t.user;
+  supportOpenTema = t.tema;
+  document.getElementById("supportMoveBtn").textContent = t.tema === "lugar" ? "Pasar a Soporte" : "Pasar a nuevos lugares";
   document.getElementById("supportThreadTitle").textContent = `${u.name || "Sin nombre"} · ${SUPPORT_TYPE[u.type] || u.type}`;
-  document.getElementById("supportThreadInfo").innerHTML = `${u.phone ? `Tel. ${escapeHtml(u.phone)} · ` : ""}${escapeHtml(u.city || "")}` +
+  document.getElementById("supportThreadInfo").innerHTML = (t.tema === "lugar" && t.lugar ? `Pregunta por <b>${escapeHtml(t.lugar)}</b><br>` : "") + `${u.phone ? `Tel. ${escapeHtml(u.phone)} · ` : ""}${escapeHtml(u.city || "")}` +
     (u.account ? `${u.city ? " · " : ""}${escapeHtml(u.account)}` : "") +
     (u.type === "whatsapp" ? "<br>Tu respuesta le llega por WhatsApp (997 140 7972), solo si te escribió en las últimas 24 h." : "") +
     (t.mode === "humano" ? " · <b>La atiendes tú</b> (el asistente no contesta)" : " · Contesta el asistente") +
@@ -2037,10 +2060,15 @@ async function loadSupportMedia(el) {
       : `<video controls src="${url}"></video>`;
   } catch { el.textContent = "No se pudo abrir el archivo."; }
 }
-async function openSupportThread(id) {
+// panel: dónde se abre la plática, "soporte" o "fuera" (nuevos lugares).
+async function openSupportThread(id, panel = "soporte") {
   supportOpenId = id;
-  document.getElementById("supportListCard").style.display = "none";
-  document.getElementById("supportThreadCard").style.display = "";
+  document.querySelectorAll(".sup-open").forEach((p) => p.classList.remove("sup-open"));
+  const box = document.getElementById(`tabPanel-${panel}`), card = document.getElementById("supportThreadCard");
+  box.appendChild(card);
+  box.classList.add("sup-open");
+  card.style.display = "";
+  document.getElementById("supportReply").value = "";
   document.getElementById("supportMsgs").innerHTML = '<div class="ago">Cargando…</div>';
   document.getElementById("supportMsg").textContent = "";
   try { renderSupportThread(await supportPost(`/${id}`)); } catch (e) { document.getElementById("supportMsg").textContent = e.message; }
@@ -2048,7 +2076,7 @@ async function openSupportThread(id) {
 function closeSupportThread() {
   supportOpenId = null;
   document.getElementById("supportThreadCard").style.display = "none";
-  document.getElementById("supportListCard").style.display = "";
+  document.querySelectorAll(".sup-open").forEach((p) => p.classList.remove("sup-open"));
   loadSupport();
 }
 async function replySupport() {
@@ -3340,8 +3368,8 @@ async function login(withSavedToken) {
   let savedTab = "resumen";
   try { savedTab = localStorage.getItem("motoyaAdminTab") || "resumen"; } catch {}
   // Al tocar el aviso "Te escribieron en Ayuda" se abre admin.html#soporte.
-  if (location.hash === "#soporte" && adminRoleNow === "tekax") {
-    savedTab = "soporte";
+  if ((location.hash === "#soporte" || location.hash === "#fuera") && adminRoleNow === "tekax") {
+    savedTab = location.hash.slice(1);
     history.replaceState(null, "", location.pathname + location.search);
   }
   switchTab(savedTab);
@@ -4876,7 +4904,7 @@ function renderMoney() {
 // ---- Inicio › «Por hacer» (28-nov-2026) ----
 // Junta en un solo lugar lo que ya avisaba cada pestaña. Cada número sale de
 // lo que ya carga el panel (no hay rutas nuevas en el servidor).
-const todoState = { apps: 0, alerts: 0, support: 0, promoOwed: 0, promoCount: 0, courtesyOwed: 0, courtesyCount: 0 };
+const todoState = { apps: 0, alerts: 0, support: 0, lugares: 0, promoOwed: 0, promoCount: 0, courtesyOwed: 0, courtesyCount: 0 };
 function goTo(tab, sub) {
   switchTab(tab);
   if (sub) setSubTab(tab, sub);
@@ -4898,6 +4926,7 @@ function renderTodo() {
   if (todoState.apps) items.push(["Solicitudes", `${pl(todoState.apps, "persona quiere", "personas quieren")} ser chofer`, "Revisar", "goTo('choferes','solicitudes')"]);
   if (todoState.alerts) items.push(["Alertas", `${pl(todoState.alerts, "alerta nueva", "alertas nuevas")} de cancelaciones o pasajeros que no llegaron`, "Ver", "goTo('alertas')"]);
   if (todoState.support && adminRoleNow === "tekax") items.push(["Soporte", `${pl(todoState.support, "plática espera", "pláticas esperan")} tu respuesta`, "Responder", "goTo('soporte')"]);
+  if (todoState.lugares && adminRoleNow === "tekax") items.push(["Nuevos lugares", `${pl(todoState.lugares, "plática espera", "pláticas esperan")} tu respuesta`, "Responder", "goTo('fuera')"]);
   if (owner && todoState.promoOwed) items.push(["Promotores", `Pagar <b>$${todoState.promoOwed}</b> a ${pl(todoState.promoCount, "promotor", "promotores")}`, "Pagar", "goTo('premios','promotores')"]);
   if (owner && todoState.courtesyOwed) items.push(["Cortesías", `Pagar <b>$${todoState.courtesyOwed}</b> de ${pl(todoState.courtesyCount, "viaje cortesía", "viajes cortesía")}`, "Pagar", "goTo('premios','cortesias')"]);
   if (owing.length) items.push(["Cuotas", `${pl(owing.length, "chofer debe", "choferes deben")} cuotas · <b>$${owingSum}</b> en total`, "Cobrar", "goTo('dinero')"]);
@@ -4909,6 +4938,7 @@ function renderTodo() {
   setNavCount("navCount-resumen", items.length);
   setNavCount("navCount-choferes", todoState.apps);
   setNavCount("navCount-alertas", todoState.alerts);
+  setNavCount("navCount-fuera", todoState.lugares);
   setNavCount("navCount-premios", owner ? todoState.promoCount + todoState.courtesyCount : 0);
   setNavCount("subCount-solicitudes", todoState.apps);
   setNavCount("subCount-promotores", owner ? todoState.promoCount : 0);

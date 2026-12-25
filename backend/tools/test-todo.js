@@ -24,6 +24,7 @@ const TESTS = [
   ["municipio-una-vez", []],
   ["estados", ["ADMIN_PIN", "DATABASE_URL"]],
   ["asistente", ["DATABASE_URL"]],
+  ["nuevos-lugares", ["DATABASE_URL"]],
   ["sesion", []],
   ["google", ["DATABASE_URL", "GOOGLE_CLIENT_ID", "GOOGLE_CERTS_URL"]],
   ["clave", []],
