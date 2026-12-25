@@ -990,14 +990,15 @@ function toggleRiderTheme() {
   #form .brand #cityLabel { font-family: var(--mvx-mono); font-weight: 400 !important; letter-spacing: .3em !important; font-size: 11.5px !important; }
   html[data-theme="dark"] #form .brand #cityLabel { color: #34d399 !important; }
   #form .entry-title { font-weight: 300; font-size: 27px; letter-spacing: -0.02em; }
-  #form .entry-sub { font-family: var(--mvx-mono); font-size: 11px; letter-spacing: .12em; text-transform: uppercase; margin-top: -6px; }
   /* Entrada con foto (25-dic-2026): mototaxi y taxi arriba, logo y municipio encima.
      Sin la clase con-foto queda la entrada de antes, con dibujos (comisarías: ahí no hay taxi). */
   .entry-foto { display: contents; }
   .entry-foto-img { display: none; }
   /* --sat: lo que ocupa la hora y la cámara en iPhone con la app instalada (la pone el script de #form). */
-  #form.con-foto { --sat: env(safe-area-inset-top, 0px); --alto: clamp(230px, min(82vw, 100svh - 520px - var(--sat)), 360px); padding-top: 0 !important; justify-content: flex-start !important; }
-  #form.con-foto .mvx-grid, #form.con-foto .mvx-clock, #form.con-foto .entry-veh, #form.con-foto .entry-sub, #form.con-foto .maya-motif { display: none; }
+  #form.con-foto { --sat: env(safe-area-inset-top, 0px); --alto: clamp(230px, min(82vw, 100svh - 544px - var(--sat)), 360px); padding-top: 0 !important; justify-content: flex-start !important; }
+  #form.con-foto .mvx-grid, #form.con-foto .mvx-clock, #form.con-foto .entry-veh, #form.con-foto .maya-motif { display: none; }
+  /* Donde no hay servicio (tarjeta de lista de espera) no se anuncian viajes ni domicilios. */
+  #form.con-foto:has(#espCard[style*="block"]) .entry-sub { display: none; }
   #form.con-foto .entry-foto { display: block; order: -1; position: relative; align-self: stretch; margin: 0 -24px;
     height: calc(300px + var(--sat)); height: calc(var(--alto) + var(--sat)); background: linear-gradient(#888c91, #888c91) top / 100% calc(var(--sat) + 1px) no-repeat; }
   @supports not (height: 1svh) { #form.con-foto { --alto: 300px; } }
@@ -1013,10 +1014,10 @@ function toggleRiderTheme() {
     letter-spacing: 0 !important; text-transform: none; color: #3b4842; }
   #form.con-foto #themeQuickBtn { top: calc(14px + var(--sat)); }
   /* Con el aviso de instalar o la lista de espera, foto más bajita para que «Continuar» no se vaya de la pantalla. */
-  #form.con-foto:has(#installBanner[style*="flex"]), #form.con-foto:has(#espCard[style*="block"]) { --alto: clamp(180px, min(82vw, 100svh - 640px - var(--sat)), 360px); }
+  #form.con-foto:has(#installBanner[style*="flex"]), #form.con-foto:has(#espCard[style*="block"]) { --alto: clamp(170px, min(82vw, 100svh - 664px - var(--sat)), 360px); }
   #form.con-foto #installBanner { position: static; width: min(340px, calc(100vw - 32px)); box-sizing: border-box; }
   /* Aviso «La ubicación está desactivada» (va fijo arriba): la foto baja para que no tape el logo. */
-  #locationBanner[style*="flex"] ~ #form.con-foto { padding-top: calc(68px + var(--sat)) !important; --alto: clamp(210px, min(82vw, 100svh - 588px - var(--sat)), 360px); }
+  #locationBanner[style*="flex"] ~ #form.con-foto { padding-top: calc(68px + var(--sat)) !important; --alto: clamp(210px, min(82vw, 100svh - 612px - var(--sat)), 360px); }
   #locationBanner[style*="flex"] ~ #form.con-foto #themeQuickBtn { top: calc(82px + var(--sat)); }
   #locationBanner[style*="flex"] ~ #form.con-foto .entry-foto { height: var(--alto); background: none; }
   #locationBanner[style*="flex"] ~ #form.con-foto .entry-foto-img { top: 0; height: 100%; }
@@ -1033,6 +1034,7 @@ function toggleRiderTheme() {
   /* Letras de la entrada (25-dic-2026): una sola familia, la misma del título de la página web. */
   #form, #form button, #form input, #form select { font-family: 'Hanken Grotesk', Inter, -apple-system, 'Segoe UI', Roboto, sans-serif; }
   #form .entry-title { font-weight: 600; font-size: min(29px, 7.6vw); letter-spacing: -0.03em; line-height: 1.1; }
+  #form .entry-sub { font-size: 15.5px; font-weight: 500; line-height: 1.3; margin-top: -8px; }
   #form .ref-toggle { font-size: 15px; font-weight: 600; text-underline-offset: 3px; }
   #form .entry-legal { font-size: 13px; }
   #form .pill-row .btn-sm { font-size: 14.5px; font-weight: 600 !important; white-space: nowrap; width: auto; flex: none; }
