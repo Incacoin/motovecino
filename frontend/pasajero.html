@@ -1769,9 +1769,10 @@ initInstallBanner();
 // la ciudad real de quien abre la app — así el link/QR compartido no queda
 // atado a un pueblo fijo, y cada quien ve el suyo (Tekax o Ticul) una vez
 // que la app confirma dónde está.
-function applyCityLabel(label) {
+// lugar = dónde está de verdad (911, compartir viaje, quejas), si el letrero dice otra cosa.
+function applyCityLabel(label, lugar) {
   if (!label) return;
-  resolvedCityLabel = label;
+  resolvedCityLabel = lugar || label;
   document.querySelectorAll("#cityLabel").forEach((el) => (el.textContent = " " + label));
   document.title = "MotoVecino " + label;
   const drawerCity = document.querySelector("#drawerCityLabel span");
@@ -1781,7 +1782,7 @@ function applyCityLabel(label) {
 // Fuera de donde hay servicio: su municipio si ya lo escogió, si no su estado.
 var estadoEntrada = null;
 function labelEstado() {
-  if (estadoEntrada) applyCityLabel(MVEspera.mpioDe(estadoEntrada.id) || estadoEntrada.label);
+  if (estadoEntrada) applyCityLabel(MVEspera.mpioDe(estadoEntrada.id) || estadoEntrada.label, estadoEntrada.label);
 }
 
 function showToast(msg) {
