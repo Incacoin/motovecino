@@ -28,7 +28,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="preload" as="image" href="/inicio/portada-mototaxi.webp" fetchpriority="high">
+<link rel="preload" as="image" href="/inicio/portada-mototaxi-taxi.webp" fetchpriority="high">
 <script type="importmap">{"imports":{"three":"/inicio/three.module.min.js"}}</script>
 <style>
 :root{
@@ -99,8 +99,8 @@ button{font:inherit;color:inherit}
 .portada h1{margin:26px 0 0;font-family:"Hanken Grotesk",Inter,system-ui,sans-serif;font-weight:300;letter-spacing:-.04em;line-height:1;font-size:clamp(40px,12.6vw,60px)}
 .portada h1 .l{display:block}
 .portada .bajada{margin:16px 0 0;font-size:17px;line-height:1.45;color:#37443d;max-width:34ch}
-.foto{position:relative;margin:0 -20px;height:128vw;height:max(128vw,calc(100svh - 300px));max-height:141vw;overflow:hidden;-webkit-mask-image:linear-gradient(transparent,#000 18%);mask-image:linear-gradient(transparent,#000 18%)}
-.foto img{position:absolute;left:0;top:-33vw;width:100%;max-width:none;height:auto}
+.foto{position:relative;margin:0 -20px;height:112vw;height:max(112vw,calc(100svh - 300px));max-height:148vw;overflow:hidden;-webkit-mask-image:linear-gradient(transparent,#000 18%);mask-image:linear-gradient(transparent,#000 18%)}
+.foto img{position:absolute;left:0;top:-3vw;width:100%;max-width:none;height:auto}
 .portada .acciones{position:absolute;left:20px;right:20px;bottom:24px;margin:0;gap:10px;align-items:center}
 .portada .btn.verde{color:#fff;background:#0f2a1b;box-shadow:0 14px 28px -12px rgba(15,42,27,.7)}
 .portada .btn.verde:hover{background:#173d28}
@@ -112,27 +112,27 @@ button{font:inherit;color:inherit}
 /* Celular bajito: los botones van antes de la foto para que se vean sin bajar */
 @media (max-width:899px) and (max-height:739px){
   .portada .acciones{position:static;order:1;margin-top:20px}
-  .foto{order:2;height:100vw}
-  .foto img{top:-39vw}
+  .foto{order:2;height:82vw}
+  .foto img{top:-18vw}
 }
 /* Tableta o celular acostado */
 @media (min-width:600px) and (max-width:899px){
   .portada .acciones{position:static;order:1;margin-top:24px}
-  .foto{order:2;margin:0 auto;width:520px;height:560px}
-  .foto img{top:-190px}
+  .foto{order:2;margin:0 auto;width:640px;max-width:100%;height:540px}
+  .foto img{top:-130px}
   .portada{background:linear-gradient(#eceeee,#a5a9ad 60%,#b3b8be)}
   .foto{-webkit-mask-image:linear-gradient(transparent,#000 14%,#000 88%,transparent),linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent);-webkit-mask-composite:source-in;mask-image:linear-gradient(transparent,#000 14%,#000 88%,transparent),linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent);mask-composite:intersect}
 }
 @media (min-width:900px){
-  .portada{--foto:clamp(470px,48vw,860px);height:clamp(600px,100vh,900px);height:clamp(600px,100svh,900px);
+  .portada{--foto:clamp(500px,53vw,980px);height:clamp(600px,100vh,900px);height:clamp(600px,min(100svh,68vw),900px);
     background:linear-gradient(90deg,#eceeee 0,#eceeee 22%,rgba(236,238,238,.86) 38%,rgba(236,238,238,.5) 52%,rgba(236,238,238,0) 66%),linear-gradient(#898e92,#9da1a5 35%,#a5a9ad 62%,#b3bac1)}
   .portada .wrap{position:static;height:100%;justify-content:center}
   .portada .txt,.portada .acciones{position:relative;z-index:1}
-  .portada h1{margin:0;font-size:clamp(56px,5.9vw,92px)}
+  .portada h1{margin:0;font-size:clamp(50px,5.3vw,78px)}
   .portada .bajada{margin-top:26px;font-size:clamp(18px,1.55vw,22px)}
   .portada .acciones{left:auto;right:auto;bottom:auto;margin-top:38px;max-width:min(480px,calc(100vw - var(--foto) - 50px))}
   .foto{position:absolute;right:0;top:0;bottom:0;margin:0;width:var(--foto);height:auto;max-height:none;-webkit-mask-image:linear-gradient(90deg,transparent,#000 9%);mask-image:linear-gradient(90deg,transparent,#000 9%)}
-  .foto img{top:50%;transform:translateY(-46%);height:max(109%,calc(var(--foto)*1.75));object-fit:cover;object-position:35% 50%}
+  .foto img{top:50%;transform:translateY(-42.5%);height:max(118%,calc(var(--foto)*1.523));object-fit:cover}
 }
 /* La barra sobre la portada clara */
 .barra:not(.fija){color:#14201a}
@@ -486,7 +486,7 @@ footer .wrap{display:grid;gap:26px}
         <h1><span class="l ent d1">Muévete,</span><span class="l ent d2">pide y vende.</span><span class="l ent d3">En una sola app.</span></h1>
         <p class="bajada ent d4">Mototaxi, motocarro, taxi y pedidos a los negocios de tu municipio.</p>
       </div>
-      <div class="foto"><img src="/inicio/portada-mototaxi.webp" alt="Mototaxi blanco con el logo de MotoVecino" width="768" height="1344" fetchpriority="high"></div>
+      <div class="foto"><img src="/inicio/portada-mototaxi-taxi.webp" alt="Mototaxi blanco con el logo de MotoVecino y un taxi blanco con franja verde" width="1080" height="1644" fetchpriority="high"></div>
       <div class="acciones">
         <a class="btn verde" id="btnPrincipal" href="/pasajero.html">Abrir MotoVecino</a>
         <a class="btn vidrio" id="btnSegundo" href="#historia">Ver cómo funciona</a>
