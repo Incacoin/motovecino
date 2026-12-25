@@ -1207,7 +1207,7 @@ function closeXmas() {
   <div class="brand"><span class="brand-icon"><img src="icons/logo-mark.svg" alt="" /></span>MotoVecino<span id="cityLabel"></span></div>
   <div class="entry-veh" id="entryVehRider"></div>
   <script>document.getElementById("entryVehRider").innerHTML = MVVeh.motoSide(112) + MVVeh.taxiSide(124);</script>
-  <div class="entry-title">Pide tu mototaxi</div>
+  <div class="entry-title">Pide tu mototaxi o taxi</div>
   <div class="entry-sub">Pasajes y domicilios para negocios</div>
   <div id="espCard"></div>
   <button type="button" class="ref-toggle" id="dondeBtn" style="display:none;margin:-10px 0 -8px;padding:6px 12px;align-self:center;" onclick="MVEspera.openMap()">¿Dónde está MotoVecino?</button>
@@ -1877,7 +1877,7 @@ function initCityBrand(attempt) {
             const v = document.getElementById("entryVehRider");
             if (v) v.innerHTML = MVVeh.motoSide(124);
           }
-          if (data.city) { resolvedCityId = data.city; updateFareEstimate(); checkFoodSection(); checkTourSection(); }
+          if (data.city) { resolvedCityId = data.city; updateFareEstimate(); checkFoodSection(true); checkTourSection(); }
           // Mientras no marque recogida, el aviso se basa en dónde está el celular.
           if (!pickup) applyZone(data.zone, data.zoneLabel, data.comisaria, data.motoSoon, data.cityOffer ?? null, data.motoReach ?? null);
         })
@@ -3440,12 +3440,15 @@ function openMonedas() {
 
 // "Comida y negocios": se muestra solo cuando el admin la prende en la ciudad.
 var foodOn = false; // var: setPickStep la lee y puede correr antes de llegar aquí
-function checkFoodSection() {
+// aqui = el municipio ya se confirmó con su ubicación (sin eso resolvedCityId es
+// "tekax" de relleno): solo así la entrada anuncia los negocios de ahí.
+function checkFoodSection(aqui) {
   fetch(API + "/api/food/businesses?city=" + (resolvedCityId || "tekax"))
     .then((r) => (r.ok ? r.json() : null))
     .then((d) => {
       foodOn = !!(d && d.enabled && d.businesses.length);
       document.getElementById("foodRow").style.display = foodOn ? "" : "none";
+      if (aqui && foodOn) document.querySelector(".entry-sub").textContent = "Pasajes y pedidos en negocios locales";
       document.getElementById("foodChip").classList.toggle("show", foodOn && pickStep === "pickup");
     })
     .catch(() => {});
