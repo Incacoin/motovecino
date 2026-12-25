@@ -1210,7 +1210,7 @@ function closeXmas() {
   <div class="entry-title">Pide tu mototaxi</div>
   <div class="entry-sub">Pasajes y domicilios para negocios</div>
   <div id="espCard"></div>
-  <button type="button" class="ref-toggle" id="dondeBtn" style="margin:-10px 0 -8px;padding:6px 12px;align-self:center;" onclick="MVEspera.openMap()">¿Dónde está MotoVecino?</button>
+  <button type="button" class="ref-toggle" id="dondeBtn" style="display:none;margin:-10px 0 -8px;padding:6px 12px;align-self:center;" onclick="MVEspera.openMap()">¿Dónde está MotoVecino?</button>
   <div class="entry-card">
   <div class="wb-only" id="wbBox">
     <div class="wb-hello">Hola de nuevo, <span id="wbName"></span></div>
@@ -1829,9 +1829,23 @@ function syncRiderCity() {
     .finally(() => { syncRiderCity.busy = false; });
 }
 
+// «¿Dónde está MotoVecino?» no sale en Ticul (decisión del dueño, 25-dic-2026).
+// Empieza escondido y se recuerda lo último, para que no aparezca y se quite.
+// Sin ubicación sí sale (es su única forma de hallar su municipio), salvo que
+// la última vez haya estado en Ticul.
+function showDonde(city) {
+  let ultimo = null;
+  try {
+    if (city !== undefined) localStorage.setItem("mv_donde", city === "ticul" ? "no" : "si");
+    ultimo = localStorage.getItem("mv_donde");
+  } catch { ultimo = city === "ticul" ? "no" : null; }
+  document.getElementById("dondeBtn").style.display = ultimo === "no" ? "none" : "";
+}
+try { if (localStorage.getItem("mv_donde") === "si") showDonde(); } catch {}
+
 function initCityBrand(attempt) {
   attempt = attempt || 0;
-  if (!navigator.geolocation) return;
+  if (!navigator.geolocation) return showDonde();
   navigator.geolocation.getCurrentPosition(
     (pos) => {
       hideLocationBanner();
@@ -1848,6 +1862,7 @@ function initCityBrand(attempt) {
           if (data.zone === "in" || data.motoSoon) applyCityLabel(data.label);
           else if (data.estado) applyCityLabel(data.estado.label);
           else if (data.inYucatan !== false) applyCityLabel("Yucatán");
+          showDonde(data.city || null);
           // Aquí no hay servicio: tarjeta de la lista de espera desde la entrada.
           if (!pickup) {
             zoneOutsideYucatan = data.inYucatan === false;
@@ -1868,7 +1883,7 @@ function initCityBrand(attempt) {
         })
         .catch(() => {});
     },
-    () => { if (attempt < 1) initCityBrand(attempt + 1); else showLocationBanner(); },
+    () => { if (attempt < 1) initCityBrand(attempt + 1); else { showLocationBanner(); showDonde(); } },
     { maximumAge: 300000, timeout: 15000, enableHighAccuracy: true }
   );
 }
