@@ -6,7 +6,7 @@
 <meta name="facebook-domain-verification" content="dzyvx72bigkmmm1xpi9tlasdlivcgl" />
 <title>MotoVecino · Muévete, pide y vende. En una sola app.</title>
 <meta name="description" content="Mototaxi, motocarro, taxi y pedidos a los negocios de tu municipio, en una sola app. Hecha en Yucatán, para la gente de Yucatán.">
-<meta name="theme-color" content="#0a0c10">
+<meta name="theme-color" content="#eceeee">
 <link rel="icon" href="/favicon.ico" sizes="any">
 <link rel="icon" type="image/svg+xml" href="/icons/favicon.svg?v=2">
 <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png?v=2">
@@ -27,8 +27,8 @@
 <meta property="og:locale" content="es_MX" />
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="preload" as="image" href="/inicio/app-en-camino.webp">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="preload" as="image" href="/inicio/portada-mototaxi.webp" fetchpriority="high">
 <script type="importmap">{"imports":{"three":"/inicio/three.module.min.js"}}</script>
 <style>
 :root{
@@ -92,45 +92,58 @@ button{font:inherit;color:inherit}
 .cel::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:linear-gradient(135deg,rgba(255,255,255,.12),transparent 30%)}
 
 /* ============ PORTADA ============ */
-.portada{position:relative;padding:36px 0 40px}
-.portada .wrap{display:grid;gap:44px;align-items:center}
-.pildora{display:inline-flex;align-items:center;gap:9px;font-size:14px;font-weight:700;color:var(--v1);padding:8px 16px;border-radius:999px;border:1px solid rgba(34,197,94,.35);background:rgba(34,197,94,.08)}
-.pildora i{width:8px;height:8px;border-radius:50%;background:var(--v3);box-shadow:0 0 0 0 rgba(34,197,94,.7);animation:latido 2s infinite}
-@keyframes latido{70%{box-shadow:0 0 0 10px rgba(34,197,94,0)}100%{box-shadow:0 0 0 0 rgba(34,197,94,0)}}
-h1{margin:22px 0 0;font-weight:800;letter-spacing:-.05em;line-height:.98;font-size:clamp(46px,6vw,74px)}
-h1 .l{display:block}
-h1 em{font-style:normal;background:var(--degradado);-webkit-background-clip:text;background-clip:text;color:transparent;background-size:200% 100%;animation:brilla 6s ease-in-out infinite alternate}
-@keyframes brilla{to{background-position:100% 0}}
-.bajada{margin:clamp(22px,2.6vw,30px) 0 0;font-size:clamp(17px,1.9vw,21px);line-height:1.5;color:var(--gris);max-width:36ch}
-.bajada b{color:#fff;font-weight:600}
+/* 25-dic-2026: portada clara con el mototaxi en grande. El resto de la página sigue oscuro. */
+.portada{--tinta:#14201a;position:relative;overflow:hidden;margin-top:-69px;padding-top:69px;color:var(--tinta);border-radius:0 0 32px 32px;
+  background:linear-gradient(#eceeee 0,#e3e6e6 220px,#9a9ea2 440px,#a5a9ad 70%,#b3b8be)}
+.portada .wrap{position:relative;z-index:1;display:flex;flex-direction:column}
+.portada h1{margin:26px 0 0;font-family:"Hanken Grotesk",Inter,system-ui,sans-serif;font-weight:300;letter-spacing:-.04em;line-height:1;font-size:clamp(40px,12.6vw,60px)}
+.portada h1 .l{display:block}
+.portada .bajada{margin:16px 0 0;font-size:17px;line-height:1.45;color:#37443d;max-width:34ch}
+.foto{position:relative;margin:0 -20px;height:max(128vw,calc(100svh - 300px));max-height:150vw;overflow:hidden;-webkit-mask-image:linear-gradient(transparent,#000 18%);mask-image:linear-gradient(transparent,#000 18%)}
+.foto img{position:absolute;left:0;top:-33vw;width:100%;max-width:none;height:auto}
+.portada .acciones{position:absolute;left:20px;right:20px;bottom:24px;margin:0;gap:10px;align-items:center}
+.portada .btn.verde{color:#fff;background:#0f2a1b;box-shadow:0 14px 28px -12px rgba(15,42,27,.7)}
+.portada .btn.verde:hover{background:#173d28}
+.portada .btn.vidrio{color:var(--tinta);background:rgba(255,255,255,.72);border-color:rgba(20,32,26,.16)}
+.portada .btn.vidrio:hover{background:#fff;border-color:rgba(20,32,26,.3)}
+.portada .btn.verde::after{display:none}
 .acciones{display:flex;flex-wrap:wrap;gap:12px;margin-top:32px}
 @media (max-width:520px){.acciones .btn{flex:1 1 100%}}
-.servicios{display:flex;flex-wrap:wrap;gap:8px;margin-top:26px;padding:0;list-style:none}
-.servicios li{font-size:14px;font-weight:600;color:var(--gris2);padding:7px 13px;border-radius:999px;background:var(--vidrio);border:1px solid var(--linea)}
-.escena{position:relative;display:flex;justify-content:center;padding:10px 0 30px}
-.escena .cel{--w:min(68vw,290px);animation:flota 7s ease-in-out infinite}
-@keyframes flota{50%{transform:translateY(-12px)}}
-.chips{display:flex;flex-direction:column;gap:16px}
-.chip{position:relative;width:250px;display:flex;align-items:center;gap:12px;padding:12px 16px 12px 12px;border-radius:18px;background:rgba(18,22,28,.82);border:1px solid var(--linea);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:0 20px 40px -14px rgba(0,0,0,.8)}
-.chip .ci{width:40px;height:40px;flex:none;border-radius:12px;display:grid;place-items:center;color:var(--v2);background:rgba(34,197,94,.13);border:1px solid rgba(34,197,94,.3)}
-.chip b{display:block;font-size:15px;font-weight:700;letter-spacing:-.01em;line-height:1.2}
-.chip small{display:block;font-size:13px;color:var(--gris);line-height:1.3}
-.chip.c1{animation:flota 6s ease-in-out infinite .6s}
-.chip.c2{margin-left:-24px;animation:flota 6.5s ease-in-out infinite 1.4s}
-.chip.c3{animation:flota 7s ease-in-out infinite 2.2s}
-.chip.c4{margin-left:-24px;animation:flota 6.8s ease-in-out infinite 3s}
-@media (max-width:899px){.escena{padding-top:0}.chips{display:none}}
-@media (min-width:900px){
-  .portada{padding:56px 0 70px}
-  .portada .wrap{grid-template-columns:minmax(0,1fr) 500px;gap:28px}
-  .escena{min-height:640px;align-items:center;justify-content:flex-end;gap:20px}
-  .escena .cel{--w:270px}
+/* Celular bajito: los botones van antes de la foto para que se vean sin bajar */
+@media (max-width:899px) and (max-height:739px){
+  .portada .acciones{position:static;order:1;margin-top:20px}
+  .foto{order:2;height:100vw}
+  .foto img{top:-39vw}
 }
-@media (min-width:1180px){h1 em{white-space:nowrap}}
+/* Tableta o celular acostado */
+@media (min-width:600px) and (max-width:899px){
+  .portada .acciones{position:static;order:1;margin-top:24px}
+  .foto{order:2;margin:0 auto;width:520px;height:560px}
+  .foto img{top:-190px}
+  .portada{background:linear-gradient(#eceeee,#a5a9ad 60%,#b3b8be)}
+  .foto{-webkit-mask-image:linear-gradient(transparent,#000 14%,#000 88%,transparent),linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent);-webkit-mask-composite:source-in;mask-image:linear-gradient(transparent,#000 14%,#000 88%,transparent),linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent);mask-composite:intersect}
+}
+@media (min-width:900px){
+  .portada{--foto:clamp(470px,48vw,860px);height:clamp(600px,100svh,900px);
+    background:linear-gradient(90deg,#eceeee 0,#eceeee 22%,rgba(236,238,238,.86) 38%,rgba(236,238,238,.5) 52%,rgba(236,238,238,0) 66%),linear-gradient(#898e92,#9da1a5 35%,#a5a9ad 62%,#b3bac1)}
+  .portada .wrap{position:static;height:100%;justify-content:center}
+  .portada .txt,.portada .acciones{position:relative;z-index:1}
+  .portada h1{margin:0;font-size:clamp(56px,5.9vw,92px)}
+  .portada .bajada{margin-top:26px;font-size:clamp(18px,1.55vw,22px)}
+  .portada .acciones{left:auto;right:auto;bottom:auto;margin-top:38px;max-width:min(480px,calc(100vw - var(--foto) - 50px))}
+  .foto{position:absolute;right:0;top:0;bottom:0;margin:0;width:var(--foto);height:auto;max-height:none;-webkit-mask-image:linear-gradient(90deg,transparent,#000 9%);mask-image:linear-gradient(90deg,transparent,#000 9%)}
+  .foto img{top:50%;transform:translateY(-46%)}
+}
+/* La barra sobre la portada clara */
+.barra:not(.fija){color:#14201a}
+.barra:not(.fija) .marca span{color:#4d5a53}
+.barra:not(.fija) .nav a.sec{color:#14201a}
+.barra:not(.fija) .nav a.sec:hover{background:rgba(255,255,255,.35)}
+.barra:not(.fija) .nav .btn{color:#fff;background:#0f2a1b;box-shadow:none}
+.barra:not(.fija) .nav .btn::after{display:none}
 .ent{opacity:0;transform:translateY(22px);animation:entra .9s cubic-bezier(.2,.7,.2,1) forwards}
 .ent.d1{animation-delay:.05s}.ent.d2{animation-delay:.18s}.ent.d3{animation-delay:.32s}.ent.d4{animation-delay:.46s}.ent.d5{animation-delay:.6s}.ent.d6{animation-delay:.75s}
 @keyframes entra{to{opacity:1;transform:none}}
-.escena.ent{transform:translateY(60px) scale(.96);animation-duration:1.2s}
 
 /* ============ HISTORIA 3D ============ */
 /* Sin 3D (o sin JavaScript): tarjetas una debajo de otra con su captura */
@@ -267,8 +280,6 @@ dialog.tuto-dlg[open]{animation:abre .45s cubic-bezier(.2,.7,.2,1)}
 .tester-btn{display:inline-flex;align-items:center;gap:8px;margin:12px 0 0 0;padding:9px 14px;border-radius:14px;background:rgba(34,197,94,.1);border:1px solid rgba(34,197,94,.4);color:#bbf7d0;font:inherit;font-size:14px;font-weight:700;cursor:pointer;line-height:1.2;text-align:left}
 .tester-btn:hover{background:rgba(34,197,94,.18)}
 .tester-btn .ico{width:18px;height:18px;color:var(--v2);flex:none}
-.portada .gplay-fila{display:flex;flex-wrap:wrap;align-items:center;gap:0 14px}
-.portada .gplay-fila .tester-btn{margin-top:22px}
 .gal-w{width:min(360px,84vw)}
 @media (max-width:759px){.dlg-in{grid-template-columns:minmax(0,1fr)}dialog.tuto-dlg .cerrar{float:none;margin:12px 12px -54px auto}.dlg-in{padding-top:56px}.gal-w{width:100%;max-width:360px}}
 
@@ -399,7 +410,8 @@ dialog.tuto-dlg[open]{animation:abre .45s cubic-bezier(.2,.7,.2,1)}
 .gplay .gi img{width:20px;height:auto}
 .gplay small{display:block;font-size:10px;font-weight:600;letter-spacing:.05em;color:#cbd2db}
 .gplay b{display:block;font-size:17px;font-weight:800;letter-spacing:-.01em;color:#fff}
-.portada .gplay{margin-top:22px}
+.portada .gplay{box-shadow:none}
+@media (max-width:520px){.portada .gplay{margin:0 auto}}
 .qr-txt .gplay{display:inline-flex;margin-top:12px}
 a.gplay{text-decoration:none}
 .qr-txt .solo-cel{display:none}
@@ -470,27 +482,15 @@ footer .wrap{display:grid;gap:26px}
   <!-- PORTADA -->
   <section class="portada">
     <div class="wrap">
-      <div>
-        <span class="pildora ent d1"><i></i>Hecha en Yucatán, para la gente de Yucatán</span>
-        <h1><span class="l ent d2">Muévete, pide</span><span class="l ent d3">y vende.</span><em class="l ent d4">En una sola app.</em></h1>
-        <p class="bajada ent d5">Lo que hacen Uber, Uber Eats y Rappi, juntos en una app <b>pensada para nuestra gente</b> y para que <b>los negocios de aquí vendan más</b>.</p>
-        <div class="acciones ent d6">
-          <a class="btn verde" id="btnPrincipal" href="/pasajero.html">Abrir MotoVecino</a>
-          <a class="btn vidrio" id="btnSegundo" href="#historia">Ver cómo funciona</a>
-        </div>
-        <ul class="servicios ent d6" aria-label="Servicios">
-          <li>Mototaxi</li><li>Motocarro</li><li>Taxi</li><li>Domicilio para negocios</li>
-        </ul>
-        <div class="ent d6 gplay-fila"><a class="gplay" href="https://play.google.com/store/apps/details?id=com.motovecino.app" rel="noopener" aria-label="Disponible en Google Play"><span class="gi"><img src="/inicio/google-play.png" alt="" width="22" height="25"></span><span><small>DISPONIBLE EN</small><b>Google Play</b></span></a></div>
+      <div class="txt">
+        <h1><span class="l ent d1">Muévete,</span><span class="l ent d2">pide y vende.</span><span class="l ent d3">En una sola app.</span></h1>
+        <p class="bajada ent d4">Mototaxi, motocarro, taxi y pedidos a los negocios de tu municipio.</p>
       </div>
-      <div class="escena ent d3" aria-hidden="true">
-        <div class="chips">
-          <div class="chip c1"><span class="ci"><svg class="ico"><use href="#i-chat"/></svg></span><span><b>Tú propones el precio</b><small>Todo claro desde el principio</small></span></div>
-          <div class="chip c2"><span class="ci"><svg class="ico"><use href="#i-clock"/></svg></span><span><b>Agenda tu viaje</b><small>Para mañana temprano</small></span></div>
-          <div class="chip c3"><span class="ci"><svg class="ico"><use href="#i-store"/></svg></span><span><b>Pide a un negocio local</b><small>Los negocios de tu municipio</small></span></div>
-          <div class="chip c4"><span class="ci"><svg class="ico"><use href="#i-piramide"/></svg></span><span><b>Descubre lugares milenarios</b><small>En Ticul · pronto en más municipios</small></span></div>
-        </div>
-        <div class="cel"><img src="/inicio/app-en-camino.webp" alt="" width="600" height="1298" fetchpriority="high"></div>
+      <div class="foto"><img src="/inicio/portada-mototaxi.webp" alt="Mototaxi blanco con el logo de MotoVecino" width="768" height="1344" fetchpriority="high"></div>
+      <div class="acciones">
+        <a class="btn verde" id="btnPrincipal" href="/pasajero.html">Abrir MotoVecino</a>
+        <a class="btn vidrio" id="btnSegundo" href="#historia">Ver cómo funciona</a>
+        <a class="gplay" id="gplayPortada" href="https://play.google.com/store/apps/details?id=com.motovecino.app" rel="noopener" aria-label="Disponible en Google Play"><span class="gi"><img src="/inicio/google-play.png" alt="" width="22" height="25"></span><span><small>DISPONIBLE EN</small><b>Google Play</b></span></a>
       </div>
     </div>
   </section>
@@ -859,7 +859,8 @@ footer .wrap{display:grid;gap:26px}
 (function(){
   // Barra superior
   var barra=document.getElementById('barra');
-  function onScroll(){barra.classList.toggle('fija',window.scrollY>8)}
+  var tema=document.querySelector('meta[name="theme-color"]');
+  function onScroll(){var f=window.scrollY>8;barra.classList.toggle('fija',f);tema.content=f?'#0a0c10':'#eceeee'}
   onScroll();window.addEventListener('scroll',onScroll,{passive:true});
 
   // Aparecer al bajar
@@ -962,7 +963,10 @@ footer .wrap{display:grid;gap:26px}
     var b1=document.getElementById('btnPrincipal'),b2=document.getElementById('btnSegundo');
     b1.href='https://play.google.com/store/apps/details?id=com.motovecino.app'; b1.rel='noopener'; b1.textContent='Descargar en Google Play';
     b2.href='/pasajero.html'; b2.textContent='Usarla sin descargar';
+    document.getElementById('gplayPortada').style.display='none'; // el botón principal ya lleva a Google Play
   }
+  // En iPhone la app no está en Google Play: ahí no se enseña ese botón.
+  if(/iPhone|iPad|iPod/.test(navigator.userAgent)) document.getElementById('gplayPortada').style.display='none';
   // Dentro de Facebook/Instagram en Android, la página web de Play se abriría ahí
   // adentro, sin la cuenta de Google: mejor la app Play Store.
   if(IAB&&ANDROID){
