@@ -6,6 +6,7 @@ const BASE = process.env.BASE || "http://localhost:3077";
 if (!/^https?:\/\/(localhost|127\.0\.0\.1)[:/]/.test(BASE)) throw new Error("Esto solo se corre en localhost: " + BASE);
 const ADMIN = process.env.ADMIN_PIN;
 const { estadoAt, ESTADOS_LISTA } = require("../estados");
+const { municipiosDe } = require("../municipios");
 const db = require("../db");
 
 let pass = 0, fail = 0;
@@ -56,19 +57,50 @@ async function main() {
   r = await resolve(CUSCO);
   check("otro país: sin estado", r.estado === null && r.inYucatan === false, r);
 
+  // Estados y municipios.
+  const get = async (u) => call("GET", u);
+  const es = (await get("/estados")).data.estados;
+  check("lista de 32 estados, Yucatán y Tabasco ya llegamos", es.length === 32 && es.filter((x) => x.activos).map((x) => x.id).sort().join() === "tabasco,yucatan", es.filter((x) => x.activos));
+  let total = 0;
+  const ids = new Set();
+  for (const x of ESTADOS_LISTA) { const l = municipiosDe(x.id); total += l.length; l.forEach((m) => ids.add(m.id)); check("sin nombres repetidos en " + x.id, new Set(l.map((m) => m.name)).size === l.length); }
+  check("2,478 municipios sin repetir", total === 2478 && ids.size === 2478, total);
+  const yuc = (await get("/estados/yucatan/municipios")).data;
+  const st1 = (n) => yuc.municipios.find((m) => m.name === n)?.status;
+  check("Yucatán: 106 y cada quien con su estado", yuc.municipios.length === 106 && st1("Ticul") === "servicio" && ["Tekax", "Oxkutzcab", "Akil", "Celestún"].every((n) => st1(n) === "sumando") && st1("Mérida") === "nuevo", ["Ticul", "Tekax", "Mérida"].map(st1));
+  const centro = (await get("/municipios/27004")).data.municipio;
+  check("Centro, Tabasco: en prueba y dice que solo Tamulté", centro.status === "prueba" && /Tamulté/.test(centro.nota), centro);
+  check("estado o municipio que no existe = 404", (await get("/estados/marte/municipios")).status === 404 && (await get("/municipios/99999")).status === 404 && (await get("/estados/constructor/municipios")).status === 404);
+
   // Lista de espera.
+  const CHAMP = "04004", CALK = "04001";
   const tel = "9811" + stamp;
-  const base = { kind: "pasajero", name: "Ana <b>Pech</b>", phone: tel, municipio: "Champotón", ...CAMPECHE };
+  const nCh = async (id) => (await get("/municipios/" + id)).data.municipio.choferes;
+  const antes = await nCh(CHAMP);
+  const base = { kind: "pasajero", name: "Ana <b>Pech</b>", phone: tel, municipioId: CHAMP };
+  const cho = { ...base, kind: "chofer", vehiculo: "mototaxi", conoce: 4, encargado: true, localidad: " <i>Hool</i> " };
   let e = await post("/espera", base);
-  check("se anota", e.status === 201 && e.data.estado === "Campeche", e);
-  e = await post("/espera", { ...base, municipio: "Calkiní" });
-  check("mismo número otra vez: misma respuesta", e.status === 201, e);
-  check("también como chofer", (await post("/espera", { ...base, kind: "chofer" })).status === 201);
-  for (const [n, bad] of [["sin tipo", { kind: "x" }], ["sin nombre", { name: " " }], ["teléfono malo", { phone: "123" }], ["sin municipio", { municipio: "" }], ["sin ubicación", { lat: null, lng: null }], ["otro país", CUSCO], ["nombre que no es texto", { name: { a: 1 } }]])
+  check("se anota", e.status === 201 && e.data.estado === "Campeche" && e.data.municipio.name === "Champotón", e);
+  check("un pasajero no sube la cuenta de choferes", (await nCh(CHAMP)) === antes);
+  e = await post("/espera", cho);
+  const clave = e.data.clave;
+  check("chofer: sube la cuenta", e.status === 201 && e.data.municipio.choferes === antes + 1 && e.data.municipio.status === "juntando" && e.data.meta.abrir === 10, e);
+  e = await post("/espera", cho);
+  check("el mismo chofer otra vez no cuenta doble", e.data.municipio.choferes === antes + 1, e);
+  e = await post("/espera", { ...cho, name: "Otro", municipioId: CALK, encargado: false });
+  const intacto = await db.prepare("SELECT * FROM lista_espera WHERE phone = ? AND kind = 'chofer'").get(tel);
+  check("otro celular no mueve ni cambia al chofer, y no se le dice", e.status === 201 && /^[a-f0-9]{32}$/.test(e.data.clave) && e.data.clave !== clave && intacto.municipio === "Champotón" && Number(intacto.encargado) === 1, intacto);
+  await post("/espera", { ...cho, phone: "9816" + stamp, municipioId: "31011" });
+  const yj = (await get("/estados")).data.estados.find((x) => x.id === "yucatan").juntando;
+  const yl = (await get("/estados/yucatan/municipios")).data.municipios.filter((m) => m.status === "juntando").length;
+  check("«juntando» de Yucatán = los que salen adentro (Celestún no cuenta)", yj === yl, [yj, yl]);
+  await post("/espera", { ...cho, clave, municipioId: CALK, conoce: "999", encargado: "si" });
+  check("su propio celular sí lo cambia de municipio", (await nCh(CHAMP)) === antes && (await nCh(CALK)) >= 1);
+  for (const [n, bad] of [["sin tipo", { kind: "x" }], ["sin nombre", { name: " " }], ["teléfono malo", { phone: "123" }], ["sin municipio", { municipioId: "" }], ["municipio inventado", { municipioId: "99999" }], ["municipio que no es texto", { municipioId: { a: 1 } }], ["Ticul (ya hay servicio)", { municipioId: "31089" }], ["chofer sin vehículo", { kind: "chofer" }]])
     check("rechaza " + n, (await post("/espera", { ...base, ...bad })).status === 400);
   const mine = await db.prepare("SELECT * FROM lista_espera WHERE phone = ? ORDER BY kind").all(tel);
-  check("no se repite y se corrige el municipio", mine.length === 2 && mine[1].municipio === "Calkiní" && !/[<>]/.test(mine[1].name), mine);
-  check("no guarda la ubicación", !Object.keys(mine[0]).some((k) => /lat|lng/.test(k)), Object.keys(mine[0]));
+  check("una fila por tipo, limpia y con topes", mine.length === 2 && mine[0].municipio === "Calkiní" && Number(mine[0].conoce) === 99 && Number(mine[0].encargado) === 0 && !/[<>]/.test(mine[1].name), mine);
+  check("al público no sale nadie, solo la cuenta", !JSON.stringify((await get("/estados/campeche/municipios")).data).includes(tel) && !/phone|encargado|conoce|localidad|Hool/.test(JSON.stringify((await get("/municipios/" + CALK)).data)));
   let last = 0;
   for (let i = 0; i < 21; i++) last = (await post("/espera", { ...base, kind: "x" }, "10.77.0.63")).status;
   check("tope por IP = 429", last === 429, last);
@@ -90,6 +122,9 @@ async function main() {
   const z = await post("/admin/fuera-zona/list", { adminPin: ADMIN });
   const c = z.data.estados.find((x) => x.id === "campeche");
   check("cuadro por estado", z.status === 200 && c && c.cuentas >= 1 && c.pasajeros >= 1 && c.choferes >= 1, z.data && z.data.estados);
+  const mc = z.data.municipios.find((x) => x.id === CALK);
+  check("admin: de qué comisaría son", mc && mc.partes.some((p) => /Hool/.test(p.name) && !/[<>]/.test(p.name)) && mc.partes.reduce((a, p) => a + p.n, 0) === mc.choferes, mc);
+  check("admin: municipios por choferes", mc && mc.choferes >= 1 && z.data.municipios.every((x, i, l) => !i || l[i - 1].choferes >= x.choferes) && z.data.meta.abrir === 10, z.data.municipios);
   const st = await post("/admin/stats", { adminPin: ADMIN, adminZone: "tekax" });
   const by = (id) => (st.data.byCity || []).find((x) => x.city === id);
   const n = await db.prepare("SELECT COUNT(*) AS n FROM riders WHERE es_prueba = 0").get();

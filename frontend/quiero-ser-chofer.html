@@ -286,6 +286,7 @@
         <option value="ticul">Ticul</option>
         <option value="oxkutzcab">Oxkutzcab</option>
         <option value="akil">Akil</option>
+        <option value="tamulte">Tamulté (Tabasco)</option>
       </select>
     </div>
     <div class="field">
@@ -683,7 +684,7 @@ function showComingSoon(comisariaLabel, surLabel, outsideYucatan, estado) {
     document.querySelectorAll("#cityLabel").forEach((el) => (el.textContent = " Yucatán"));
     document.title = "MotoVecino Yucatán — Quiero ser chofer";
   }
-  if (!costa && !surLabel && MVEspera.set(estado, detectedLat, detectedLng)) {
+  if (!costa && !surLabel && MVEspera.set(estado)) {
     document.querySelectorAll("#cityLabel").forEach((el) => (el.textContent = " " + estado.label));
     document.title = "MotoVecino " + estado.label + " — Quiero ser chofer";
     document.getElementById("soonTitle").textContent = estado.label + " ya está en nuestro mapa";
@@ -697,6 +698,10 @@ function showComingSoon(comisariaLabel, surLabel, outsideYucatan, estado) {
 }
 
 function showManualCityPicker() {
+  // Viene de «¿Dónde está MotoVecino?» con su municipio ya elegido (espera.js).
+  const want = new URLSearchParams(location.search).get("ciudad");
+  const pick = document.getElementById("manualCitySelect");
+  if (want && [...pick.options].some((o) => o.value === want)) pick.value = want;
   document.getElementById("manualCityField").style.display = "flex";
   applyManualCity(); // sincroniza con lo que ya se ve seleccionado por default
 }

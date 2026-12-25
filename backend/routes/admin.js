@@ -6,6 +6,7 @@ const { recomputeFounders } = require("../founders");
 const { isRateLimited, recordFailedAttempt, clearAttempts, RATE_LIMIT_MESSAGE } = require("../pinRateLimit");
 const { DEFAULT_CITY_ID, getCityById, ADMIN_ZONES, zoneAt, zoneById, PROGRESO_ZONES, serviceFeeFor, feeFreeSqlCond } = require("../cities");
 const { estadoById } = require("../estados");
+const { META: META_MUNICIPIO, activo: municipioActivo } = require("../municipios");
 // Viajes de municipios en prueba sin costo (cities.js feeFreeUntil): cuota $0.
 const FEE_FREE_COND = feeFreeSqlCond();
 const { AGRUPACIONES, POR_SU_CUENTA, NOMBRE_OTRA, agrupacionesDe, grupoValido, grupoOtroValido, numeroValido } = require("../agrupaciones");
@@ -922,7 +923,7 @@ router.post("/admin/fuera-zona/list", checkAdminPin, async (req, res) => {
   if (req.adminRole !== "tekax") return res.status(403).json({ error: "Esto solo lo puede hacer el dueño." });
   const [cuentas, espera] = await Promise.all([
     db.prepare(`SELECT r.estado, COUNT(*) AS n FROM riders r WHERE r.es_prueba = 0 AND ${fueraSql("r")} GROUP BY r.estado`).all(),
-    db.prepare("SELECT id, kind, name, phone, municipio, estado, created_at FROM lista_espera ORDER BY updated_at DESC, id DESC").all(),
+    db.prepare("SELECT id, kind, name, phone, municipio_id, municipio, estado, vehiculo, conoce, encargado, localidad, created_at FROM lista_espera ORDER BY updated_at DESC, id DESC").all(),
   ]);
   const rows = new Map();
   const row = (id) => {
@@ -932,9 +933,24 @@ router.post("/admin/fuera-zona/list", checkAdminPin, async (req, res) => {
   };
   for (const c of cuentas) row(c.estado).cuentas = Number(c.n) || 0;
   for (const e of espera) row(e.estado)[e.kind === "chofer" ? "choferes" : "pasajeros"]++;
+  // Municipios más cerca de juntar su grupo de choferes.
+  const mpios = new Map();
+  for (const e of espera) {
+    if (!mpios.has(e.municipio_id)) mpios.set(e.municipio_id, { id: e.municipio_id, name: e.municipio, estadoLabel: estadoById(e.estado)?.label || e.estado, activo: !!municipioActivo(e.municipio_id), choferes: 0, pasajeros: 0, conoce: 0, encargados: 0, partes: new Map() });
+    const m = mpios.get(e.municipio_id);
+    // De qué parte del municipio son los choferes («hool» y «Hool» son la misma).
+    if (e.kind === "chofer") {
+      const k = (e.localidad || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+      const p = m.partes.get(k) || { name: e.localidad || "sin decir", n: 0 };
+      p.n++; m.partes.set(k, p);
+    }
+    if (e.kind === "chofer") { m.choferes++; m.conoce += Number(e.conoce) || 0; m.encargados += Number(e.encargado) ? 1 : 0; } else m.pasajeros++;
+  }
   const last = (r) => (r.id === "sin" ? 2 : r.id === "otro" ? 1 : 0);
   res.json({
     estados: [...rows.values()].sort((a, b) => last(a) - last(b) || (b.pasajeros + b.choferes + b.cuentas) - (a.pasajeros + a.choferes + a.cuentas) || a.label.localeCompare(b.label, "es")),
+    meta: META_MUNICIPIO,
+    municipios: [...mpios.values()].map((m) => ({ ...m, partes: [...m.partes.values()].sort((a, b) => b.n - a.n) })).sort((a, b) => b.choferes - a.choferes || b.encargados - a.encargados || b.pasajeros - a.pasajeros || a.name.localeCompare(b.name, "es")),
     espera: espera.map((e) => ({ ...e, estadoLabel: estadoById(e.estado)?.label || e.estado })),
   });
 });

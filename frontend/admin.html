@@ -1186,6 +1186,16 @@
 
   <div id="tabPanel-fuera" class="tab-panel">
   <div class="section-card">
+  <h1>Municipios más cerca de abrir</h1>
+  <p class="section-hint" id="mpiosHint">Al completar el grupo de choferes, habla con el encargado y decide tú si se abre. Nada se abre solo.</p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Municipio</th><th>Choferes</th><th>De dónde</th><th>Encargado</th><th>Dicen conocer</th><th>Quieren viajar</th></tr></thead>
+      <tbody id="mpioRows"></tbody>
+    </table>
+  </div>
+  </div>
+  <div class="section-card">
   <h1>Interés por estado</h1>
   <p class="section-hint">Gente que abrió MotoVecino donde todavía no hay servicio. «Cuentas» son pasajeros ya registrados sin municipio confirmado: cuando abren la app en un municipio abierto o piden viaje, pasan solos a su municipio. «Sin confirmar» son cuentas viejas o que no dieron ubicación; algunas pueden ser de Tekax.</p>
   <div class="table-wrap">
@@ -4142,6 +4152,14 @@ async function loadFuera() {
   if (!res || !res.ok) { showToast("No se pudo cargar Fuera de zona"); return; }
   const data = await res.json();
   esperaCache = data.espera;
+  document.getElementById("mpioRows").innerHTML = data.municipios.map((m) => `
+    <tr>
+      <td><b>${escapeHtml(m.name)}</b><br><span class="ago">${escapeHtml(m.estadoLabel)}</span></td>
+      <td>${m.activo ? `${m.choferes} <span class="ago">(ya abierto)</span>` : m.choferes >= data.meta.abrir ? `<b style="color:#16a34a;">${m.choferes} de ${data.meta.abrir} ✓</b>` : `${m.choferes} de ${data.meta.abrir}`}</td>
+      <td>${m.partes.map((p) => `${p.n} · ${escapeHtml(p.name)}`).join("<br>") || "—"}</td>
+      <td>${m.encargados ? `Sí (${m.encargados})` : "Falta"}</td>
+      <td>${m.conoce ? `${m.conoce} más` : "—"}</td><td>${m.pasajeros}</td>
+    </tr>`).join("") || `<tr><td colspan="6" class="ago">Todavía nadie se ha anotado.</td></tr>`;
   document.getElementById("fueraRows").innerHTML = data.estados.map((e) => `
     <tr><td><b>${escapeHtml(e.label)}</b></td><td>${e.pasajeros}</td><td>${e.choferes}</td><td>${e.cuentas}</td></tr>`).join("")
     || `<tr><td colspan="4" class="ago">Todavía nadie.</td></tr>`;
@@ -4154,8 +4172,8 @@ function renderEspera() {
     .map((e) => `
     <tr>
       <td>${escapeHtml(e.name)}</td><td>${escapeHtml(e.phone)}</td>
-      <td>${e.kind === "chofer" ? "<b>Ser chofer</b>" : "Viajar"}</td>
-      <td>${escapeHtml(e.municipio)}</td><td>${escapeHtml(e.estadoLabel)}</td>
+      <td>${e.kind === "chofer" ? `<b>Ser chofer</b><br><span class="ago">${e.vehiculo === "taxi" ? "Taxi" : "Mototaxi"}${Number(e.encargado) ? " · quiere ser encargado" : ""}${Number(e.conoce) ? ` · conoce ${Number(e.conoce)} más` : ""}</span>` : "Viajar"}</td>
+      <td>${escapeHtml(e.municipio)}${e.localidad ? `<br><span class="ago">${escapeHtml(e.localidad)}</span>` : ""}</td><td>${escapeHtml(e.estadoLabel)}</td>
       <td>${escapeHtml((e.created_at || "").slice(0, 10))}</td>
       <td class="row-actions"><button class="btn-sm danger" onclick="deleteEspera(${e.id})">Quitar</button></td>
     </tr>`).join("") || `<tr><td colspan="7" class="ago">${q.trim() ? "Sin resultados." : "Todavía nadie se ha anotado."}</td></tr>`;
