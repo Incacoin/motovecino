@@ -315,10 +315,14 @@
     const faltan = Math.max(0, meta.abrir - (m.choferes || 0));
     const msg = chofer
       ? `Estamos juntando choferes para que MotoVecino llegue a ${m.name}.${grupo && faltan ? ` Ya somos ${m.choferes} de ${meta.abrir}.` : ""} Mira los requisitos y apúntate aquí: ${link}`
-      : `Quiero que MotoVecino llegue a ${m.name}. Si manejas mototaxi o taxi, apúntate aquí: ${link}`;
+      : `Hola, quiero que MotoVecino llegue a ${m.name} y pensé en ti.${grupo && faltan && m.choferes ? ` Ya hay ${m.choferes} de ${meta.abrir} choferes apuntados.` : ""} Mira los requisitos y apúntate aquí: ${link}`;
+    // El pasajero es quien conoce a los mototaxistas de su localidad.
+    const conoces = chofer ? "" : `<div class="esp-num">¿Conoces a un mototaxista o taxista?</div>
+      <p>${grupo && faltan ? `Con ${meta.abrir} choferes, MotoVecino puede empezar en ${esc(m.name)}. ` : ""}Invita a los que conozcas.</p>`;
     body.innerHTML = `${grupo ? barra(m, meta) : ""}
       ${grupo && faltan ? `<p>${faltan === 1 ? "Falta 1 chofer" : `Faltan ${faltan} choferes`} para completar el grupo.</p>` : ""}
-      <a class="esp-send" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(msg)}">${chofer ? "Invitar a otro chofer" : "Avisarle a un chofer"}</a>
+      ${conoces}
+      <a class="esp-send" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(msg)}">${chofer ? "Invitar a otro chofer" : "Invitar a un chofer"}</a>
       <button type="button" class="esp-send alt">Entendido</button>`;
     body.querySelector("button").addEventListener("click", close);
   }
