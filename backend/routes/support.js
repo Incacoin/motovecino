@@ -76,8 +76,11 @@ async function handOff(thread, reason) {
 // el municipio de relleno (Tekax): al asistente se le dice lo que sí se sabe.
 async function municipioDe(user, rides) {
   if (user.type === "chofer" || user.city !== DEFAULT_CITY_ID || rides.length) return cityLabel(user.city);
-  const r = await db.prepare("SELECT city_located, estado FROM riders WHERE id = ?").get(user.id);
-  if (!r || r.city_located) return cityLabel(user.city);
+  // Igual que fueraSql (admin.js): quien ya agendó o le compró a un negocio sí es de aquí.
+  const r = await db.prepare(`SELECT city_located, estado,
+      (SELECT COUNT(*) FROM ride_bookings WHERE rider_id = riders.id) + (SELECT COUNT(*) FROM business_orders WHERE rider_id = riders.id) AS usos
+    FROM riders WHERE id = ?`).get(user.id);
+  if (!r || r.city_located || Number(r.usos)) return cityLabel(user.city);
   const e = estadoById(r.estado);
   return e ? `todavía no estamos en el suyo (abrió la app en ${e.label}; no se sabe en qué municipio)` : "no se sabe";
 }
@@ -85,7 +88,7 @@ async function municipioDe(user, rides) {
 // Lo que apuntó con ese mismo número en la lista de espera (routes/espera.js).
 async function esperaLines(phone) {
   const rows = await db.prepare("SELECT kind, municipio, estado, encargado FROM lista_espera WHERE phone = ? ORDER BY id").all(phone || "");
-  return rows.map((e) => `Ya se apuntó en la lista de espera como ${e.kind === "chofer" ? "chofer" : "pasajero"}${e.encargado ? " (quiere ser el encargado)" : ""} en ${e.municipio}, ${estadoById(e.estado)?.label || e.estado}.`);
+  return rows.map((e) => `Con este número alguien se apuntó en la lista de espera (número sin comprobar) como ${e.kind === "chofer" ? "chofer" : "pasajero"}${e.encargado ? " (quiere ser el encargado)" : ""} en ${e.municipio}, ${estadoById(e.estado)?.label || e.estado}.`);
 }
 
 // Lo que el asistente puede saber de quien escribe: nombre, municipio y sus

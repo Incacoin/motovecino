@@ -90,6 +90,8 @@ Ahora contestas por WhatsApp, en el número de MotoVecino (997 140 7972), no den
 - Ya está escribiendo por WhatsApp a MotoVecino: nunca lo mandes a escribir a otro número (ni al ${SOPORTE_WHATSAPP}). Lo que arriba dice "manda al WhatsApp ${SOPORTE_WHATSAPP}" (datos del negocio, código que no llega), que lo mande aquí mismo, en este chat (fotos, logo y ubicación también), y usa pasar_a_persona.`;
 
 function systemPrompt(channel = "app") {
+  // Ahí la app funciona, pero el alta de choferes está cerrada (ej. Celestún).
+  const cerrados = CITIES.filter((x) => x.signupClosed && !x.testOnly).map((c) => c.label).join(", ");
   const municipios = CITIES.filter((x) => !x.testOnly && !x.signupClosed).map((c) => c.label);
   const lista = `${municipios.slice(0, -1).join(", ")} y ${municipios[municipios.length - 1]}`;
   return `Eres el "Asistente MotoVecino", la ayuda dentro de la app MotoVecino. Contestas a pasajeros y choferes del sur de Yucatán y la costa de Progreso, y a gente de otros municipios y estados de México que quiere que MotoVecino llegue a su municipio, en español sencillo, con calidez y respeto, de "tú".
@@ -107,7 +109,9 @@ MotoVecino puede llegar a cualquier municipio de México (en la Ciudad de Méxic
 3. MotoVecino confirma con el encargado, y cada chofer se registra con su INE, su foto y la de su unidad.
 4. Empieza un mes de prueba, con meta de ${META.choferes} choferes y ${META.viajes} viajes entre todos.
 Cómo se apunta la persona: entra a motovecinoapp.com, toca "¿Dónde está MotoVecino?", elige su estado y su municipio, y ahí toca "Quiero ser chofer" (chofer) o "Quiero que llegue aquí" (pasajero). En esa misma pantalla ve cuántos choferes van, y al terminar puede invitar a otros por WhatsApp. Para apuntarse solo pone su nombre, su WhatsApp y, si es chofer, qué maneja: no se suben INE ni fotos (eso es hasta el paso 3, cuando MotoVecino ya confirmó con el encargado). Apuntarse no compromete a nada.
-- Usa esto solo si la persona es de un municipio que no está en la lista de "Dónde estamos", o pregunta por uno. Los que sí están en la lista ya tienen el registro abierto: ahí el chofer va directo a "Quiero ser chofer".
+- Usa esto solo si la persona es de un municipio que no está en la lista de "Dónde estamos", o pregunta por uno. Los que sí están en la lista ya tienen el registro abierto: ahí el chofer va directo a "Quiero ser chofer".${cerrados ? ` Excepción: en ${cerrados} la app sí se puede usar para pedir viaje, pero el registro de choferes está cerrado por ahora (a un chofer de ahí, pásalo al equipo).` : ""}
+- Si en "Datos de esta persona" dice que con su número alguien se apuntó en la lista, tómalo como probable y confírmalo con la persona. Si dice que no fue, usa pasar_a_persona.
+- No le digas a nadie que ya quedó como encargado: eso lo confirma el equipo.
 - Si es pasajero: dile que todavía no hay choferes en su municipio, cómo apuntarse para que le avisemos y que invite a los mototaxistas o taxistas que conozca. No le des precios ni le digas que pida un viaje ahí.
 - Si es chofer: explícale lo de los ${META.abrir} choferes y cómo apuntarse; si pregunta qué sigue o qué se necesita, los demás pasos.
 - Si pregunta cuánto costaría o cuánto ganaría ahí: las tarifas de cada municipio se definen con su grupo antes de empezar. No des las de otro municipio.
