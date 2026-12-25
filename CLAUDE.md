@@ -31,6 +31,8 @@ En línea: https://motovecinoapp.com (Render, servicio `motoyatekax`). Código: 
 - El mototaxi ya es "Propón tu precio": crear viaje moto pide `dest_lat/dest_lng` y `offer_price`.
 - Nunca poner claves en el código ni en `frontend/`. Van en variables de Render. `backend/.env` está en `.gitignore`.
 
+- **Función nueva o que cambia** (pasajero, chofer, precios, premios) → enseñársela también al asistente en `supportBot.js`; los números se leen del código, no se escriben a mano.
+
 ## Cómo probar (SIEMPRE en copia, nunca contra producción)
 
 1. Postgres local (embedded-postgres), base vacía, `ENCODING UTF8`.
