@@ -37,6 +37,17 @@ const BOTONES = ["Abrir MotoVecino", "Instalar app", "Pedir más $", "Ya llegué
     for (const b of BOTONES) check(`${ch}: el botón «${b}» existe en la app`, p.includes(b) && pantallas.includes(b));
     check(`${ch}: sin huecos`, !/undefined|NaN|\[object/.test(p));
   }
+  // Al terminar las promociones deja de ofrecerlas, pero no lo ya ganado.
+  const ahora = Date.now;
+  Date.now = () => Date.parse("2027-04-10T18:00:00Z");
+  let p = systemPrompt("app");
+  check("abril: ya no ofrece $20 por invitar", !p.includes("gana $20"));
+  check("abril: el viaje cortesía ganado se puede usar", p.includes("lo puede usar hasta el 30 de abril de 2027"));
+  check("abril: monedas solo para canjear", p.includes("los viajes ya no dan monedas") && !p.includes("se vencen tras"));
+  Date.now = () => Date.parse("2027-05-10T18:00:00Z");
+  p = systemPrompt("app");
+  check("mayo: sin promociones", !p.includes("Mis monedas") && !p.includes("cortesía"), p.slice(p.indexOf("# Premios"), p.indexOf("# Entrar")));
+  Date.now = ahora;
   const tel = () => "99" + String(Math.floor(Math.random() * 1e8)).padStart(8, "0");
   const rider = async (estado, located, city = "tekax") => {
     const phone = tel();
