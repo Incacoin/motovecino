@@ -218,12 +218,12 @@
     const txt = {
       servicio: `Ya hay servicio. Abre la app estando en ${m.name} y pide tu mototaxi.`,
       prueba: `Estamos en el mes de prueba. ${m.nota || ""}.`,
-      sumando: "La app ya funciona aquí y estamos sumando choferes.",
+      sumando: "Estamos sumando choferes para empezar aquí.",
       nuevo: "Todavía nadie se apunta aquí. Tú puedes ser el primero.",
       juntando: m.choferes >= meta.abrir ? "Estamos confirmando con el grupo antes de abrir." : "Los choferes ya se están juntando.",
     }[m.status];
     body.innerHTML = `${m.choferes ? "" : tag(m, meta)}<p>${esc(txt)}</p>${m.choferes ? barra(m, meta) : ""}
-      ${m.status === "servicio" ? "" : `<button type="button" class="esp-send" data-k="pasajero">${m.registro ? "Avísenme cuando haya más choferes" : "Quiero que llegue aquí"}</button>`}
+      ${m.status === "servicio" ? "" : `<button type="button" class="esp-send" data-k="pasajero">${m.registro ? "Avísenme cuando haya choferes" : "Quiero que llegue aquí"}</button>`}
       <button type="button" class="esp-send alt" data-k="chofer">Quiero ser chofer</button>`;
     body.querySelectorAll("[data-k]").forEach((b) => b.addEventListener("click", () => {
       if (b.dataset.k === "pasajero") return form(estado, m, meta, "pasajero");
