@@ -99,7 +99,7 @@ button{font:inherit;color:inherit}
 .portada h1{margin:26px 0 0;font-family:"Hanken Grotesk",Inter,system-ui,sans-serif;font-weight:300;letter-spacing:-.04em;line-height:1;font-size:clamp(40px,12.6vw,60px)}
 .portada h1 .l{display:block}
 .portada .bajada{margin:16px 0 0;font-size:17px;line-height:1.45;color:#37443d;max-width:34ch}
-.foto{position:relative;margin:0 -20px;height:max(128vw,calc(100svh - 300px));max-height:150vw;overflow:hidden;-webkit-mask-image:linear-gradient(transparent,#000 18%);mask-image:linear-gradient(transparent,#000 18%)}
+.foto{position:relative;margin:0 -20px;height:128vw;height:max(128vw,calc(100svh - 300px));max-height:141vw;overflow:hidden;-webkit-mask-image:linear-gradient(transparent,#000 18%);mask-image:linear-gradient(transparent,#000 18%)}
 .foto img{position:absolute;left:0;top:-33vw;width:100%;max-width:none;height:auto}
 .portada .acciones{position:absolute;left:20px;right:20px;bottom:24px;margin:0;gap:10px;align-items:center}
 .portada .btn.verde{color:#fff;background:#0f2a1b;box-shadow:0 14px 28px -12px rgba(15,42,27,.7)}
@@ -124,7 +124,7 @@ button{font:inherit;color:inherit}
   .foto{-webkit-mask-image:linear-gradient(transparent,#000 14%,#000 88%,transparent),linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent);-webkit-mask-composite:source-in;mask-image:linear-gradient(transparent,#000 14%,#000 88%,transparent),linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent);mask-composite:intersect}
 }
 @media (min-width:900px){
-  .portada{--foto:clamp(470px,48vw,860px);height:clamp(600px,100svh,900px);
+  .portada{--foto:clamp(470px,48vw,860px);height:clamp(600px,100vh,900px);height:clamp(600px,100svh,900px);
     background:linear-gradient(90deg,#eceeee 0,#eceeee 22%,rgba(236,238,238,.86) 38%,rgba(236,238,238,.5) 52%,rgba(236,238,238,0) 66%),linear-gradient(#898e92,#9da1a5 35%,#a5a9ad 62%,#b3bac1)}
   .portada .wrap{position:static;height:100%;justify-content:center}
   .portada .txt,.portada .acciones{position:relative;z-index:1}
@@ -132,7 +132,7 @@ button{font:inherit;color:inherit}
   .portada .bajada{margin-top:26px;font-size:clamp(18px,1.55vw,22px)}
   .portada .acciones{left:auto;right:auto;bottom:auto;margin-top:38px;max-width:min(480px,calc(100vw - var(--foto) - 50px))}
   .foto{position:absolute;right:0;top:0;bottom:0;margin:0;width:var(--foto);height:auto;max-height:none;-webkit-mask-image:linear-gradient(90deg,transparent,#000 9%);mask-image:linear-gradient(90deg,transparent,#000 9%)}
-  .foto img{top:50%;transform:translateY(-46%)}
+  .foto img{top:50%;transform:translateY(-46%);height:max(109%,calc(var(--foto)*1.75));object-fit:cover;object-position:35% 50%}
 }
 /* La barra sobre la portada clara */
 .barra:not(.fija){color:#14201a}
@@ -965,8 +965,8 @@ footer .wrap{display:grid;gap:26px}
     b2.href='/pasajero.html'; b2.textContent='Usarla sin descargar';
     document.getElementById('gplayPortada').style.display='none'; // el botón principal ya lleva a Google Play
   }
-  // En iPhone la app no está en Google Play: ahí no se enseña ese botón.
-  if(/iPhone|iPad|iPod/.test(navigator.userAgent)) document.getElementById('gplayPortada').style.display='none';
+  // En iPhone y iPad (que se presenta como Mac) la app no está en Google Play: ahí no se enseña ese botón.
+  if(/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)) document.getElementById('gplayPortada').style.display='none';
   // Dentro de Facebook/Instagram en Android, la página web de Play se abriría ahí
   // adentro, sin la cuenta de Google: mejor la app Play Store.
   if(IAB&&ANDROID){
