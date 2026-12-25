@@ -24,6 +24,8 @@
       return c;
     } catch { return ""; }
   }
+  // Municipio donde se apuntó en ese estado («MotoVecino Champotón»), o "".
+  const mpioDe = (estadoId) => { try { return localStorage.getItem("mv_espera_mpio_" + estadoId) || ""; } catch { return ""; } };
   // En la Ciudad de México son alcaldías.
   const lugar = (e) => (e && e.id === "cdmx" ? "alcaldía" : "municipio");
 
@@ -311,7 +313,7 @@
           body: JSON.stringify({ kind, clave: miClave(kind), ...datos }) });
         const d = await r.json().catch(() => ({}));
         if (!r.ok) throw new Error(d.error || "No se pudo guardar. Intenta otra vez.");
-        try { localStorage.setItem(key(kind, estado.id), m.id); localStorage.setItem("mv_espera_datos_" + kind, JSON.stringify(datos)); } catch {}
+        try { localStorage.setItem(key(kind, estado.id), m.id); localStorage.setItem("mv_espera_mpio_" + estado.id, m.name); localStorage.setItem("mv_espera_datos_" + kind, JSON.stringify(datos)); } catch {}
         renderEntry();
         document.dispatchEvent(new Event("mv-espera"));
         if (overlay) listo(d.estado, d.municipio, d.meta, kind, name);
@@ -363,5 +365,5 @@
     } catch {}
   });
 
-  window.MVEspera = { set, open, openMap: () => openMap(), cardHtml, showEntry(on) { entry = on; renderEntry(); } };
+  window.MVEspera = { set, mpioDe, open, openMap: () => openMap(), cardHtml, showEntry(on) { entry = on; renderEntry(); } };
 })();

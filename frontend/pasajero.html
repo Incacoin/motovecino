@@ -67,7 +67,7 @@ function toggleRiderTheme() {
 <script src="buscador.js?v=5"></script>
 <script src="huella.js?v=2"></script>
 <script src="google.js?v=1"></script>
-<script src="espera.js?v=2"></script>
+<script src="espera.js?v=3"></script>
 <script src="turismo.js?v=1"></script>
 <script src="monedas.js?v=9"></script>
 <style>
@@ -1778,6 +1778,12 @@ function applyCityLabel(label) {
   if (drawerCity) drawerCity.textContent = label;
 }
 
+// Fuera de donde hay servicio: su municipio si ya lo escogió, si no su estado.
+var estadoEntrada = null;
+function labelEstado() {
+  if (estadoEntrada) applyCityLabel(MVEspera.mpioDe(estadoEntrada.id) || estadoEntrada.label);
+}
+
 function showToast(msg) {
   const el = document.getElementById("toast");
   el.textContent = msg;
@@ -1860,7 +1866,8 @@ function initCityBrand(attempt) {
           // Otro estado: "MotoVecino Campeche" (24-dic-2026, estados.js). Otro
           // país: solo "MotoVecino".
           if (data.zone === "in" || data.motoSoon) applyCityLabel(data.label);
-          else if (data.estado) applyCityLabel(data.estado.label);
+          // Si ya se apuntó en un municipio de ese estado, su municipio.
+          else if (data.estado) { estadoEntrada = data.estado; labelEstado(); }
           else if (data.inYucatan !== false) applyCityLabel("Yucatán");
           showDonde(data.zone ? data.city || null : undefined); // sin zone = respuesta de error
           // Aquí no hay servicio: tarjeta de la lista de espera desde la entrada.
@@ -1890,6 +1897,7 @@ function initCityBrand(attempt) {
 initCityBrand();
 // Se anotó en la lista: el aviso del mapa cambia a "Ya estás en la lista".
 document.addEventListener("mv-espera", () => {
+  labelEstado();
   const card = document.querySelector("#zoneNotice .esp-card");
   if (card) card.outerHTML = MVEspera.cardHtml();
 });
