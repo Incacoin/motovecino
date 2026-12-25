@@ -1862,7 +1862,7 @@ function initCityBrand(attempt) {
           if (data.zone === "in" || data.motoSoon) applyCityLabel(data.label);
           else if (data.estado) applyCityLabel(data.estado.label);
           else if (data.inYucatan !== false) applyCityLabel("Yucatán");
-          showDonde(data.city || null);
+          showDonde(data.zone ? data.city || null : undefined); // sin zone = respuesta de error
           // Aquí no hay servicio: tarjeta de la lista de espera desde la entrada.
           if (!pickup) {
             zoneOutsideYucatan = data.inYucatan === false;
@@ -1881,7 +1881,7 @@ function initCityBrand(attempt) {
           // Mientras no marque recogida, el aviso se basa en dónde está el celular.
           if (!pickup) applyZone(data.zone, data.zoneLabel, data.comisaria, data.motoSoon, data.cityOffer ?? null, data.motoReach ?? null);
         })
-        .catch(() => {});
+        .catch(() => showDonde());
     },
     () => { if (attempt < 1) initCityBrand(attempt + 1); else { showLocationBanner(); showDonde(); } },
     { maximumAge: 300000, timeout: 15000, enableHighAccuracy: true }
