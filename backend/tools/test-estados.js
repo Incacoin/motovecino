@@ -130,6 +130,11 @@ async function main() {
   const n = await db.prepare("SELECT COUNT(*) AS n FROM riders WHERE es_prueba = 0").get();
   check("resumen: renglón Fuera de zona y nadie se pierde", by("fuera")?.label === "Fuera de zona" && by("fuera").riders >= 3 && st.data.byCity.reduce((a, x) => a + x.riders, 0) === Number(n.n), st.data.byCity);
 
+  // Agendó un viaje → ya no cuenta como fuera de zona.
+  await db.prepare("INSERT INTO ride_bookings (rider_id, city, pickup_lat, pickup_lng, dest_lat, dest_lng, offer_price, scheduled_at_ms, status) VALUES (?, 'tekax', ?, ?, ?, ?, 20, 0, 'cancelado')").run(pe.id, TEKAX.lat, TEKAX.lng, TEKAX.lat, TEKAX.lng);
+  L = await list();
+  check("quien agendó no sale fuera de zona", f(pe.id)?.fuera === false, f(pe.id));
+
   // Abre la app en Ticul → sale solo de Fuera de zona.
   await post("/riders/locate", { phone: camp.phone, pin: camp.pin, ...TICUL });
   const cc = await col(camp.id);

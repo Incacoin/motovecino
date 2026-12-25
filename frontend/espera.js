@@ -10,6 +10,20 @@
   // Anotado por estado: quien se apuntó en Campeche no sale «en la lista» en Oaxaca.
   const key = (kind, estadoId) => "mv_espera_" + kind + "_" + estadoId;
   const done = (kind) => { try { return !!(place && localStorage.getItem(key(kind, place.id))); } catch { return false; } };
+  const leer = (k) => { try { return JSON.parse(localStorage.getItem(k) || "{}") || {}; } catch { return {}; } };
+  // Clave de este celular para corregir sus datos. Se guarda ANTES de mandar: si
+  // la respuesta se pierde por mala señal, el reintento lleva la misma.
+  function miClave(kind) {
+    const k = "mv_espera_clave_" + kind;
+    try {
+      let c = localStorage.getItem(k) || "";
+      if (!/^[a-f0-9]{32}$/.test(c)) {
+        c = [...crypto.getRandomValues(new Uint8Array(16))].map((x) => x.toString(16).padStart(2, "0")).join("");
+        localStorage.setItem(k, c);
+      }
+      return c;
+    } catch { return ""; }
+  }
   // En la Ciudad de México son alcaldías.
   const lugar = (e) => (e && e.id === "cdmx" ? "alcaldía" : "municipio");
 
@@ -258,8 +272,9 @@
   // ---------- 5. Formulario ----------
   function form(estado, m, meta, kind) {
     const chofer = kind === "chofer";
-    let me = {};
-    try { me = JSON.parse(localStorage.getItem("motoya_rider") || "{}") || {}; } catch {}
+    // Lo que puso la vez pasada, para que corregir algo no borre lo demás.
+    const antes = leer("mv_espera_datos_" + kind);
+    const me = antes.phone ? antes : leer("motoya_rider");
     const tel = /^\d{10}$/.test(me.phone || "") ? me.phone : "";
     const body = view(chofer ? "Quiero ser chofer" : "Quiero MotoVecino aquí", `${m.name}, ${estado.label}`);
     body.innerHTML = `<form novalidate>
@@ -271,7 +286,7 @@
       <label class="esp-chk"><input type="checkbox" name="encargado" /><span>Quiero ser el encargado<small>Juntas al grupo y hablas con MotoVecino por todos.</small></span></label>` : ""}
       <p class="esp-err" role="alert"></p>
       <button class="esp-send">${chofer ? "Apuntarme" : "Avísenme cuando lleguen"}</button>
-      <p class="esp-legal">Solo usamos estos datos para la llegada a tu ${lugar(estado)}. <a href="aviso-privacidad.html">Aviso de privacidad</a></p>
+      <p class="esp-legal">Solo usamos estos datos para la llegada a tu ${lugar(estado)}. <a href="aviso-privacidad.html" target="_blank" rel="noopener">Aviso de privacidad</a></p>
     </form>`;
     const f = body.querySelector("form").elements, err = body.querySelector(".esp-err"), send = body.querySelector(".esp-send");
     f.phone.addEventListener("input", () => {
@@ -280,6 +295,8 @@
       if (v.length > 10) v = v.replace(/^521?(?=\d{10}$)/, "");
       f.phone.value = v.slice(0, 13);
     });
+    if (antes.municipioId === m.id) f.localidad.value = antes.localidad || "";
+    if (chofer && antes.vehiculo) { f.vehiculo.value = antes.vehiculo; f.conoce.value = antes.conoce || ""; f.encargado.checked = !!antes.encargado; }
     if (chofer) f.conoce.addEventListener("input", () => { f.conoce.value = f.conoce.value.replace(/\D/g, ""); });
     body.querySelector("form").addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -289,13 +306,12 @@
       if (falta) return;
       send.disabled = true;
       try {
-        let clave = "";
-        try { clave = localStorage.getItem("mv_espera_clave_" + kind) || ""; } catch {}
+        const datos = { name, phone: f.phone.value, municipioId: m.id, localidad: f.localidad.value.trim(), ...(chofer ? { vehiculo: f.vehiculo.value, conoce: Number(f.conoce.value) || 0, encargado: f.encargado.checked } : {}) };
         const r = await fetch("/api/espera", { method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ kind, name, phone: f.phone.value, municipioId: m.id, clave, localidad: f.localidad.value.trim(), ...(chofer ? { vehiculo: f.vehiculo.value, conoce: Number(f.conoce.value) || 0, encargado: f.encargado.checked } : {}) }) });
+          body: JSON.stringify({ kind, clave: miClave(kind), ...datos }) });
         const d = await r.json().catch(() => ({}));
         if (!r.ok) throw new Error(d.error || "No se pudo guardar. Intenta otra vez.");
-        try { localStorage.setItem(key(kind, estado.id), m.id); if (d.clave) localStorage.setItem("mv_espera_clave_" + kind, d.clave); } catch {}
+        try { localStorage.setItem(key(kind, estado.id), m.id); localStorage.setItem("mv_espera_datos_" + kind, JSON.stringify(datos)); } catch {}
         renderEntry();
         document.dispatchEvent(new Event("mv-espera"));
         if (overlay) listo(d.estado, d.municipio, d.meta, kind, name);
@@ -323,7 +339,8 @@
       ${grupo && faltan ? `<p>${faltan === 1 ? "Falta 1 chofer" : `Faltan ${faltan} choferes`} para completar el grupo.</p>` : ""}
       ${conoces}
       <a class="esp-send" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(msg)}">${chofer ? "Invitar a otro chofer" : "Invitar a un chofer"}</a>
-      <button type="button" class="esp-send alt">Entendido</button>`;
+      <button type="button" class="esp-send alt">Entendido</button>
+      <p class="esp-legal">Si ya te habías apuntado desde otro celular, se conservan esos primeros datos.</p>`;
     body.querySelector("button").addEventListener("click", close);
   }
 

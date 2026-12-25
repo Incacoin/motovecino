@@ -913,9 +913,9 @@ router.post("/admin/chofer-solicitudes/:id/reject", checkAdminPin, async (req, r
 // «Fuera de zona» (24-dic-2026): cuentas sin municipio confirmado. Siguen con
 // city = 'tekax' por dentro (es el cajón por defecto), pero no son gente de
 // Tekax: abrieron la app en otro lado o no dieron ubicación, y nunca han pedido
-// viaje. En cuanto abren la app en un municipio abierto o piden viaje, salen
+// viaje, agendado ni comprado a un negocio. En cuanto abren la app en un municipio abierto o piden viaje, salen
 // solas de aquí (city_located, ver /riders/locate y rides.js).
-const fueraSql = (t) => `(${t}.city = '${DEFAULT_CITY_ID}' AND ${t}.city_located = 0 AND NOT EXISTS (SELECT 1 FROM rides fz WHERE fz.rider_id = ${t}.id))`;
+const fueraSql = (t) => `(${t}.city = '${DEFAULT_CITY_ID}' AND ${t}.city_located = 0 AND NOT EXISTS (SELECT 1 FROM rides fz WHERE fz.rider_id = ${t}.id) AND NOT EXISTS (SELECT 1 FROM ride_bookings fb WHERE fb.rider_id = ${t}.id) AND NOT EXISTS (SELECT 1 FROM business_orders fo WHERE fo.rider_id = ${t}.id))`;
 
 // Por estado: cuentas ya hechas + lista de espera. Solo el dueño (junta
 // teléfonos de todo el país).

@@ -697,11 +697,15 @@ function showComingSoon(comisariaLabel, surLabel, outsideYucatan, estado) {
   document.getElementById("comingSoonScreen").style.display = "block";
 }
 
-function showManualCityPicker() {
-  // Viene de «¿Dónde está MotoVecino?» con su municipio ya elegido (espera.js).
+// Viene de «¿Dónde está MotoVecino?» con su municipio ya elegido (espera.js).
+function ciudadElegida() {
   const want = new URLSearchParams(location.search).get("ciudad");
-  const pick = document.getElementById("manualCitySelect");
-  if (want && [...pick.options].some((o) => o.value === want)) pick.value = want;
+  return [...document.getElementById("manualCitySelect").options].find((o) => want && o.value === want) || null;
+}
+
+function showManualCityPicker() {
+  const want = ciudadElegida();
+  if (want) document.getElementById("manualCitySelect").value = want.value;
   document.getElementById("manualCityField").style.display = "flex";
   applyManualCity(); // sincroniza con lo que ya se ve seleccionado por default
 }
@@ -721,7 +725,17 @@ function tryLocateCity(attempt) {
       fetch(`/api/cities/resolve?lat=${pos.coords.latitude}&lng=${pos.coords.longitude}`)
         .then((r) => r.json())
         .then((data) => {
-          if (!data.city) { showComingSoon("", "", data.inYucatan === false, data.estado); return; }
+          if (!data.city) {
+            showComingSoon("", "", data.inYucatan === false, data.estado);
+            // Eligió un municipio con registro abierto, pero ahorita está en otro lado.
+            const want = ciudadElegida();
+            if (want) {
+              document.getElementById("soonTitle").textContent = "El registro ya está abierto en " + want.text;
+              document.getElementById("soonWho").textContent = "Abre esta página estando en " + want.text + " y llena tu solicitud.";
+              document.getElementById("esperaBtn").style.display = "none";
+            }
+            return;
+          }
           if (data.rideStyle === "comisarias") {
             isComisaria = true;
             const sel = document.getElementById("vehicleType");
