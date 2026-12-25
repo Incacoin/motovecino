@@ -6,7 +6,8 @@
 //   celular tiene apagadas las animaciones. Un toque la quita.
 (function () {
   "use strict";
-  var DURA = 2.05, SALE = 0.28, TOPE = 4000;
+  var DURA = 2.05, SALE = 0.28, TOPE = 5000;
+  var RITMO = DURA / 2.72; // 2.72 s de animación + 0.28 s al desvanecerse = 3 segundos
   function toca() {
     try {
       if (/[?&]arranque=1/.test(location.search)) return true; // para probarla
@@ -109,13 +110,13 @@
   function cuadro(ahora) {
     if (!vivo) return;
     // Si el celular se traba mientras carga, la animación espera en vez de brincar.
-    if (antes) t += Math.min((ahora - antes) / 1000, .05); antes = ahora;
+    if (antes) t += Math.min((ahora - antes) / 1000, .05) * RITMO; antes = ahora;
     if (t >= DURA) return acaba();
     try { dibuja(t); if (meta && meta.content !== "#0a0c10") meta.content = "#0a0c10"; } catch (e) { return acaba(true); }
     requestAnimationFrame(cuadro);
   }
   ov.addEventListener("click", function () { acaba(); });
-  setTimeout(acaba, TOPE); // pase lo que pase, nunca tapa la app más de 4 segundos
+  setTimeout(acaba, TOPE); // pase lo que pase, nunca tapa la app más de 5 segundos
   try { document.fonts.load("700 20px Inter"); } catch (e) {}
   requestAnimationFrame(cuadro);
 })();
