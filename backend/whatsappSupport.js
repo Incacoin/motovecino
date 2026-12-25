@@ -220,8 +220,10 @@ function createRouter(support) {
     }
     // Se acabó su tope: lo urgente pasa al dueño; lo demás se avisa una vez al
     // día y queda guardado en el panel.
-    const last = history[history.length - 1].text;
-    if (lugares.esUrgente(last)) {
+    // Todo lo que escribió desde la última respuesta: suele mandar varios seguidos.
+    const nuevos = history.slice(history.findLastIndex((m) => m.sender !== "usuario") + 1).map((m) => m.text);
+    const last = nuevos.find(lugares.esUrgente);
+    if (last) {
       await support.handOff(thread, "Llegó al tope del asistente y pide a una persona");
       notifyOwner(contact, thread, last);
       await sendText(contact.wa_from, bot.HANDOFF_TEXT_WA);

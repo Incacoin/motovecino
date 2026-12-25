@@ -13,7 +13,7 @@ const POR_PERSONA = tope(process.env.LUGARES_POR_PERSONA, 10);
 const ENTRE_TODOS = tope(process.env.LUGARES_POR_DIA, 100);
 const TEXTO_LIMITE = "Por hoy ya no puedo contestar más preguntas. Apúntate en motovecinoapp.com, en «¿Dónde está MotoVecino?», y te avisamos cuando lleguemos a tu municipio. Si es urgente, o ya juntaste a tu grupo de choferes, escribe la palabra PERSONA y te contesta el equipo.";
 // Con el tope agotado, esto sí le llega al dueño.
-const URGENTE = /\bpersona\b|urgen|emergencia|accidente|\bchoqu?e|\brob(o|aron)\b|\b911\b|\b(junte|juntamos|reuni|reunimos)\b|\bya (somos|tengo)\b/i;
+const URGENTE = /^\W*persona\W*$|\b(una|alguna|otra) persona\b|urgen|emergencia|accidente|\bchoqu?e|\brob(o|aron)\b|\b911\b|\b(junte|juntamos|reuni|reunimos)\b|\bya (somos|tengo)\b/i;
 const esUrgente = (text) => URGENTE.test(norm(text));
 
 const norm = (s) => String(s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();

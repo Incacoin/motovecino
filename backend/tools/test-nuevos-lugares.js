@@ -72,9 +72,9 @@ bot.reply = async (h, ctx) => { contextos.push(ctx); return { text: "respuesta",
   check("la 5a: ya no gasta", (await wa(ana, "otra más")).length === 0);
   t = await hilo(ana);
   check("el tope no le avisa al dueño", !t.needs_human && t.mode === "bot", t);
-  check("con tope, PERSONA sí pasa al dueño", (await wa(ana, "Persona"))[0] === bot.HANDOFF_TEXT_WA && Number((await hilo(ana)).needs_human) === 1);
-  for (const x of ["ya junté a mis 10 choferes", "tuve un accidente", "es urgente", "ya somos 12"]) check("urgente: " + x, lugares.esUrgente(x));
-  for (const x of ["cuanto cuesta", "gracias", "ok y cuando llegan"]) check("no urgente: " + x, !lugares.esUrgente(x));
+  check("con tope, PERSONA sí pasa al dueño", (wa(ana, "PERSONA"), await wa(ana, "por favor"))[0] === bot.HANDOFF_TEXT_WA && Number((await hilo(ana)).needs_human) === 1);
+  for (const x of ["ya junté a mis 10 choferes", "tuve un accidente", "es urgente", "ya somos 12", "Persona.", "quiero hablar con una persona"]) check("urgente: " + x, lugares.esUrgente(x));
+  for (const x of ["cuanto cuesta", "gracias", "ok y cuando llegan", "cuanto cobran por persona"]) check("no urgente: " + x, !lugares.esUrgente(x));
 
   // ---- Tope entre todos, sin quitarle a los de aquí ----
   const beto = tel();
