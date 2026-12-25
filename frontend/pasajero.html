@@ -995,24 +995,32 @@ function toggleRiderTheme() {
      Sin la clase con-foto queda la entrada de antes, con dibujos (comisarías: ahí no hay taxi). */
   .entry-foto { display: contents; }
   .entry-foto-img { display: none; }
-  #form.con-foto { padding-top: 0 !important; justify-content: flex-start !important; }
+  /* --sat: lo que ocupa la hora y la cámara en iPhone con la app instalada (la pone el script de #form). */
+  #form.con-foto { --sat: env(safe-area-inset-top, 0px); --alto: clamp(230px, min(82vw, 100svh - 520px - var(--sat)), 360px); padding-top: 0 !important; justify-content: flex-start !important; }
   #form.con-foto .mvx-grid, #form.con-foto .mvx-clock, #form.con-foto .entry-veh, #form.con-foto .entry-sub, #form.con-foto .maya-motif { display: none; }
   #form.con-foto .entry-foto { display: block; order: -1; position: relative; align-self: stretch; margin: 0 -24px;
-    height: 300px; height: clamp(230px, min(82vw, 100svh - 520px), 360px); }
-  #form.con-foto .entry-foto-img { display: block; width: 100%; height: 100%; object-fit: cover;
+    height: calc(300px + var(--sat)); height: calc(var(--alto) + var(--sat)); background: linear-gradient(#888c91, #888c91) top / 100% calc(var(--sat) + 1px) no-repeat; }
+  @supports not (height: 1svh) { #form.con-foto { --alto: 300px; } }
+  html[data-theme="dark"] #form.con-foto .entry-foto { background-image: linear-gradient(#4d5053, #4d5053); }
+  #form.con-foto .entry-foto-img { display: block; position: relative; top: var(--sat); width: 100%; height: calc(100% - var(--sat)); object-fit: cover;
     -webkit-mask-image: linear-gradient(#000 84%, transparent); mask-image: linear-gradient(#000 84%, transparent); }
-  #form.con-foto .brand { position: absolute; top: 14px; left: 14px; margin: 0 !important; display: flex; flex-wrap: nowrap; align-items: center; gap: 9px;
+  #form.con-foto .brand { position: absolute; top: calc(14px + var(--sat)); left: 14px; margin: 0 !important; display: flex; flex-wrap: nowrap; align-items: center; gap: 9px;
     max-width: calc(100vw - 84px); box-sizing: border-box; padding: 5px 13px 5px 5px; border-radius: 14px; background: rgba(255,255,255,.94);
     font-size: 16px !important; font-weight: 600 !important; letter-spacing: 0; color: #14201a; white-space: nowrap; }
   #form.con-foto .brand .brand-icon { width: 32px !important; height: 32px !important; border-radius: 10px !important; box-shadow: none !important; flex: none; }
   #form.con-foto .brand .brand-icon img { width: 100%; height: 100%; }
   #form.con-foto .brand #cityLabel { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-family: inherit; font-size: 16px !important;
     letter-spacing: 0 !important; text-transform: none; color: #3b4842; }
+  #form.con-foto #themeQuickBtn { top: calc(14px + var(--sat)); }
+  /* Con el aviso de instalar o la lista de espera, foto más bajita para que «Continuar» no se vaya de la pantalla. */
+  #form.con-foto:has(#installBanner[style*="flex"]), #form.con-foto:has(#espCard[style*="block"]) { --alto: clamp(180px, min(82vw, 100svh - 640px - var(--sat)), 360px); }
   #form.con-foto #installBanner { position: static; width: min(340px, calc(100vw - 32px)); box-sizing: border-box; }
   /* Aviso «La ubicación está desactivada» (va fijo arriba): la foto baja para que no tape el logo. */
-  #locationBanner[style*="flex"] ~ #form.con-foto { padding-top: 68px !important; }
-  #locationBanner[style*="flex"] ~ #form.con-foto #themeQuickBtn { top: 82px; }
-  #locationBanner[style*="flex"] ~ #form.con-foto .entry-foto { height: 260px; height: clamp(210px, min(82vw, 100svh - 588px), 360px); }
+  #locationBanner[style*="flex"] ~ #form.con-foto { padding-top: calc(68px + var(--sat)) !important; --alto: clamp(210px, min(82vw, 100svh - 588px - var(--sat)), 360px); }
+  #locationBanner[style*="flex"] ~ #form.con-foto #themeQuickBtn { top: calc(82px + var(--sat)); }
+  #locationBanner[style*="flex"] ~ #form.con-foto .entry-foto { height: var(--alto); background: none; }
+  #locationBanner[style*="flex"] ~ #form.con-foto .entry-foto-img { top: 0; height: 100%; }
+  #locationBanner[style*="flex"] ~ #form.con-foto .brand { top: 14px; }
   #form.con-foto > .credit { margin-top: auto; }
   html[data-theme="dark"] #form.con-foto .entry-foto-img { filter: brightness(.6) contrast(1.08); }
   html[data-theme="dark"] #form.con-foto .brand { background: rgba(6,10,22,.86); color: #fff; }
@@ -1227,6 +1235,13 @@ function closeXmas() {
 <div id="toast" class="toast"></div>
 
 <div id="form" class="screen active con-foto">
+  <script>
+    // iPhone con la app en la pantalla de inicio: la página empieza debajo de la hora y la cámara.
+    if (/iPhone/.test(navigator.userAgent) && navigator.standalone) {
+      const alto = Math.max(screen.width, screen.height);
+      document.getElementById("form").style.setProperty("--sat", "max(env(safe-area-inset-top, 0px), " + (alto >= 852 ? 59 : alto >= 812 ? 47 : 20) + "px)");
+    }
+  </script>
   <button id="themeQuickBtn" onclick="toggleRiderTheme()" title="Tema oscuro" aria-label="Cambiar tema"><svg class="li" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg></button>
   <div id="installBanner" class="card installBanner" style="display:none;">
     <div id="installText"></div>
