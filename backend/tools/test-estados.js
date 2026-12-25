@@ -61,6 +61,7 @@ async function main() {
   const get = async (u) => call("GET", u);
   const es = (await get("/estados")).data.estados;
   check("lista de 32 estados, Yucatán y Tabasco ya llegamos", es.length === 32 && es.filter((x) => x.activos).map((x) => x.id).sort().join() === "tabasco,yucatan", es.filter((x) => x.activos));
+  check("Tabasco «En prueba», Yucatán no", es.filter((x) => x.prueba).map((x) => x.id).join() === "tabasco", es.filter((x) => x.prueba));
   let total = 0;
   const ids = new Set();
   for (const x of ESTADOS_LISTA) { const l = municipiosDe(x.id); total += l.length; l.forEach((m) => ids.add(m.id)); check("sin nombres repetidos en " + x.id, new Set(l.map((m) => m.name)).size === l.length); }

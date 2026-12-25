@@ -47,11 +47,13 @@ router.get("/estados", async (req, res) => {
   const juntando = new Map();
   for (const r of rows) if (!activo(r.municipio_id)) juntando.set(r.estado, (juntando.get(r.estado) || 0) + 1);
   const activos = new Map();
+  const servicio = new Set(); // con al menos un municipio ya en servicio (no solo en prueba)
   for (const [id, a] of Object.entries(ACTIVOS)) {
     const e = municipioById(id).estado;
     if (a.status !== "sumando") activos.set(e, (activos.get(e) || 0) + 1);
+    if (a.status === "servicio") servicio.add(e);
   }
-  res.json({ estados: ESTADOS_LISTA.map((e) => ({ ...e, activos: activos.get(e.id) || 0, juntando: juntando.get(e.id) || 0 })) });
+  res.json({ estados: ESTADOS_LISTA.map((e) => ({ ...e, activos: activos.get(e.id) || 0, prueba: activos.has(e.id) && !servicio.has(e.id), juntando: juntando.get(e.id) || 0 })) });
 });
 
 router.get("/estados/:estado/municipios", async (req, res) => {

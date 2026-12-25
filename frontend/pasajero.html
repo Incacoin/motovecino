@@ -67,7 +67,7 @@ function toggleRiderTheme() {
 <script src="buscador.js?v=5"></script>
 <script src="huella.js?v=2"></script>
 <script src="google.js?v=1"></script>
-<script src="espera.js?v=1"></script>
+<script src="espera.js?v=2"></script>
 <script src="turismo.js?v=1"></script>
 <script src="monedas.js?v=9"></script>
 <style>
@@ -1210,6 +1210,7 @@ function closeXmas() {
   <div class="entry-title">Pide tu mototaxi</div>
   <div class="entry-sub">Pasajes y domicilios para negocios</div>
   <div id="espCard"></div>
+  <button type="button" class="ref-toggle" id="dondeBtn" style="margin:-10px 0 -8px;padding:6px 12px;align-self:center;" onclick="MVEspera.openMap()">¿Dónde está MotoVecino?</button>
   <div class="entry-card">
   <div class="wb-only" id="wbBox">
     <div class="wb-hello">Hola de nuevo, <span id="wbName"></span></div>
@@ -1282,7 +1283,6 @@ function closeXmas() {
       Modo chofer
     </button>
   </div>
-  <button type="button" class="ref-toggle" id="dondeBtn" style="margin-top:10px;align-self:center;" onclick="MVEspera.openMap()">¿Dónde está MotoVecino?</button>
   <svg class="maya-motif" width="130" height="91" viewBox="0 0 200 140" fill="none" style="flex-shrink:0;margin-top:6px;">
     <rect x="20" y="110" width="160" height="20" stroke="var(--text-faint)" stroke-width="1.6" opacity="0.8"/>
     <rect x="35" y="90" width="130" height="20" stroke="var(--text-faint)" stroke-width="1.6" opacity="0.8"/>

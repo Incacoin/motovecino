@@ -37,7 +37,7 @@
   .esp-btns button.alt { background: transparent; color: var(--text); border-color: var(--border); }
   .esp-btns button.ok { background: transparent; color: #15803d; border-color: #15803d; }
   html[data-theme="dark"] .esp-btns button.ok { color: #4ade80; border-color: #4ade80; }
-  #espCard { display: none; width: min(340px, calc(100vw - 32px)); margin: 6px auto 4px; padding: 14px 16px; border-radius: 16px; border: 1.5px solid #15803d; background: var(--bg-card); }
+  #espCard { display: none; width: min(340px, calc(100vw - 32px)); margin: 6px 0 4px; box-sizing: border-box; padding: 14px 16px; border-radius: 16px; border: 1.5px solid #15803d; background: var(--bg-card); }
   #espOverlay { --e-bg: #fff; --e-tx: #111; --e-dim: #5b626b; --e-line: #e4e7eb; --e-in: #f4f5f7; --e-gr: #15803d; --e-am: #92600a;
     position: fixed; inset: 0; z-index: 5000; display: flex; align-items: flex-end; justify-content: center; background: rgba(0,0,0,.55); font-family: Inter, sans-serif; }
   html[data-theme="dark"] #espOverlay { --e-bg: #101317; --e-tx: #fff; --e-dim: #a3abb5; --e-line: #262b32; --e-in: #1a1e24; --e-gr: #4ade80; --e-am: #fbbf24; }
@@ -183,7 +183,7 @@
       const plural = (n, a, b) => `${n} ${n === 1 ? a : b}`;
       body.innerHTML = list.map((e) => {
         const info = [here && e.id === here.id ? "Estás aquí" : "", e.juntando ? plural(e.juntando, "municipio juntando choferes", "municipios juntando choferes") : ""].filter(Boolean).join(" · ");
-        return `<button type="button" class="esp-row" data-id="${esc(e.id)}"><span class="n">${esc(e.label)}${info ? `<small>${info}</small>` : ""}</span>${e.activos ? `<span class="esp-tag g"><i></i>Ya llegamos</span>` : ""}</button>`;
+        return `<button type="button" class="esp-row" data-id="${esc(e.id)}"><span class="n">${esc(e.label)}${info ? `<small>${info}</small>` : ""}</span>${e.activos ? `<span class="esp-tag g"><i></i>${e.prueba ? "En prueba" : "Ya llegamos"}</span>` : ""}</button>`;
       }).join("");
       body.querySelectorAll(".esp-row").forEach((r) => r.addEventListener("click", () => munis(list.find((e) => e.id === r.dataset.id), kind)));
     });
