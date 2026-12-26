@@ -1616,6 +1616,7 @@ function pauseFollow() {
 }
 
 function centerOnMe() {
+  marcarMapaDelChofer();
   if (!myPos || !map) return;
   followMe = true;
   map.setView([myPos.lat, myPos.lng], Math.max(map.getZoom(), 16), { animate: true });
@@ -2207,6 +2208,13 @@ function startApp() {
     attribution: "&copy; OpenStreetMap",
   }).addTo(map);
   map.on("dragstart", pauseFollow);
+  map.on("dragstart", marcarMapaDelChofer);
+  // Acercar o alejar: dos dedos, doble toque, rueda o los botones + y −.
+  const mapEl = map.getContainer();
+  mapEl.addEventListener("touchstart", (ev) => { if (ev.touches.length > 1) marcarMapaDelChofer(); }, { capture: true, passive: true });
+  mapEl.addEventListener("wheel", marcarMapaDelChofer, { capture: true, passive: true });
+  mapEl.addEventListener("dblclick", marcarMapaDelChofer, true);
+  mapEl.addEventListener("click", (ev) => { if (ev.target.closest(".leaflet-control-zoom")) marcarMapaDelChofer(); }, true);
 
   connectWs();
   watchLocation();
@@ -3848,12 +3856,9 @@ if (window.ResizeObserver) {
     clearTimeout(t);
     t = setTimeout(() => {
       if (!map) return;
-      // Si el chofer lo movió o lo acercó, se respeta su vista.
-      const v = pendFitView;
-      const igual = v && map.getZoom() === v.z && map.distance(map.getCenter(), v.c) < 5;
       map.invalidateSize();
       const r = pendRoute.id && pendingRides[pendRoute.id];
-      if (igual && r && !currentRide) fitPendingRoute(r);
+      if (!mapaDelChofer && r && !currentRide) fitPendingRoute(r);
     }, 180);
   }).observe(document.getElementById("mapWrap"));
 }
@@ -3952,8 +3957,10 @@ function clearPendingRoute() {
   pendRoute.layers = [];
   pendRoute.id = null;
 }
-// Vista en que quedó el mapa la última vez que se acomodó solo.
-let pendFitView = null;
+// true = el chofer movió, acercó o centró el mapa después del último acomodo:
+// se respeta su vista aunque la tarjeta cambie de alto.
+let mapaDelChofer = false;
+function marcarMapaDelChofer() { mapaDelChofer = true; }
 function fitPendingRoute(r) {
   if (!map || !r) return;
   const pts = [[r.pickup_lat, r.pickup_lng]];
@@ -3963,7 +3970,7 @@ function fitPendingRoute(r) {
   // aviso de ubicación), y el pin se dibuja hacia arriba.
   // Nunca más del 42 % del mapa: en pantallas chicas se alejaría demasiado.
   const arriba = document.getElementById("mapTop").getBoundingClientRect().bottom - document.getElementById("mapWrap").getBoundingClientRect().top + 48;
-  map.once("moveend", () => { pendFitView = { c: map.getCenter(), z: map.getZoom() }; });
+  mapaDelChofer = false;
   map.fitBounds(L.latLngBounds(pts), { paddingTopLeft: [50, Math.round(Math.min(Math.max(110, arriba), map.getSize().y * 0.42))], paddingBottomRight: [50, 60], maxZoom: 17 });
 }
 async function updatePendingRoute() {
