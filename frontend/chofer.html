@@ -1772,6 +1772,12 @@ function closeChat() {
 
 function showChat() {
   if (!currentRide) return;
+  // Está escribiendo mientras se recupera el viaje: no se le cierra.
+  if (chatIsOpen() && chatRideId === currentRide.id && document.activeElement?.id === "chatInput") {
+    setChatUnread(0);
+    setTimeout(verChat, 60);
+    return;
+  }
   prepararChat(currentRide.id);
   closeChat();
   // Si el pasajero ya había escrito (antes de aceptar, o mientras la app volvía a
@@ -3017,7 +3023,7 @@ function watchLocation() {
         MVVeh.moveVeh(myMarker, myPos.lat, myPos.lng);
         // Seguir al chofer: solo se mueve el mapa cuando el motocarro se acerca
         // a la orilla, así no brinca con cada temblor del GPS.
-        if ((!followMe || mapaDelChofer) && currentRide && Date.now() - lastMapTouchAt > FOLLOW_RESUME_MS) reacomodarMapa();
+        if (!followMe && currentRide && Date.now() - lastMapTouchAt > FOLLOW_RESUME_MS) reacomodarMapa();
         if (followMe) {
           const here = L.latLng(myPos.lat, myPos.lng);
           // Con una solicitud en pantalla se cuida que se vea la ruta completa
@@ -3607,6 +3613,8 @@ function tripPersonHtml(r) {
 function renderRideList() {
   const el = document.getElementById("rideList");
   document.getElementById("panel")?.classList.toggle("en-viaje", !!currentRide);
+  // Terminó o se canceló: la siguiente solicitud sí acomoda el mapa.
+  if (!currentRide && tripStage) { tripStage = ""; mapaDelChofer = false; lastMapTouchAt = 0; }
   document.getElementById("availPill").classList.toggle("en-viaje", !!currentRide);
   // Saludo de Navidad: solo sin viaje y sin solicitudes en pantalla. Va debajo del
   // aviso de notificaciones y de los agendados, para no empujarlos.
@@ -3629,7 +3637,14 @@ function renderRideList() {
     const kmA = (lat, lng) => (myPos && lat != null ? haversine(myPos.lat, myPos.lng, lat, lng).toFixed(1) : "?");
     const card = (html) => { el.innerHTML = `<div class="card ride-card active tv fade-in">${html}</div>`; };
     // Al cambiar de etapa la tarjeta empieza desde arriba: primero se lee a dónde va.
-    if (tripStage !== r.id + r.status) { tripStage = r.id + r.status; document.getElementById("panel").scrollTop = 0; }
+    if (tripStage !== r.id + r.status) { 
+      const primera = !tripStage;
+      tripStage = r.id + r.status;
+      // Con el chat abierto se cierra (lo escrito no se pierde): si quedara abierto
+      // fuera de la vista, el siguiente mensaje no sonaría.
+      if (chatIsOpen() && !primera) closeChat();
+      if (!chatIsOpen()) document.getElementById("panel").scrollTop = 0;
+    }
 
     if (r.status === "aceptado") {
       card(`
@@ -4086,7 +4101,7 @@ function clearPendingRoute() {
 // true = el chofer movió, acercó o centró el mapa después del último acomodo:
 // se respeta su vista aunque la tarjeta cambie de alto.
 let mapaDelChofer = false;
-function marcarMapaDelChofer() { mapaDelChofer = true; if (currentRide) lastMapTouchAt = Date.now(); }
+function marcarMapaDelChofer() { mapaDelChofer = true; }
 function fitPendingRoute(r) {
   if (!map || !r) return;
   const pts = [[r.pickup_lat, r.pickup_lng]];
