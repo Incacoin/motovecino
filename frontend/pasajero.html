@@ -323,7 +323,7 @@ function toggleRiderTheme() {
   .eta-badge small { font-size: 10.5px; font-weight: 700; opacity: 0.9; margin-top: 2px; }
   .driverVeh { flex-shrink: 0; display: flex; align-items: center; }
   .veh-icon { background: none; border: 0; }
-  .veh { width: 46px; height: 46px; transition: transform 0.6s ease; }
+  .veh { width: 52px; height: 52px; transition: transform 0.6s ease; }
   #driverCard .name { font-size: 18px; font-weight: 700; }
   #driverCard .meta { color: var(--text-dim); margin-top: 4px; font-size: 14px; }
   /* Extra voluntario al chofer (mototaxi): +$5 / +$10 */
@@ -1218,7 +1218,8 @@ function toggleRiderTheme() {
   #pickBar, #status, #arrivedOverlay { --hoja: #fff; --tinta: #111; --gris: #5b5f5d; --raya: #e6e7e7; --suave: #f3f4f4; font-family: 'Hanken Grotesk', Inter, -apple-system, 'Segoe UI', Roboto, sans-serif; }
   html[data-theme="dark"] #pickBar, html[data-theme="dark"] #status, html[data-theme="dark"] #arrivedOverlay { --hoja: #101214; --tinta: #fff; --gris: #a9afac; --raya: #2a2e30; --suave: #1e2225; }
   #pickBar button, #pickBar input, #status button, #status input, #arrivedOverlay button { font-family: inherit; }
-  .vfoto { display: block; height: auto; filter: drop-shadow(0 3px 3px rgba(0,0,0,.2)); }
+  .badge-card .medal .vfoto { width: 70px; } .tc-veh .vfoto { width: 64px; }
+  .vfoto { display: block; max-width: 100%; height: auto; filter: drop-shadow(0 3px 3px rgba(0,0,0,.2)); }
   #pickBar, html[data-theme="dark"] #pickBar { margin: -26px 0 0; position: relative; z-index: 600; border: 0; border-radius: 26px 26px 0 0; background: var(--hoja); backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: 0 -8px 30px rgba(0,0,0,.14); color: var(--tinta); }
   #mapWrap .leaflet-bottom { bottom: 26px; }
   .leaflet-control-attribution { font-size: 10px !important; }
@@ -2285,6 +2286,7 @@ function updateEtaCard(durationSeconds) {
     // Sin tiempo calculado todavía: en domicilio, que diga en qué va el pedido.
     if (delivery && currentRideStatus === "en_curso") { big.textContent = "Tu pedido va en camino"; sub.textContent = "Tu repartidor va a entregarlo"; }
     else if (delivery) { big.textContent = "Tu repartidor va por tu pedido"; sub.textContent = "Primero recoge tu pedido"; }
+    else if (currentRideStatus === "en_curso") { big.textContent = "En camino a tu destino"; sub.textContent = "Buen viaje"; }
     return;
   }
   const at = new Date(Date.now() + min * 60000).toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" });
@@ -2553,7 +2555,14 @@ function updateTaxiOfferUi() {
   setVehPrice("Taxi", ok ? `$${taxiOffer}` : "");
 }
 
+// Al recalcular se esconde un momento la caja del precio y eso desmarcaba solo
+// «Usar mi viaje cortesía»: si sigue permitido, se queda como lo dejó el pasajero.
 function updateFareEstimate() {
+  const chk = document.getElementById("courtesyChk"), was = chk.checked;
+  recalcFare();
+  if (was && !chk.checked && vecinoInfo && vecinoInfo.available > 0 && courtesyAllowed()) chk.checked = true;
+}
+function recalcFare() {
   const el = document.getElementById("fareEstimate");
   const btn = document.getElementById("requestBtn");
   const baseLabel = serviceType === "taxi" ? "Pedir taxi" : "Pedir mototaxi";
@@ -4754,15 +4763,6 @@ async function onDriverAssigned(driver, agreedPrice, deposit) {
   document.getElementById("status").classList.add("con-chofer");
   const card = document.getElementById("driverCard");
   card.style.display = "block";
-  let badgeHtml = "";
-  try {
-    const res = await fetch(API + "/api/drivers/ranking");
-    const ranking = await res.json();
-    const mine = ranking.find((r) => r.id === driver.id);
-    if (mine) badgeHtml = `Top #${mine.rank}`;
-  } catch {
-    // sin insignia si falla, no bloquea el resto del flujo
-  }
   card.innerHTML = `
     <div class="eta-row"><div class="eta-txt"><b id="etaBig">${isDeliveryRide() ? "Tu repartidor va por tu pedido" : "Tu chofer va en camino"}</b><span id="etaSub">${isDeliveryRide() ? "Primero recoge tu pedido" : `${serviceType === "taxi" ? "Tu taxi" : `Tu ${rideWord}`} va por ti`}</span><i id="etaMin" hidden></i></div>${vehFoto(serviceType)}</div>
     ${isDeliveryRide() ? "" : `<div class="wait-note" id="waitNote"><b>Tu chofer ya salió por ti.</b> Espéralo en tu punto de encuentro.</div>`}
@@ -4774,13 +4774,22 @@ async function onDriverAssigned(driver, agreedPrice, deposit) {
           <span class="chip">${[driver.vehicle ? escapeHtml(driver.vehicle) : (serviceType === "taxi" ? "Taxi" : "Mototaxi"), driver.numero_unidad ? `<b>${numeroTxt(driver)}</b>` : ""].filter(Boolean).join(" ")}</span>
           ${vehicleColorChip(driver)}
         </div>
-        <div class="meta">${[driver.grupo ? escapeHtml(driver.grupo) : "", driver.es_fundador ? "Fundador" : "", badgeHtml].filter(Boolean).join(" · ")}</div>
+        <div class="meta">${[driver.grupo ? escapeHtml(driver.grupo) : "", driver.es_fundador ? "Fundador" : ""].filter(Boolean).join(" · ")}</div>
       </div>
       <div id="agreedPriceBox"></div>
     </div>
     <div id="pickupWaitBox"></div>
     <div id="stopWaitBox"></div>
     <div id="depositBox"></div>`;
+  // «Top #» llega después: con mala señal la tarjeta del chofer no lo espera.
+  const metaEl = card.querySelector(".meta");
+  fetch(API + "/api/drivers/ranking")
+    .then((r) => r.json())
+    .then((ranking) => {
+      const mine = ranking.find((r) => r.id === driver.id);
+      if (mine) metaEl.textContent += `${metaEl.textContent ? " · " : ""}Top #${mine.rank}`;
+    })
+    .catch(() => {});
   renderAgreedPrice(agreedPrice);
   currentAgreedPrice = agreedPrice;
   currentDeposit = deposit || null;
@@ -4936,7 +4945,7 @@ function onTripStarted(startedAt) {
     renderPickupWaitBox();
   }
   clearInterval(pickupWaitTimer);
-  if (isDeliveryRide()) updateEtaCard(null);
+  updateEtaCard(null);
   updateRouteLine();
 }
 
@@ -6152,8 +6161,8 @@ async function rateRide(rating) {
 
 function onNoDriversAvailable() {
   stopStatusAvailableDriversPolling();
-  clearTaxiOffers();
   currentRideStatus = "cancelado";
+  clearTaxiOffers();
   hideAllyAd();
   hideDeliveryCodeBox();
   localStorage.removeItem("motoya_active_ride");
@@ -6176,6 +6185,7 @@ function onCancelledByDriver() {
   stopStatusAvailableDriversPolling();
   document.getElementById("waitNote")?.remove();
   currentRideStatus = "cancelado";
+  clearTaxiOffers();
   hideAllyAd();
   hideDeliveryCodeBox();
   localStorage.removeItem("motoya_active_ride");
@@ -6337,6 +6347,7 @@ async function cancelRide() {
   const wasActive = ["aceptado", "llegue", "en_curso"].includes(currentRideStatus);
   const currentRideStatusBeforeCancel = currentRideStatus;
   currentRideStatus = "cancelado";
+  clearTaxiOffers();
   hideAllyAd();
   hideDeliveryCodeBox();
   localStorage.removeItem("motoya_active_ride");
