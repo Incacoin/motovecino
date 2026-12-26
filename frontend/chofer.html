@@ -916,6 +916,8 @@ function setDriverTheme(pref) {
   #availPill { display: flex; align-items: center; gap: 9px; padding: 0 16px; border-radius: 24px; font-size: 15.5px; font-weight: 700; white-space: nowrap; }
   #switch { width: 10px; height: 10px; border-radius: 50%; background: #9ca3af; flex: none; }
   #switch.on { background: #22c55e; }
+  #availPill.pausa #switch { background: #f59e0b; }
+  #rideList .semaf + .req-wait { margin-top: 12px; }
   #availPill .av-viaje, #availPill.en-viaje #statusText { display: none; }
   #availPill.en-viaje .av-viaje { display: inline; }
   #mapTop #earnPill { position: static; transform: none; flex: 0 1 auto; min-width: 0; padding: 0 16px; border-radius: 24px; flex-direction: column; align-items: stretch; justify-content: center; gap: 4px; backdrop-filter: none; -webkit-backdrop-filter: none; }
@@ -3149,6 +3151,11 @@ function riderTripText(r) {
 
 // Foto del pasajero, igual que ya se ve la del chofer en pasajero.html —
 // círculo chico con imagen si hay, o un círculo vacío si no.
+// En la solicitud, sin foto se ve la inicial del nombre.
+function reqAvatarHtml(r) {
+  if (r.riderPhoto) return riderAvatarHtml(r.riderPhoto);
+  return `<span class="req-ini" aria-hidden="true">${escapeHtml((Array.from(String(r.rider_name || "").trim())[0] || "").toUpperCase())}</span>`;
+}
 function riderAvatarHtml(photo) {
   return photo
     ? `<img src="${photo}" alt="" style="width:28px;height:28px;border-radius:50%;object-fit:cover;vertical-align:middle;margin-right:6px;" />`
@@ -3984,7 +3991,7 @@ function featuredRideHtml(r, allPending) {
   const head = `
       ${lbl ? `<div class="req-lbl">${lbl}</div>` : ""}
       ${esperaHtml(r)}
-      <div class="label req-who">${riderAvatarHtml(r.riderPhoto)}<div class="req-who-txt"><b><span class="req-dot" style="background:${color};"></span>${serviceKindPrefix(r)}${escapeHtml(r.rider_name)}</b>${riderTripText(r) ? `<small>${riderTripText(r)}</small>` : ""}</div></div>
+      <div class="label req-who">${reqAvatarHtml(r)}<div class="req-who-txt"><b><span class="req-dot" style="background:${color};"></span>${serviceKindPrefix(r)}${escapeHtml(r.rider_name)}</b>${riderTripText(r) ? `<small>${riderTripText(r)}</small>` : ""}</div></div>
       ${forOtherHtml(r)}`;
   if (r.ride_type !== "taxi" && r.offer_price != null) {
     // Diseño del 22-dic-2026: quién y cuánto ganas arriba; de dónde a dónde
@@ -4007,7 +4014,7 @@ function featuredRideHtml(r, allPending) {
         <span class="km">viaje ${haversine(r.pickup_lat, r.pickup_lng, r.dest_lat, r.dest_lng).toFixed(1)} km</span>` : ""}
       </div>
       <div class="req-top">
-        <div class="label req-who">${r.riderPhoto ? riderAvatarHtml(r.riderPhoto) : `<span class="req-ini" aria-hidden="true">${escapeHtml((String(r.rider_name || "").trim()[0] || "").toUpperCase())}</span>`}<div class="req-who-txt"><b>${serviceKindPrefix(r)}${escapeHtml(r.rider_name)}</b>${sub ? `<small>${sub}</small>` : ""}</div></div>
+        <div class="label req-who">${reqAvatarHtml(r)}<div class="req-who-txt"><b>${serviceKindPrefix(r)}${escapeHtml(r.rider_name)}</b>${sub ? `<small>${sub}</small>` : ""}</div></div>
         <div class="req-gana"><b>$${motoNet(r.offer_price)}</b><small>ganas</small></div>
       </div>
       ${semaforoHtml(r)}
@@ -4899,11 +4906,13 @@ function updateCooldownDisplay() {
     clearInterval(cooldownInterval);
     cooldownInterval = null;
     cooldownUntilMs = 0;
+    document.getElementById("availPill").classList.remove("pausa");
     document.getElementById("statusText").textContent = available ? "Disponible" : "Desconectado";
     return;
   }
   const mins = Math.floor(remainingMs / 60000);
   const secs = Math.floor((remainingMs % 60000) / 1000);
+  document.getElementById("availPill").classList.add("pausa");
   document.getElementById("statusText").textContent = `Pausa ${mins}:${String(secs).padStart(2, "0")}`;
 }
 
