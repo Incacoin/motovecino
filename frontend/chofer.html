@@ -909,6 +909,7 @@ function setDriverTheme(pref) {
      Sin cuadro arriba: tres botones sobre el mapa. La tarjeta: calles en
      grande, quién y cuánto ganas, el semáforo y los dos botones. */
   #mapTop, #reqStrip, #rideList .req-feat, #rideList .req-mini, #rideList .req-others, #rideList .empty { font-family: "Hanken Grotesk", Inter, sans-serif; }
+  #mapWrap { isolation: isolate; z-index: 0; } /* el panel siempre queda encima del mapa */
   #mapTop { position: absolute; top: calc(12px + var(--sat, env(safe-area-inset-top, 0px))); left: 12px; right: 12px; z-index: 600; display: flex; align-items: center; justify-content: space-between; gap: 8px; pointer-events: none; }
   #mapTop > * { pointer-events: auto; flex: none; height: 48px; box-sizing: border-box; margin: 0; border: 0; background: #fff; color: #111; font: inherit; cursor: pointer; box-shadow: 0 4px 16px rgba(0,0,0,.18); }
   html[data-theme="dark"] #mapTop > * { background: #101214; color: #fff; box-shadow: 0 4px 16px rgba(0,0,0,.5); }
@@ -959,10 +960,14 @@ function setDriverTheme(pref) {
   #rideList .semaf.v { color: #15803d; } html[data-theme="dark"] #rideList .semaf.v { color: #4ade80; }
   #rideList .semaf i { box-shadow: none !important; }
   #rideList .req-btns { margin-top: 12px; gap: 10px; }
-  #rideList .btn.btn-go { min-height: 60px; border-radius: 16px; font-family: inherit; font-size: 20px; font-weight: 700; background: #15803d; color: #fff; box-shadow: none; }
-  html[data-theme="dark"] #rideList .btn.btn-go { background: #34d399; color: #052e1f; }
+  #rideList .btn.btn-go { min-height: 60px; border-radius: 16px; font-family: inherit; font-size: 20px; font-weight: 700; background: #15803d !important; color: #fff !important; box-shadow: none !important; }
+  #rideList .semaf + .btn.btn-go, #rideList .ride-chips + .btn.btn-go { margin-top: 12px; }
+  #reqStrip .btn.btn-go { background: #15803d !important; color: #fff !important; box-shadow: none !important; }
+  html[data-theme="dark"] #reqStrip .btn.btn-go { background: #34d399 !important; color: #052e1f !important; }
+  .req-ini { display: grid; place-items: center; border-radius: 50%; background: rgba(127,127,127,.16); color: var(--text); font-size: 16px; font-weight: 700; }
+  html[data-theme="dark"] #rideList .btn.btn-go { background: #34d399 !important; color: #052e1f !important; }
   #rideList .btn.btn-go.pedir { font-size: 18px; }
-  #rideList .btn.btn-go:disabled, html[data-theme="dark"] #rideList .btn.btn-go:disabled { background: rgba(127,127,127,.2); color: var(--text-dim); }
+  #rideList .btn.btn-go:disabled, html[data-theme="dark"] #rideList .btn.btn-go:disabled { background: rgba(127,127,127,.2) !important; color: var(--text-dim) !important; }
   #rideList .req-mas, html[data-theme="dark"] #rideList .req-mas { min-width: 124px; border: 1.5px solid var(--border); color: var(--text); font-size: 16px; font-weight: 700; }
   #rideList .req-mas.on, html[data-theme="dark"] #rideList .req-mas.on { background: var(--text); border-color: var(--text); color: var(--bg-panel); }
   #rideList .req-prop { border: 0; padding: 0; background: none; margin-top: 14px; }
@@ -1198,7 +1203,7 @@ function closeXmas() {
 
     <div class="card menu-card pf-list">
       <button class="menu-row" onclick="goPasajero()">
-        <span><svg class="li" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3l4 4-4 4"/><path d="M21 7H8"/><path d="M7 21l-4-4 4-4"/><path d="M3 17h13"/></svg> Cambiar a modo pasajero</span>
+        <span><svg class="li" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3l4 4-4 4"/><path d="M21 7H8"/><path d="M7 21l-4-4 4-4"/><path d="M3 17h13"/></svg></span><span class="menu-label">Cambiar a modo pasajero<small>Para pedir un viaje tú</small></span><span class="menu-chev">›</span>
       </button>
       <button class="menu-row" onclick="toggleSection('avisos')">
         <span><svg class="li" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/></svg></span><span class="menu-label">Avisos de viajes<small>Te suena aunque cierres la app</small></span><span class="pf-pill" id="pfPushPill"></span><span class="menu-chev" id="chev-avisos">›</span>
@@ -3816,6 +3821,18 @@ function afterSheetResize() {
 function mapTouchedRecently() {
   return Date.now() - lastMapTouchAt < FOLLOW_RESUME_MS;
 }
+// El mapa también cambia de alto cuando la tarjeta crece (llega una solicitud,
+// se abre «Pedir más $»): se reacomoda para que nada quede cortado.
+if (window.ResizeObserver) {
+  let t = null, alto = 0;
+  new ResizeObserver(([e]) => {
+    const h = Math.round(e.contentRect.height);
+    if (h === alto) return;
+    alto = h;
+    clearTimeout(t);
+    t = setTimeout(afterSheetResize, 180);
+  }).observe(document.getElementById("mapWrap"));
+}
 (function initSheetDrag() {
   const grab = document.getElementById("sheetGrab");
   const p = document.getElementById("panel");
@@ -3871,7 +3888,7 @@ function stripHtml(r) {
   const amount = r.offer_price != null ? (r.ride_type === "taxi" ? r.offer_price : motoNet(r.offer_price)) : estimateFare(r).total;
   const n = Object.keys(pendingRides).length;
   return `<div class="strip-row">
-      <div class="n"><b>${serviceKindPrefix(r)}${escapeHtml(r.rider_name)}${n > 1 ? ` <small style="display:inline;font-weight:600">+${n - 1}</small>` : ""}</b><small>a <span id="diststrip">${dist}</span> km${e ? ` · ⏱ <span id="esperastrip">${e.tiny}</span>` : ""}${myOffers[r.id] ? " · ⏳ pediste más" : ""}</small></div>
+      <div class="n"><b>${serviceKindPrefix(r)}${escapeHtml(r.rider_name)}${n > 1 ? ` <small style="display:inline;font-weight:600">+${n - 1}</small>` : ""}</b><small>a <span id="diststrip">${dist}</span> km${e ? ` · <span id="esperastrip">${e.tiny}</span>` : ""}${myOffers[r.id] ? " · ⏳ pediste más" : ""}</small></div>
       ${canAccept
         ? `<button class="btn btn-go" onclick="acceptRide(${r.id})">Aceptar · $${motoNet(r.offer_price)}</button>`
         : `<button class="strip-ver" onclick="setSheet('m', true)">Ver${amount != null ? ` · $${amount}` : ""}</button>`}
@@ -3917,7 +3934,7 @@ function fitPendingRoute(r) {
   if (r.dest_lat != null) pts.push([r.dest_lat, r.dest_lng]);
   if (myPos) pts.push([myPos.lat, myPos.lng]);
   // Arriba hay más margen: ahí flotan «$ hoy» y los botones del mapa.
-  map.fitBounds(L.latLngBounds(pts), { paddingTopLeft: [50, 100], paddingBottomRight: [50, 40], maxZoom: 17 });
+  map.fitBounds(L.latLngBounds(pts), { paddingTopLeft: [50, 110], paddingBottomRight: [50, 60], maxZoom: 17 });
 }
 async function updatePendingRoute() {
   if (!map) return;
@@ -3989,7 +4006,7 @@ function featuredRideHtml(r, allPending) {
         <span class="km">viaje ${haversine(r.pickup_lat, r.pickup_lng, r.dest_lat, r.dest_lng).toFixed(1)} km</span>` : ""}
       </div>
       <div class="req-top">
-        <div class="label req-who">${riderAvatarHtml(r.riderPhoto)}<div class="req-who-txt"><b>${serviceKindPrefix(r)}${escapeHtml(r.rider_name)}</b>${sub ? `<small>${sub}</small>` : ""}</div></div>
+        <div class="label req-who">${r.riderPhoto ? riderAvatarHtml(r.riderPhoto) : `<span class="req-ini" aria-hidden="true">${escapeHtml((String(r.rider_name || "").trim()[0] || "").toUpperCase())}</span>`}<div class="req-who-txt"><b>${serviceKindPrefix(r)}${escapeHtml(r.rider_name)}</b>${sub ? `<small>${sub}</small>` : ""}</div></div>
         <div class="req-gana"><b>$${motoNet(r.offer_price)}</b><small>ganas</small></div>
       </div>
       ${semaforoHtml(r)}
