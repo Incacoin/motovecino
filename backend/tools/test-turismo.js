@@ -81,6 +81,18 @@ function main() {
 
   // 3. Cada municipio de la página web tiene su archivo.
   const web = fs.readFileSync(path.join(FRONT, "index.html"), "utf8");
+  // 4. Conoce México: los 32 estados, con foto, crédito y botón en la página.
+  const { ESTADOS_LISTA } = require("../estados");
+  const mx = JSON.parse(fs.readFileSync(path.join(dir, "mexico", "estados.json"), "utf8")).estados;
+  check("Conoce México: son los mismos 32 estados", mx.length === 32 && ESTADOS_LISTA.every((e) => mx.some((x) => x.id === e.id && x.label === e.label)));
+  for (const e of mx) {
+    check(`México/${e.id}: nombre, lugar y descripción`, !!e.n && !!e.donde && !!e.d);
+    check(`México/${e.id}: foto grande y chica`, ["", "-ch"].every((s) => fs.existsSync(path.join(dir, "mexico", e.id + s + ".webp"))));
+    const c = e.credito;
+    check(`México/${e.id}: autor, licencia y fuente`, !!(c && c.autor && c.licencia && /^https:\/\/commons\.wikimedia\.org\//.test(c.fuente)), c);
+    check(`México/${e.id}: está en la página web`, web.includes(`data-e="${e.id}"`) && web.includes(`<option value="${e.id}"`));
+    for (const m of e.municipios || []) check(`México/${e.id}: ${m} tiene su lista`, files.includes(m + ".json"));
+  }
   const enWeb = [...web.matchAll(/data-c="([a-z]+)"/g)].map((m) => m[1]);
   check("la página web muestra municipios", enWeb.length >= 3, enWeb);
   for (const c of enWeb) check(`página web: ${c} tiene su lista`, files.includes(c + ".json"));

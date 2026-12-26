@@ -1949,7 +1949,9 @@ function initCityBrand(attempt) {
             // La foto trae un taxi: aquí se queda la entrada con dibujos.
             document.getElementById("form").classList.remove("con-foto");
           }
-          if (data.city) { resolvedCityId = data.city; updateFareEstimate(); checkFoodSection(true); checkTourSection(); }
+          if (data.city) { resolvedCityId = data.city; updateFareEstimate(); checkFoodSection(true); }
+          tourLugar = { city: data.city || null, estado: (data.estado && data.estado.id) || null };
+          checkTourSection();
           // Mientras no marque recogida, el aviso se basa en dónde está el celular.
           if (!pickup) applyZone(data.zone, data.zoneLabel, data.comisaria, data.motoSoon, data.cityOffer ?? null, data.motoReach ?? null);
         })
@@ -3542,16 +3544,22 @@ function goFood() {
 var tourData = null; // var: setPickStep la lee y puede correr antes de llegar aquí
 var tourCity = null;
 var tourFilter = "todos";
+// Dónde está la persona, ya confirmado con su ubicación. Sin eso no se muestra
+// nada: resolvedCityId vale "tekax" de fábrica y saldría «Conoce Tekax» a todos.
+var tourLugar = null; // { city, estado }
 function checkTourSection() {
-  const city = resolvedCityId || "tekax";
-  if (tourCity === city) return;
-  tourCity = city;
+  if (!tourLugar) return;
+  const { city, estado } = tourLugar;
+  const key = (city || "") + "|" + (estado || "");
+  if (tourCity === key) return;
+  tourCity = key;
   let failed = false;
-  fetch(`turismo/${encodeURIComponent(city)}.json?v=2`)
-    .then((r) => (r.ok ? r.json() : null))
-    .catch(() => { failed = true; return null; })
+  const baja = (url) => fetch(url).then((r) => (r.ok ? r.json() : null)).catch(() => { failed = true; return null; });
+  (city ? baja(`turismo/${encodeURIComponent(city)}.json?v=2`) : Promise.resolve(null))
+    // Municipio sin lista (o estado sin servicio): el lugar emblemático de su estado.
+    .then((d) => d || !estado || failed ? d : baja("turismo/mexico/estados.json?v=1").then((m) => tourDeEstado(m, estado)))
     .then((d) => {
-      if (tourCity !== city) return;
+      if (tourCity !== key) return;
       // Sin señal: se vuelve a intentar la próxima vez (no es que no haya lugares).
       if (failed) tourCity = null;
       tourData = d && Array.isArray(d.lugares) && d.lugares.length ? d : null;
@@ -3564,13 +3572,22 @@ function checkTourSection() {
     });
 }
 
+// «Conoce Oaxaca»: arma la misma pantalla con el lugar de ese estado.
+function tourDeEstado(m, id) {
+  const e = m && Array.isArray(m.estados) && m.estados.find((x) => x.id === id);
+  if (!e) return null;
+  const k = "mexico/" + e.id;
+  return { titulo: "Conoce " + e.label, lema: "Lugares milenarios y con historia", resumen: e.n, soloVer: true, portada: [k],
+    lugares: [{ id: e.id, n: e.n, donde: e.donde === e.n ? e.label : e.donde + ", " + e.label, d: e.d, foto: k }], creditos: { [k]: e.credito } };
+}
+
 function tourKm(l) {
   if (!l.p || !tourData.centro) return null;
   return haversine(tourData.centro[0], tourData.centro[1], l.p[0], l.p[1]);
 }
 
 function tourPhotoHtml(key) {
-  return `<img loading="lazy" decoding="async" src="turismo/fotos/${encodeURIComponent(key)}.webp" alt="" onerror="this.remove()" />`;
+  return `<img loading="lazy" decoding="async" src="turismo/${key.startsWith("mexico/") ? "" : "fotos/"}${key.split("/").map(encodeURIComponent).join("/")}.webp" alt="" onerror="this.remove()" />`;
 }
 
 // Portada: una foto o un mosaico (la grande a la izquierda, dos chicas a la derecha).
@@ -3609,7 +3626,7 @@ function renderTour() {
     <div class="tour-hero">${tourHeroHtml(d.portada)}<div class="tour-hero-txt"><b>${escapeHtml(d.titulo)}</b><span>${escapeHtml(d.lema || "")}</span></div></div>
     <div class="tour-road"></div>
     <p class="tour-intro">Lugares que vale la pena visitar.${d.soloVer ? "" : " Toca <b>«Llévame aquí»</b> y te llevamos."}</p>
-    <div class="tour-filter">${cats.map((c) => `<button type="button" class="${c.id === tourFilter ? "on" : ""}" data-f="${escapeHtml(c.id)}">${escapeHtml(c.label)}</button>`).join("")}</div>
+    ${cats.length < 2 ? "" : `<div class="tour-filter">${cats.map((c) => `<button type="button" class="${c.id === tourFilter ? "on" : ""}" data-f="${escapeHtml(c.id)}">${escapeHtml(c.label)}</button>`).join("")}</div>`}
     ${d.lugares.map(tourCardHtml).join("")}
     <div class="tour-foot">${d.soloVer ? "No" : "MotoVecino solo te lleva: no"} somos guía de turistas ni vendemos entradas. Horarios y costos pregúntalos en cada lugar.<br>¿Falta un lugar o tienes una buena foto? Escríbenos en <b>Ayuda</b>.</div>`;
   applyTourFilter();
