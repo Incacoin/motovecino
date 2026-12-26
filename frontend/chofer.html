@@ -1038,6 +1038,54 @@ function setDriverTheme(pref) {
   #login .btn-sm { font-size: 14.5px; font-weight: 600 !important; }
   #login .pill-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
   #login .pill-row .btn-sm { white-space: nowrap; width: auto; flex: none; }
+  /* ===== Viaje en curso (25-dic-2026), mismo estilo que la solicitud ===== */
+  #panel.en-viaje { max-height: 62vh; }
+  .chat-top { display: none; justify-content: space-between; align-items: center; font-size: 16px; }
+  .en-viaje .chat-top { display: flex; }
+  .chat-top button { border: 0; background: none; color: var(--text-dim); font: inherit; font-weight: 600; font-size: 15px; padding: 8px 4px; cursor: pointer; }
+  .en-viaje #chatMessages { max-height: 30vh; }
+  .en-viaje .chat-msg { font-size: 16px; }
+  .en-viaje .chat-row input { font-size: 16px; min-width: 0; }
+  html[data-theme] .ride-card.tv { background: none; border: 0 !important; box-shadow: none; padding: 4px 8px 0; margin: 0; }
+  .tv-hd { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-size: 18px; margin-bottom: 12px; }
+  .tv-hd b { font-weight: 700; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tv-hd span { flex: none; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .tv-hd i { font-style: normal; }
+  #eta-current:not(:empty)::after { content: " · "; }
+  .tv .addr-big, .tv .addr-big.compact { margin: 0 0 10px; padding: 0; border: 0; background: none; border-radius: 0; }
+  .tv .addr-big small { font-size: 14.5px; font-weight: 600; letter-spacing: 0; text-transform: none; }
+  .tv .addr-big b { font-size: 26px; font-weight: 700; letter-spacing: -.025em; line-height: 1.15; margin-top: 1px; }
+  .tv .addr-big.compact b { font-size: 18px; letter-spacing: -.01em; }
+  .tv .addr-big span { margin-top: 2px; }
+  .tv-nota { font-size: 14px; color: var(--text-dim); line-height: 1.35; margin: -2px 0 8px; }
+  .tv-p { display: flex; align-items: center; gap: 10px; border-top: 1px solid var(--border); padding-top: 12px; margin-top: 2px; }
+  .tv-p > .req-ini, .tv-p > img { flex: none; width: 42px !important; height: 42px !important; margin: 0 !important; }
+  .tv-q { flex: 1; min-width: 0; }
+  .tv-q b { display: block; font-size: 16.5px; font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .tv-q small, .tv-g small { display: block; font-size: 13.5px; color: var(--text-dim); line-height: 1.3; }
+  .tv-chat { position: relative; flex: none; display: flex; align-items: center; gap: 6px; height: 46px; padding: 0 14px; border: 0; border-radius: 23px; background: rgba(127,127,127,.14); color: var(--text); font: inherit; font-weight: 700; font-size: 15px; cursor: pointer; }
+  .tv-chat em { position: absolute; top: -5px; right: -3px; min-width: 22px; height: 22px; box-sizing: border-box; padding: 0 6px; border-radius: 11px; background: #dc2626; color: #fff; font-style: normal; font-size: 13px; line-height: 22px; text-align: center; }
+  .tv-g { flex: none; text-align: right; }
+  .tv-g b { display: block; font-size: 34px; font-weight: 700; letter-spacing: -.04em; line-height: 1; }
+  .tv-cobra { font-size: 15px; color: var(--text-dim); margin: 8px 0 2px; }
+  .tv-cobra b { color: var(--text); font-weight: 700; }
+  .tv-box { margin: 10px 0; padding: 12px; border-radius: 14px; background: rgba(127,127,127,.1); font-size: 14px; line-height: 1.4; color: var(--text-dim); }
+  .tv-box label { display: block; margin-bottom: 6px; }
+  .tv-box input { width: 100%; box-sizing: border-box; padding: 11px; font-size: 17px; font-weight: 700; }
+  .tv-fila { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  .tv-fila button { flex: none; }
+  .tv-reloj { margin-top: 6px; font-weight: 700; color: var(--text); }
+  .tv-act { position: sticky; bottom: 0; z-index: 2; margin: 6px -8px 0; padding: 6px 8px 10px; background: var(--tv-fondo, #fff); }
+  html[data-theme="dark"] .tv-act { --tv-fondo: #101214; }
+  .tv-act .slide { height: 62px; margin: 0; border: 0; border-radius: 18px; background: rgba(22,163,74,.13); }
+  .tv-act .slide::after { display: none; }
+  .tv-act .slide-lbl { font-size: 18px; font-weight: 700; }
+  .tv-act .slide-knob { width: 52px; height: 52px; border-radius: 14px; background: #16a34a; color: #fff; box-shadow: none; }
+  html[data-theme="dark"] .tv-act .slide-knob { background: #34d399; color: #04110b; }
+  .tv-act .slide.ready { background: rgba(22,163,74,.26); }
+  .ride-card.tv .tv-act .btn-go { height: 60px; padding: 0 12px; background: #16a34a !important; color: #fff !important; font-size: 18px; font-weight: 700; box-shadow: none; }
+  .ride-card.tv .tv-avisar { margin: 0; min-height: 48px; font-size: 15.5px; }
+  .tv-can { display: block; margin: 4px auto 0; min-height: 44px; padding: 0 20px; border: 0; background: none; color: var(--text-dim); font: inherit; font-weight: 600; font-size: 15px; cursor: pointer; }
 </style>
 </head>
 <body>
@@ -1163,6 +1211,7 @@ function closeXmas() {
     <div id="xmasCard" class="xmas-card" role="note"><span class="xm-ic" aria-hidden="true">🎄</span><div><b>Felices fiestas</b><span class="xm-sub">Gracias por mover a tu municipio este año. — MotoVecino</span></div><button type="button" class="xm-x" onclick="closeXmas()" aria-label="Cerrar saludo">✕</button></div>
     <div id="rideList"></div>
     <div id="chatBox" class="card" style="display:none;">
+      <div class="chat-top"><b>Chat</b><button type="button" onclick="closeChat()">Cerrar</button></div>
       <div id="chatMessages"></div>
       <div class="chat-row">
         <input id="chatInput" placeholder="Escríbele al pasajero..." maxlength="300" onkeydown="if(event.key==='Enter')sendChatMessage()" />
@@ -1651,6 +1700,7 @@ function appendChatMessage(text, who) {
   div.textContent = maskPhones(text);
   el.appendChild(div);
   el.scrollTop = el.scrollHeight;
+  if (currentRide && chatIsOpen()) verChat();
 }
 
 // El chofer solo tiene una caja de chat en pantalla, pero puede tener
@@ -1676,12 +1726,49 @@ function sendChatMessage() {
   input.value = "";
 }
 
+// En un viaje el chat empieza cerrado y se abre con el botón «Chat». Si llega un
+// mensaje con el chat cerrado: suena, sale el texto y el botón lleva un número.
+let chatUnread = 0;
+function chatBtnInner() {
+  return `<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11.5a7.5 7.5 0 0 1-11 6.6L4 19.5l1.4-4.6A7.5 7.5 0 1 1 20 11.5z"/></svg>Chat${chatUnread ? `<em aria-label="${chatUnread} sin leer">${chatUnread > 9 ? "9+" : chatUnread}</em>` : ""}`;
+}
+function setChatUnread(n) {
+  chatUnread = n;
+  const btn = document.getElementById("chatBtn");
+  if (btn) btn.innerHTML = chatBtnInner();
+}
+function chatIsOpen() {
+  return document.getElementById("chatBox").style.display !== "none";
+}
+function toggleChat() {
+  if (!currentRide) return;
+  if (chatIsOpen() && chatRideId === currentRide.id) { closeChat(); return; }
+  showChatForRide(currentRide.id);
+  setChatUnread(0);
+  const msgs = document.getElementById("chatMessages");
+  msgs.scrollTop = msgs.scrollHeight;
+  verChat();
+}
+// Que se vea la caja de escribir. Se mueve solo el panel, nunca la página.
+function verChat() {
+  const p = document.getElementById("panel"), box = document.getElementById("chatBox");
+  p.scrollTop += box.getBoundingClientRect().bottom - p.getBoundingClientRect().bottom + 12;
+}
+function closeChat() {
+  document.getElementById("chatBox").style.display = "none";
+  if (currentRide) document.getElementById("panel").scrollTop = 0;
+}
+
 function showChat() {
-  if (currentRide) showChatForRide(currentRide.id);
+  if (!currentRide) return;
+  showChatForRide(currentRide.id);
+  closeChat();
+  setChatUnread(0);
 }
 
 function hideChat() {
   chatRideId = null;
+  chatUnread = 0;
   document.getElementById("chatBox").style.display = "none";
 }
 
@@ -2805,12 +2892,19 @@ function connectWs() {
     if (type === "nudge_sent") {
       // Le volvió a avisar: su próximo «Ya voy» debe volver a sonar.
       riderComing.delete(payload.rideId);
-      showToast(`🔔 Le volvimos a avisar a ${currentRide ? riderFirstNameRaw(currentRide) : "el pasajero"}`);
+      showToast(`Le volvimos a avisar a ${currentRide ? riderFirstNameRaw(currentRide) : "el pasajero"}`);
     }
     if (type === "nudge_wait") showToast(`Ya le avisamos. Puedes volver a avisar en ${Math.ceil(payload.inMs / 1000)} s`);
     if (type === "chat") {
+      const cerrado = currentRide && currentRide.id === payload.rideId && !(chatIsOpen() && chatRideId === payload.rideId);
       showChatForRide(payload.rideId);
       appendChatMessage(payload.text, "them");
+      if (cerrado) {
+        document.getElementById("chatBox").style.display = "none";
+        setChatUnread(chatUnread + 1);
+        playNotificationSound();
+        showToast(`${riderFirstNameRaw(currentRide)}: ${maskPhones(String(payload.text))}`);
+      }
     }
     if (type === "deposit_receipt" && currentRide && currentRide.id === payload.rideId) {
       currentRide.deposit_status = "enviado";
@@ -2908,13 +3002,14 @@ function watchLocation() {
         MVVeh.moveVeh(myMarker, myPos.lat, myPos.lng);
         // Seguir al chofer: solo se mueve el mapa cuando el motocarro se acerca
         // a la orilla, así no brinca con cada temblor del GPS.
-        if (!followMe && currentRide && Date.now() - lastMapTouchAt > FOLLOW_RESUME_MS) followMe = true;
+        if (!followMe && currentRide && Date.now() - lastMapTouchAt > FOLLOW_RESUME_MS) { followMe = true; mapaDelChofer = false; }
         if (followMe) {
           const here = L.latLng(myPos.lat, myPos.lng);
           // Con una solicitud en pantalla se cuida que se vea la ruta completa
           // (centrarlo a él dejaba el destino detrás de los botones).
           const sol = !currentRide && !mapaDelChofer && pendRoute.id && pendingRides[pendRoute.id];
-          if (sol) { if (!map.getBounds().pad(-0.08).contains(here)) fitPendingRoute(sol); }
+          if (currentRide && !mapaDelChofer && (map.getBounds().pad(-0.08).contains(here) ? tripKmLeft() <= TRIP_FIT_MAX_KM : fitTrip())) { /* ya se ven los dos */ }
+          else if (sol) { if (!map.getBounds().pad(-0.08).contains(here)) fitPendingRoute(sol); }
           else if (!map.getBounds().pad(-0.25).contains(here)) map.panTo(here, { animate: true });
         }
       }
@@ -3271,7 +3366,7 @@ function addrBoxHtml(r, kind) {
   const isDest = kind === "dest" || compact;
   const lat = isDest ? r.dest_lat : r.pickup_lat, lng = isDest ? r.dest_lng : r.pickup_lng;
   const label = isDest ? r.dest_label : r.pickup_label;
-  const title = isDest ? (isDeliveryRide(r) ? "Entregar en" : compact ? "Lo llevas a" : "Destino") : (isDeliveryRide(r) ? "Recoger en" : "Punto de encuentro");
+  const title = isDest ? (isDeliveryRide(r) ? "Entregar en" : compact ? "Lo llevas a" : "Destino") : (isDeliveryRide(r) ? "Recoger en" : "Recoges en");
   if (isDest && r.dest_lat == null) {
     return `<div class="addr-big dest${compact ? " compact" : ""}"><small>${title}</small><b>Sin destino marcado</b><span>Pregúntale al pasajero a dónde va.</span></div>`;
   }
@@ -3283,7 +3378,7 @@ function addrBoxHtml(r, kind) {
   let big, sub = [];
   if (found) {
     if (isDest && label) { big = escapeHtml(label); sub.push(escapeHtml(found.text)); }
-    else { big = escapeHtml(found.text); if (label) sub.push((isDest || isDeliveryRide(r) ? "" : "Referencia: ") + escapeHtml(label)); sub.push(escapeHtml(found.sub)); }
+    else { big = escapeHtml(found.text); if (label) sub.push((isDest || isDeliveryRide(r) ? "" : "Referencia: ") + escapeHtml(label)); if (!compact) sub.push(escapeHtml(found.sub)); }
     if (found.aprox) sub.push("Esquina aproximada: revisa el mapa");
   } else {
     big = escapeHtml(label) || "Punto marcado en el mapa";
@@ -3352,7 +3447,11 @@ function fillAddrBoxes(r) {
 const riderComing = new Set();
 // Sin escapar: para showToast (usa textContent). Escapado: para innerHTML.
 function riderFirstNameRaw(r) {
-  return String(pickupWho(r) || "el pasajero").trim().split(/\s+/)[0];
+  const w = String(pickupWho(r) || "el pasajero").trim();
+  if (r.business_id || r.for_name) return w; // «Mi hijo», «Taquería El Sol»: completo
+  // «Don Beto Uc» → «Don Beto», no «Don».
+  const p = w.split(/\s+/);
+  return /^(el|don|do[ñn]a|sr|sra|srita|lic|dra?|ing|profa?|mtr[oa])\.?$/i.test(p[0]) ? p.slice(0, 2).join(" ") : p[0];
 }
 function riderFirstName(r) {
   return escapeHtml(riderFirstNameRaw(r));
@@ -3363,8 +3462,8 @@ function comingBoxHtml() {
   if (!seen) { try { seen = sessionStorage.getItem("mv_coming_" + currentRide.id) === "1"; } catch {} }
   const name = riderFirstName(currentRide);
   return seen
-    ? `<div class="coming-box ok">✅ ${name} ya va saliendo</div>`
-    : `<div class="coming-box">⏳ Le avisamos a ${name} que ya llegaste</div>`;
+    ? `<div class="coming-box ok">${name} ya va saliendo</div>`
+    : `<div class="coming-box">Le avisamos a ${name} que ya llegaste</div>`;
 }
 function patchComingBox() {
   const box = document.getElementById("comingBox");
@@ -3469,8 +3568,29 @@ document.addEventListener("pointerdown", (e) => {
   document.addEventListener("pointercancel", up);
 });
 
+// --- Viaje en curso (25-dic-2026, Modelo 3): qué va a hacer y cuánto falta
+// arriba, la calle en grande, el pasajero con su chat y lo que gana, y el botón
+// principal siempre a la vista (se queda pegado abajo si la tarjeta no cabe).
+function tripHeadHtml(title, km) {
+  return `<div class="tv-hd"><b>${title}</b>${km != null ? `<span><i id="eta-current"></i><i id="dist-current">${km}</i> km</span>` : ""}</div>`;
+}
+function tripPersonHtml(r) {
+  const price = Number(r.agreed_price) || 0, moto = r.ride_type !== "taxi";
+  // Con cortesía, premio de monedas o envío de negocio, cuánto cobrar lo dice
+  // su propio cuadro: aquí solo «acordado», para no contradecirlo.
+  const especial = Number(r.courtesy_max) || Number(r.sin_cuota) === 1 || r.business_id;
+  const people = (r.passengers || 1) + (r.children || 0);
+  const gente = isDeliveryRide(r) ? "Pedido" : `${people} pasajero${people > 1 ? "s" : ""}${r.children ? ` (${r.children} niño${r.children > 1 ? "s" : ""})` : ""}`;
+  const sub = [SERVICE_KIND_LABEL[r.service_kind], riderTripText(r)].filter(Boolean).join(" · ");
+  return `<div class="tv-p">${reqAvatarHtml(r)}<div class="tv-q"><b>${escapeHtml(r.rider_name)}</b><small>${sub}</small></div>
+      <button class="tv-chat" id="chatBtn" onclick="toggleChat()">${chatBtnInner()}</button>
+      ${price ? `<div class="tv-g"><b>$${moto ? motoNet(price) : price}</b><small>${moto ? "ganas" : "acordado"}</small></div>` : ""}</div>
+      ${price && moto ? `<div class="tv-cobra">${especial ? "Precio acordado" : "Le cobras"} <b>$${price}</b> · ${gente}${r.extra ? ` · incluye $${r.extra} extra` : ""}</div>` : `<div class="tv-cobra">${estimateFare(r).text}</div>`}`;
+}
+
 function renderRideList() {
   const el = document.getElementById("rideList");
+  document.getElementById("panel")?.classList.toggle("en-viaje", !!currentRide);
   document.getElementById("availPill").classList.toggle("en-viaje", !!currentRide);
   // Saludo de Navidad: solo sin viaje y sin solicitudes en pantalla. Va debajo del
   // aviso de notificaciones y de los agendados, para no empujarlos.
@@ -3486,81 +3606,57 @@ function renderRideList() {
     if (shape === renderedShape) { updateDistances(); return; }
     renderedShape = shape;
 
-    const fareLine = `<div class="meta fare">${estimateFare(currentRide).text}</div>`;
+    const r = currentRide, dlv = isDeliveryRide(r), taxi = r.ride_type === "taxi";
+    const cancelar = `<button class="tv-can" onclick="cancelCurrentRide()">Cancelar viaje</button>`;
+    const kmA = (lat, lng) => (myPos && lat != null ? haversine(myPos.lat, myPos.lng, lat, lng).toFixed(1) : "?");
+    const card = (html) => { el.innerHTML = `<div class="card ride-card active tv fade-in">${html}</div>`; };
 
-    if (currentRide.status === "aceptado") {
-      const dist = myPos ? haversine(myPos.lat, myPos.lng, currentRide.pickup_lat, currentRide.pickup_lng).toFixed(1) : "?";
-      el.innerHTML = `
-        <div class="card ride-card active fade-in">
-          <div class="act-head">${isDeliveryRide(currentRide) ? `<small>Vas a recoger</small><b>el pedido</b>` : `<small>Vas por</small><b>${escapeHtml(pickupWho(currentRide))}</b>`}</div>
-          ${addrBoxHtml(currentRide, "pickup")}
-          ${addrBoxHtml(currentRide, "dest2")}
-          <div class="meta">${riderAvatarHtml(currentRide.riderPhoto)}${serviceKindPrefix(currentRide)}${isDeliveryRide(currentRide) ? "Cliente" : "Pasajero"}: ${escapeHtml(currentRide.rider_name)} · ${currentRide.rider_phone}${riderTripText(currentRide) ? ` · ${riderTripText(currentRide)}` : ""}</div>
-          ${forOtherHtml(currentRide, true)}
-          <div class="ride-chips">
-            <span class="chip ic-chip"><svg class="li" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.6"/></svg>Estás a <span id="dist-current">${dist}</span> km · <span id="eta-current"></span></span>
-            ${extraChipHtml(currentRide)}
-          </div>
-          ${fareLine}
-          ${depositBoxHtml(currentRide)}
-          ${slideHtml("btnArrived", "Desliza: ya llegué", "arriveAtPickup")}
-          <button class="btn-danger" onclick="cancelCurrentRide()">Cancelar viaje</button>
-        </div>`;
-    } else if (currentRide.status === "llegue") {
-      el.innerHTML = `
-        <div class="card ride-card active fade-in">
-          <div class="act-head">${isDeliveryRide(currentRide) ? `<small>Recogiendo</small><b>el pedido</b>` : `<small>Esperando a</small><b>${escapeHtml(pickupWho(currentRide))}</b>`}</div>
-          ${addrBoxHtml(currentRide, "dest")}
-          <div class="meta">${riderAvatarHtml(currentRide.riderPhoto)}${serviceKindPrefix(currentRide)}${isDeliveryRide(currentRide) ? "Cliente" : "Pasajero"}: ${escapeHtml(currentRide.rider_name)} · ${currentRide.rider_phone}${riderTripText(currentRide) ? ` · ${riderTripText(currentRide)}` : ""}</div>
-          ${forOtherHtml(currentRide, true)}
-          <div class="ride-chips"><span class="chip ic-chip"><svg class="li" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.6"/></svg><span>${isDeliveryRide(currentRide) ? "Recoges en" : "Te espera en"}: ${shortAddrHtml(currentRide, "pickup")}</span></span></div>
-          ${fareLine}
-          ${isDeliveryRide(currentRide) ? "" : `<div id="comingBox">${comingBoxHtml()}</div>
-          <button class="btn btn-secondary" style="margin-bottom:10px" onclick="nudgeRider()">🔔 Avisar otra vez a ${riderFirstName(currentRide)}</button>`}
-          ${currentRide.ride_type === "taxi" && currentRide.agreed_price
-            ? `<div class="ride-chips"><span class="chip">Precio acordado: $${currentRide.agreed_price}</span></div>`
+    if (r.status === "aceptado") {
+      card(`
+          ${tripHeadHtml(dlv ? "Vas a recoger el pedido" : `Vas por ${riderFirstName(r)}`, kmA(r.pickup_lat, r.pickup_lng))}
+          ${addrBoxHtml(r, "pickup")}
+          ${addrBoxHtml(r, "dest2")}
+          ${tripPersonHtml(r)}
+          ${forOtherHtml(r, true)}
+          ${depositBoxHtml(r)}
+          <div class="tv-act">${slideHtml("btnArrived", "Desliza: ya llegué", "arriveAtPickup")}</div>
+          ${cancelar}`);
+    } else if (r.status === "llegue") {
+      card(`
+          ${tripHeadHtml(dlv ? "Recogiendo el pedido" : `Esperando a ${riderFirstName(r)}`)}
+          ${addrBoxHtml(r, "dest")}
+          <div class="tv-nota">${dlv ? "Recoges en" : "Te espera en"}: ${shortAddrHtml(r, "pickup")}</div>
+          ${dlv ? "" : `<div id="comingBox">${comingBoxHtml()}</div>`}
+          ${tripPersonHtml(r)}
+          ${forOtherHtml(r, true)}
+          ${taxi
+            ? `<div class="tv-box">Espera en el punto de encuentro: ${TAXI_PICKUP_GRACE_MIN} min gratis, después $${TAXI_WAIT_RATE_PER_MIN}/min. Corre sola hasta que toques «Iniciar viaje».
+                 <div id="pickupWaitDisplay" class="tv-reloj"></div></div>`
             : ""}
-          ${currentRide.ride_type === "taxi"
-            ? `<div style="margin:8px 0;padding:10px;background:rgba(255,255,255,0.04);border-radius:10px;">
-                 <div style="font-size:13px;color:var(--text-dim);">⏱️ Espera en el punto de encuentro: ${TAXI_PICKUP_GRACE_MIN} min gratis, después $${TAXI_WAIT_RATE_PER_MIN}/min. Corre sola hasta que toques "Iniciar viaje".</div>
-                 <div id="pickupWaitDisplay" style="margin-top:6px;font-weight:700;"></div>
-               </div>`
-            : ""}
-          ${depositBoxHtml(currentRide)}
-          <button class="btn btn-go" onclick="startTrip()">${isDeliveryRide(currentRide) ? "Ya tengo el pedido, voy a entregar" : "Iniciar viaje"}</button>
-          <button class="btn-danger" onclick="cancelCurrentRide()">Cancelar viaje</button>
-        </div>`;
-    } else if (currentRide.status === "en_curso") {
-      const dist = myPos && currentRide.dest_lat ? haversine(myPos.lat, myPos.lng, currentRide.dest_lat, currentRide.dest_lng).toFixed(1) : null;
-      el.innerHTML = `
-        <div class="card ride-card active fade-in">
-          <div class="act-head"><small>${isDeliveryRide(currentRide) ? "Entregando a" : "Llevando a"}</small><b>${escapeHtml(currentRide.for_name || currentRide.rider_name)}</b></div>
-          ${addrBoxHtml(currentRide, "dest")}
-          <div class="meta">${riderAvatarHtml(currentRide.riderPhoto)}${serviceKindPrefix(currentRide)}${isDeliveryRide(currentRide) ? "Cliente" : "Pasajero"}: ${escapeHtml(currentRide.rider_name)} · ${currentRide.rider_phone}${riderTripText(currentRide) ? ` · ${riderTripText(currentRide)}` : ""}</div>
-          ${forOtherHtml(currentRide, true)}
-          <div class="ride-chips">
-            ${currentRide.dest_lat
-              ? `<span class="chip ic-chip"><svg class="li" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg>Faltan <span id="dist-current">${dist ?? "?"}</span> km · <span id="eta-current"></span></span>`
-              : `<span class="chip">Sin destino marcado</span>`}
-          </div>
-          ${fareLine}
-          ${currentRide.ride_type === "taxi"
-            ? `<div style="margin:8px 0;padding:10px;background:rgba(255,255,255,0.04);border-radius:10px;">
-                 <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-                   <span style="font-size:13px;color:var(--text-dim);">⏱️ Paradas o espera en el camino ($${TAXI_WAIT_RATE_PER_MIN}/min)</span>
-                   <button class="btn-sm" id="btnWaitToggle" onclick="toggleWaitCharge()">Iniciar espera</button>
-                 </div>
-                 <div id="waitChargeDisplay" style="display:none;margin-top:6px;font-weight:700;"></div>
-                 <div id="pickupWaitDisplay" style="margin-top:6px;font-size:13px;color:var(--text-dim);"></div>
+          ${depositBoxHtml(r)}
+          <div class="tv-act"><button class="btn btn-go" onclick="startTrip()">${dlv ? "Ya tengo el pedido, voy a entregar" : "Iniciar viaje"}</button></div>
+          ${dlv ? "" : `<button class="btn btn-secondary tv-avisar" onclick="nudgeRider()">Avisar otra vez a ${riderFirstName(r)}</button>`}
+          ${cancelar}`);
+    } else if (r.status === "en_curso") {
+      card(`
+          ${tripHeadHtml(dlv ? "Llevas el pedido" : `Llevas a ${riderFirstName(r)}`, r.dest_lat ? kmA(r.dest_lat, r.dest_lng) : null)}
+          ${addrBoxHtml(r, "dest")}
+          ${tripPersonHtml(r)}
+          ${forOtherHtml(r, true)}
+          ${taxi
+            ? `<div class="tv-box">
+                 <div class="tv-fila"><span>Paradas o espera en el camino ($${TAXI_WAIT_RATE_PER_MIN}/min)</span>
+                   <button class="btn-sm" id="btnWaitToggle" onclick="toggleWaitCharge()">Iniciar espera</button></div>
+                 <div id="waitChargeDisplay" class="tv-reloj" style="display:none;"></div>
+                 <div id="pickupWaitDisplay"></div>
                </div>
-               <div style="margin:8px 0;">
-                 <label style="display:block;font-size:13px;color:var(--text-dim);margin-bottom:4px;">Precio acordado (el pasajero ya lo está viendo — solo cámbialo si de verdad cambió algo)</label>
-                 <input type="number" id="agreedPriceInput" inputmode="decimal" min="1" placeholder="Ej. 350" value="${currentRide.agreed_price ?? ""}" style="width:100%;box-sizing:border-box;padding:10px;font-size:16px;">
+               <div class="tv-box">
+                 <label for="agreedPriceInput">Precio acordado (el pasajero ya lo está viendo: solo cámbialo si de verdad cambió algo)</label>
+                 <input type="number" id="agreedPriceInput" inputmode="decimal" min="1" placeholder="Ej. 350" value="${r.agreed_price ?? ""}">
                </div>`
             : ""}
-          ${depositBoxHtml(currentRide)}
-          ${currentRide.delivery_code_required ? deliveryCodeHtml() : slideHtml("btnComplete", "Desliza: finalizar viaje", "completeRide")}
-        </div>`;
+          ${depositBoxHtml(r)}
+          ${r.delivery_code_required ? deliveryCodeHtml() : `<div class="tv-act">${slideHtml("btnComplete", "Desliza: finalizar viaje", "completeRide")}</div>`}`);
     }
     fillAddrBoxes(currentRide);
     return;
@@ -3679,6 +3775,8 @@ function updateEtaDisplay(durationSeconds) {
 
 async function updateRouteLine() {
   if (!currentRide || !myPos) return;
+  // Cada 15 s, y al cambiar de etapa: se va acercando conforme avanza.
+  if (followMe && !mapaDelChofer) fitTrip();
 
   let target = null;
   let color = "#000000";
@@ -3862,7 +3960,8 @@ if (window.ResizeObserver) {
       if (!map) return;
       map.invalidateSize();
       const r = pendRoute.id && pendingRides[pendRoute.id];
-      if (!mapaDelChofer && r && !currentRide) fitPendingRoute(r);
+      if (currentRide) { if (!mapaDelChofer && followMe) fitTrip(); }
+      else if (!mapaDelChofer && r) fitPendingRoute(r);
     }, 180);
   }).observe(document.getElementById("mapWrap"));
 }
@@ -3970,6 +4069,27 @@ function fitPendingRoute(r) {
   const pts = [[r.pickup_lat, r.pickup_lng]];
   if (r.dest_lat != null) pts.push([r.dest_lat, r.dest_lng]);
   if (myPos) pts.push([myPos.lat, myPos.lng]);
+  fitPoints(pts);
+}
+// En viaje: el mototaxi y a dónde va ahorita (el pasajero o el destino), los dos
+// a la vista. En viajes largos no: se alejaría tanto que no se leen las calles.
+const TRIP_FIT_MAX_KM = 4;
+function tripTarget() {
+  const r = currentRide;
+  if (!r) return null;
+  return r.status === "en_curso" ? (r.dest_lat != null ? [r.dest_lat, r.dest_lng] : null) : [r.pickup_lat, r.pickup_lng];
+}
+function tripKmLeft() {
+  const t = tripTarget();
+  return t && myPos ? haversine(myPos.lat, myPos.lng, t[0], t[1]) : Infinity;
+}
+function fitTrip() {
+  const t = tripTarget();
+  if (!map || !t || tripKmLeft() > TRIP_FIT_MAX_KM) return false;
+  fitPoints([t, [myPos.lat, myPos.lng]]);
+  return true;
+}
+function fitPoints(pts) {
   // Arriba hay más margen: ahí flotan los botones (más abajo en iPhone o con el
   // aviso de ubicación), y el pin se dibuja hacia arriba.
   // Nunca más del 42 % del mapa: en pantallas chicas se alejaría demasiado.
@@ -4448,6 +4568,7 @@ function beginRide(ride) {
   currentRide = ride;
   hideAgrupacionForRide();
   followMe = true; // al empezar un viaje el mapa vuelve a seguir al chofer
+  mapaDelChofer = false;
   pendingRides = {};
   for (const markers of Object.values(pendingMarkers)) markers.forEach((m) => map.removeLayer(m));
   Object.keys(pendingMarkers).forEach((k) => delete pendingMarkers[k]);
