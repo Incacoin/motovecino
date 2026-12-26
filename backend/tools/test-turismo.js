@@ -72,8 +72,18 @@ function main() {
         check(`${f}/${l.id}: la foto tiene autor, licencia y fuente`, !!(c && c.autor && c.licencia && /^https:\/\/commons\.wikimedia\.org\//.test(c.fuente)), c);
       }
     }
+    // La página web muestra estos mismos lugares (index.html, «Conoce tu municipio»).
+    const w = d.web || {};
+    check(`${f}: datos para la página web`, !!w.nombre && !!w.frase && !!(d.creditos && d.creditos[w.foto]) && Array.isArray(w.lugares) && w.lugares.length >= 3, w);
+    for (const id of w.lugares || []) check(`${f}: lugar ${id} de la página existe y tiene foto`, (d.lugares || []).some((l) => l.id === id && l.foto));
     for (const k of [].concat(d.portada || [])) check(`${f}: foto de portada ${k} existe`, fs.existsSync(path.join(dir, "fotos", k + ".webp")));
   }
+
+  // 3. Cada municipio de la página web tiene su archivo.
+  const web = fs.readFileSync(path.join(FRONT, "index.html"), "utf8");
+  const enWeb = [...web.matchAll(/data-c="([a-z]+)"/g)].map((m) => m[1]);
+  check("la página web muestra municipios", enWeb.length >= 3, enWeb);
+  for (const c of enWeb) check(`página web: ${c} tiene su lista`, files.includes(c + ".json"));
 
   console.log(`\n${fail ? "✗" : "✓"} ${pass} bien, ${fail} mal`);
   process.exitCode = fail ? 1 : 0;

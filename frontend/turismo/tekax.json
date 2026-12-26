@@ -1,0 +1,55 @@
+{
+  "city": "tekax",
+  "titulo": "Conoce Tekax",
+  "lema": "La Sultana de la Sierra",
+  "resumen": "Ruinas mayas, su ermita y más",
+  "soloVer": true,
+  "portada": ["tekax-ermita", "chacmultun", "tekax-vista"],
+  "centro": [20.2071, -89.2809],
+  "motoKm": 4.5,
+  "regresoKm": 12,
+  "categorias": [
+    { "id": "centro", "label": "En Tekax" },
+    { "id": "maya", "label": "Zonas mayas" }
+  ],
+  "lugares": [
+    {
+      "id": "chacmultun",
+      "n": "Chacmultún",
+      "cat": "maya",
+      "donde": "Cerca de Kancab",
+      "p": [20.177331, -89.345071],
+      "d": "Ciudad maya entre cerros, con palacios de piedra roja y columnas. Lleva agua: en el sitio no hay tiendas.",
+      "foto": "chacmultun"
+    },
+    {
+      "id": "ermita",
+      "n": "Ermita de San Diego",
+      "cat": "centro",
+      "donde": "En lo alto del cerro",
+      "p": [20.199167, -89.29],
+      "d": "Capilla en lo alto de un cerro. Se sube por su escalinata y desde arriba se ve todo Tekax. Su fiesta es en noviembre.",
+      "foto": "tekax-ermita"
+    },
+    {
+      "id": "vista",
+      "n": "Vista desde la Ermita",
+      "cat": "centro",
+      "donde": "En lo alto del cerro",
+      "d": "El mirador de Tekax: las casas, los árboles y el horizonte plano de Yucatán.",
+      "foto": "tekax-vista"
+    }
+  ],
+  "creditos": {
+    "chacmultun": { "autor": "HJPD", "licencia": "CC BY-SA 3.0", "fuente": "https://commons.wikimedia.org/wiki/File:Chacmultun_Cabalpak.png" },
+    "tekax-ermita": { "autor": "MikSed", "licencia": "CC BY 4.0", "fuente": "https://commons.wikimedia.org/wiki/File:Ermita_de_San_Diego_de_Alcala.jpg" },
+    "tekax-vista": { "autor": "Addicted04", "licencia": "CC BY-SA 3.0", "fuente": "https://commons.wikimedia.org/wiki/File:Tekax_desde_la_Ermita_de_San_Diego.jpg" }
+  },
+  "web": {
+    "nombre": "Tekax",
+    "frase": "Pueblo Mágico entre cerros y ruinas mayas.",
+    "foto": "tekax-ermita",
+    "pos": "50% 40%",
+    "lugares": ["chacmultun", "vista", "ermita"]
+  }
+}

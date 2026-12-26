@@ -1,0 +1,744 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="facebook-domain-verification" content="dzyvx72bigkmmm1xpi9tlasdlivcgl" />
+<title>Recorre tu municipio | MotoVecino</title>
+<meta name="description" content="Mototaxi, motocarro, taxi y pedidos a los negocios de tu municipio, en una sola app. Hecha en Yucatán, para la gente de Yucatán.">
+<meta name="theme-color" content="#0a0c10">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" type="image/svg+xml" href="/icons/favicon.svg?v=2">
+<link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png?v=2">
+<link rel="apple-touch-icon" href="/icons/icon-512.png?v=2">
+<link rel="manifest" href="/manifest.json">
+<script>if("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(function(){});</script>
+<link rel="canonical" href="https://motovecinoapp.com/recorrido.html">
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content="MotoVecino" />
+<meta property="og:title" content="MotoVecino | Muévete, pide y vende. En una sola app." />
+<meta property="og:description" content="Mototaxi, motocarro, taxi y pedidos a los negocios de tu municipio, con choferes de aquí. Hecha en Yucatán, para la gente de Yucatán." />
+<meta property="og:url" content="https://motovecinoapp.com/recorrido.html" />
+<meta property="og:image" content="https://motovecinoapp.com/og-motovecino-v2.jpg" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:image:alt" content="MotoVecino: muévete, pide y vende en una sola app" />
+<meta name="twitter:card" content="summary_large_image" />
+<meta property="og:locale" content="es_MX" />
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@600&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script type="importmap">{"imports":{"three":"/inicio/three.module.min.js"}}</script>
+<style>
+:root{
+  --noche:#0a0c10; --fondo2:#0f1218; --vidrio:rgba(255,255,255,.045); --linea:rgba(255,255,255,.1);
+  --blanco:#f4f6f8; --gris:#9aa3af; --gris2:#c9ced6;
+  --v1:#86efac; --v2:#4ade80; --v3:#22c55e; --v4:#16a34a;
+  --degradado:linear-gradient(100deg,var(--v1) 0%,var(--v2) 35%,var(--v3) 70%,var(--v4) 100%);
+  --lado:max(20px,calc((100vw - 1180px)/2 + 32px));
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--noche);color:var(--blanco);font-family:Inter,system-ui,-apple-system,sans-serif;font-size:17px;line-height:1.6;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+img{max-width:100%;display:block}
+a{color:inherit}
+button{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--v2);outline-offset:3px;border-radius:10px}
+.wrap{width:100%;max-width:1180px;margin:0 auto;padding:0 20px}
+@media (min-width:900px){.wrap{padding:0 32px}}
+
+/* Fondo: brillos verdes y cuadrícula suave */
+.fondo{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden}
+.fondo::before{content:"";position:absolute;inset:0;
+  background-image:linear-gradient(rgba(255,255,255,.035) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.035) 1px,transparent 1px);
+  background-size:56px 56px;mask-image:radial-gradient(ellipse 80% 60% at 50% 0%,#000 30%,transparent 75%);-webkit-mask-image:radial-gradient(ellipse 80% 60% at 50% 0%,#000 30%,transparent 75%)}
+.brillo{position:absolute;border-radius:50%;filter:blur(70px);opacity:.55}
+.brillo.a{width:620px;height:620px;left:-180px;top:-200px;background:radial-gradient(closest-side,rgba(34,197,94,.45),transparent);animation:deriva 18s ease-in-out infinite alternate}
+.brillo.b{width:520px;height:520px;right:-160px;top:20vh;background:radial-gradient(closest-side,rgba(22,163,74,.35),transparent);animation:deriva 22s ease-in-out infinite alternate-reverse}
+@keyframes deriva{to{transform:translate(80px,60px) scale(1.12)}}
+
+/* Barra superior */
+.barra{position:sticky;top:0;z-index:30;transition:background .3s,border-color .3s;border-bottom:1px solid transparent}
+.barra.fija{background:rgba(10,12,16,.78);backdrop-filter:blur(16px) saturate(1.4);-webkit-backdrop-filter:blur(16px) saturate(1.4);border-color:var(--linea)}
+.barra .wrap{display:flex;align-items:center;justify-content:space-between;gap:14px;height:68px}
+.marca{display:flex;align-items:center;gap:11px;text-decoration:none;font-weight:800;font-size:19px;letter-spacing:-.03em}
+.marca img{width:38px;height:38px;border-radius:10px;box-shadow:0 0 0 1px rgba(255,255,255,.12)}
+.marca span{color:var(--gris);font-weight:600}
+/* Logo animado al abrir la página (25-dic-2026): la luz verde recorre la M una vez. */
+.logo-viaje{width:38px;height:38px;flex:none;border-radius:10px;box-shadow:0 0 0 1px rgba(255,255,255,.12)}
+.logo-viaje .lz{opacity:0}
+@media (prefers-reduced-motion:no-preference){
+  .logo-viaje .lr{stroke-dasharray:108 200;animation:lvTraza 1.1s .5s linear both;--l:108}
+  .logo-viaje .lf{stroke-dasharray:40 200;animation:lvTraza .4s 1.6s linear both;--l:40}
+  .logo-viaje .lz{stroke-dasharray:26 300;animation:lvLuz 1.5s .5s linear both}
+  .logo-viaje .lh{transform-box:fill-box;transform-origin:center;animation:lvLlega .7s 1.95s ease-out both}
+  .logo-viaje .lc{transform-box:fill-box;transform-origin:center;animation:lvCubo .45s calc(.35s + var(--n)*.38s) cubic-bezier(.3,1.7,.5,1) both}
+}
+@keyframes lvTraza{from{stroke-dashoffset:var(--l);opacity:0}1%{opacity:1}to{stroke-dashoffset:0}}
+@keyframes lvLuz{0%{stroke-dashoffset:26;opacity:1}92%{opacity:1}to{stroke-dashoffset:-122;opacity:0}}
+@keyframes lvLlega{from{transform:scale(0);opacity:0}45%{transform:scale(1.9);opacity:1}to{transform:none}}
+@keyframes lvCubo{from{transform:scale(0)}to{transform:none}}
+.nav{display:flex;align-items:center;gap:4px}
+.nav a{text-decoration:none;font-size:15px;font-weight:500;color:var(--gris2);padding:9px 14px;border-radius:999px;transition:color .2s,background .2s}
+.nav a:hover{color:#fff;background:rgba(255,255,255,.06)}
+.nav .sec{display:none}
+@media (min-width:900px){.nav .sec{display:inline-block}}
+@media (max-width:420px){.marca span{display:none}}
+
+/* Botones */
+.btn{position:relative;overflow:hidden;display:inline-flex;align-items:center;justify-content:center;gap:10px;text-decoration:none;font-weight:700;font-size:16px;letter-spacing:-.01em;padding:15px 24px;border-radius:14px;min-height:52px;border:0;cursor:pointer;transition:transform .2s,box-shadow .25s,background .25s,border-color .25s}
+.btn.verde{color:#05210f;background:linear-gradient(180deg,#4ade80,#22c55e);box-shadow:0 10px 30px -8px rgba(34,197,94,.6),inset 0 1px 0 rgba(255,255,255,.35)}
+.btn.verde:hover{transform:translateY(-2px);box-shadow:0 16px 40px -8px rgba(34,197,94,.75),inset 0 1px 0 rgba(255,255,255,.35)}
+.btn.verde::after{content:"";position:absolute;top:0;left:-60%;width:40%;height:100%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.45),transparent);transform:skewX(-20deg);animation:destello 4.5s ease-in-out infinite 2s}
+@keyframes destello{0%,70%{left:-60%}100%{left:130%}}
+.btn.vidrio{color:#fff;background:var(--vidrio);border:1px solid var(--linea);backdrop-filter:blur(10px)}
+.btn.vidrio:hover{transform:translateY(-2px);border-color:rgba(255,255,255,.25);background:rgba(255,255,255,.08)}
+.btn.chico{padding:11px 16px;min-height:44px;font-size:15px;border-radius:12px}
+.nav .btn{padding:10px 18px;min-height:42px;font-size:15px;border-radius:999px}
+.ico{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;flex:none}
+
+/* Celular con captura real */
+.cel{--w:260px;position:relative;width:var(--w);aspect-ratio:390/844;border-radius:calc(var(--w)*.16);padding:calc(var(--w)*.032);
+  background:linear-gradient(160deg,#3a404b,#14171d 40%,#0c0e12);
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.14),0 50px 90px -30px rgba(0,0,0,.9),0 0 80px -20px rgba(34,197,94,.35)}
+.cel img{width:100%;height:100%;object-fit:cover;object-position:top;border-radius:calc(var(--w)*.13);background:#0b0d12}
+.cel::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:linear-gradient(135deg,rgba(255,255,255,.12),transparent 30%)}
+
+/* ============ PORTADA ============ */
+/* 25-dic-2026: portada clara con el mototaxi en grande. El resto de la página sigue oscuro. */
+.portada{--tinta:#14201a;position:relative;overflow:hidden;margin-top:-69px;padding-top:69px;color:var(--tinta);border-radius:0 0 32px 32px;
+  background:linear-gradient(#eceeee 0,#e3e6e6 220px,#9a9ea2 440px,#a5a9ad 70%,#b3b8be)}
+.portada .wrap{position:relative;z-index:1;display:flex;flex-direction:column}
+.portada h1{margin:26px 0 0;font-family:"Hanken Grotesk",Inter,system-ui,sans-serif;font-weight:600;letter-spacing:-.045em;line-height:1;font-size:clamp(40px,12.6vw,60px)}
+.portada h1 .l{display:block}
+.portada .bajada{margin:16px 0 0;font-size:18px;font-weight:500;line-height:1.4;color:#26332c;max-width:34ch}
+.foto{position:relative;margin:0 -20px;height:112vw;height:max(112vw,calc(100svh - 300px));max-height:148vw;overflow:hidden;-webkit-mask-image:linear-gradient(transparent,#000 18%);mask-image:linear-gradient(transparent,#000 18%)}
+.foto img{position:absolute;left:0;top:-3vw;width:100%;max-width:none;height:auto}
+.portada .acciones{position:absolute;left:20px;right:20px;bottom:24px;margin:0;gap:10px;align-items:center}
+.portada .btn.verde{color:#fff;background:#0f2a1b;box-shadow:0 14px 28px -12px rgba(15,42,27,.7)}
+.portada .btn.verde:hover{background:#173d28}
+.portada .btn.vidrio{color:var(--tinta);background:rgba(255,255,255,.72);border-color:rgba(20,32,26,.16)}
+.portada .btn.vidrio:hover{background:#fff;border-color:rgba(20,32,26,.3)}
+.portada .btn.verde::after{display:none}
+.acciones{display:flex;flex-wrap:wrap;gap:12px;margin-top:32px}
+@media (max-width:520px){.acciones .btn{flex:1 1 100%}}
+/* Celular bajito: los botones van antes de la foto para que se vean sin bajar.
+   La clase se pone al abrir (no con max-height): si no, los botones brincan cuando se esconde la barra del navegador */
+@media (max-width:599px){
+  .bajito .portada .acciones{position:static;order:1;margin-top:20px}
+  .bajito .foto{order:2;height:82vw}
+  .bajito .foto img{top:-18vw}
+}
+/* Tableta o celular acostado */
+@media (min-width:600px) and (max-width:899px){
+  .portada .acciones{position:static;order:1;margin-top:24px}
+  .foto{order:2;margin:0 auto;width:640px;max-width:100%;height:540px}
+  .foto img{top:-130px}
+  .portada{background:linear-gradient(#eceeee,#a5a9ad 60%,#b3b8be)}
+  .foto{-webkit-mask-image:linear-gradient(transparent,#000 14%,#000 88%,transparent),linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent);-webkit-mask-composite:source-in;mask-image:linear-gradient(transparent,#000 14%,#000 88%,transparent),linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent);mask-composite:intersect}
+}
+@media (min-width:900px){
+  .portada{--foto:clamp(500px,53vw,980px);height:clamp(600px,100vh,900px);height:clamp(600px,min(100svh,68vw),900px);
+    background:linear-gradient(90deg,#eceeee 0,#eceeee 22%,rgba(236,238,238,.86) 38%,rgba(236,238,238,.5) 52%,rgba(236,238,238,0) 66%),linear-gradient(#898e92,#9da1a5 35%,#a5a9ad 62%,#b3bac1)}
+  .portada .wrap{position:static;height:100%;justify-content:center}
+  .portada .txt,.portada .acciones{position:relative;z-index:1}
+  .portada h1{margin:0;font-size:clamp(50px,5.3vw,78px)}
+  .portada .bajada{margin-top:26px;font-size:clamp(18px,1.55vw,22px)}
+  .portada .acciones{left:auto;right:auto;bottom:auto;margin-top:38px;max-width:min(480px,calc(100vw - var(--foto) - 50px))}
+  .foto{position:absolute;right:0;top:0;bottom:0;margin:0;width:var(--foto);height:auto;max-height:none;-webkit-mask-image:linear-gradient(90deg,transparent,#000 9%);mask-image:linear-gradient(90deg,transparent,#000 9%)}
+  .foto img{top:50%;transform:translateY(-42.5%);height:max(118%,calc(var(--foto)*1.523));object-fit:cover}
+}
+/* La barra sobre la portada clara */
+.barra:not(.fija){color:#14201a}
+.barra:not(.fija) .marca span{color:#4d5a53}
+.barra:not(.fija) .nav a.sec{color:#14201a}
+.barra:not(.fija) .nav a.sec:hover{background:rgba(255,255,255,.35)}
+.barra:not(.fija) .nav .btn{color:#fff;background:#0f2a1b;box-shadow:none}
+.barra:not(.fija) .nav .btn::after{display:none}
+.ent{opacity:0;transform:translateY(22px);animation:entra .9s cubic-bezier(.2,.7,.2,1) forwards}
+.ent.d1{animation-delay:.05s}.ent.d2{animation-delay:.18s}.ent.d3{animation-delay:.32s}.ent.d4{animation-delay:.46s}.ent.d5{animation-delay:.6s}.ent.d6{animation-delay:.75s}
+@keyframes entra{to{opacity:1;transform:none}}
+
+/* ============ HISTORIA 3D ============ */
+/* Sin 3D (o sin JavaScript): tarjetas una debajo de otra con su captura */
+.historia{position:relative;padding:72px 0}
+.pegado{position:relative}
+.escenario{display:none}
+.paneles{display:grid;gap:16px;width:100%;max-width:1180px;margin:0 auto;padding:0 20px}
+.panel{border-radius:26px;padding:26px 24px;background:rgba(15,18,24,.86);border:1px solid var(--linea)}
+.panel .etq{margin-bottom:10px}
+.panel h2,.panel h3{margin:0;font-weight:800;letter-spacing:-.04em;line-height:1.05}
+.panel h2{font-size:clamp(36px,5vw,56px)}
+.panel h3{font-size:clamp(28px,3.4vw,38px)}
+.panel h2 em,.panel h3 em{font-style:normal;background:var(--degradado);-webkit-background-clip:text;background-clip:text;color:transparent}
+.panel p{margin:12px 0 0;color:var(--gris);font-size:16.5px;line-height:1.55}
+.panel p b{color:#fff;font-weight:600}
+.panel .acciones{margin-top:20px;gap:10px}
+.panel-img{--w:200px;margin:22px auto 0}
+.desliza,.puntos-hist,.cargando{display:none}
+
+/* Con 3D: la maqueta se queda fija y la historia avanza al bajar */
+.js .historia:not(.sin3d){height:880vh;padding:0}
+.js .historia:not(.sin3d) .pegado{position:sticky;top:0;height:100vh;height:100svh;overflow:hidden}
+.js .historia:not(.sin3d) .escenario{display:block;position:absolute;inset:0;background:radial-gradient(ellipse 70% 60% at 60% 45%,rgba(34,197,94,.12),transparent 70%)}
+.js .historia:not(.sin3d) .escenario::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(var(--noche),transparent 14%,transparent 80%,var(--noche))}
+.lienzo3d{position:absolute;inset:0;width:100%!important;height:100%!important;opacity:0;transition:opacity 1.2s}
+.escenario.listo .lienzo3d{opacity:1}
+.js .historia:not(.sin3d) .cargando{display:flex;position:absolute;inset:0;align-items:center;justify-content:center;gap:12px;color:var(--gris);font-size:15px;font-weight:600;transition:opacity .6s}
+.cargando i{width:18px;height:18px;border-radius:50%;border:2.5px solid rgba(74,222,128,.25);border-top-color:var(--v2);animation:gira .9s linear infinite}
+@keyframes gira{to{transform:rotate(360deg)}}
+.escenario.listo + .cargando,.escenario.listo ~ .cargando{opacity:0;pointer-events:none}
+.js .historia:not(.sin3d) .paneles{display:block;position:absolute;inset:0;max-width:none;padding:0;pointer-events:none}
+.js .historia:not(.sin3d) .panel{position:absolute;left:16px;right:16px;bottom:calc(18px + env(safe-area-inset-bottom));padding:20px 20px 18px;opacity:0;transform:translateY(24px);transition:opacity .45s,transform .55s cubic-bezier(.2,.7,.2,1);
+  background:rgba(12,15,20,.78);backdrop-filter:blur(18px) saturate(1.3);-webkit-backdrop-filter:blur(18px) saturate(1.3);box-shadow:0 30px 60px -20px rgba(0,0,0,.8)}
+.js .historia:not(.sin3d) .panel.ve{opacity:1;transform:none;pointer-events:auto}
+.js .historia:not(.sin3d) .panel-img{display:none}
+.js .historia:not(.sin3d) .panel p{font-size:15.5px}
+.js .historia:not(.sin3d) .panel.p0,.js .historia:not(.sin3d) .panel.p6{background:linear-gradient(180deg,rgba(12,15,20,.7),rgba(12,15,20,.9))}
+@media (max-width:899px){.js .historia:not(.sin3d) .panel h3{font-size:26px}.js .historia:not(.sin3d) .panel h2{font-size:34px}.js .historia:not(.sin3d) .panel p{margin-top:8px}}
+@media (min-width:900px){
+  .js .historia:not(.sin3d) .panel{left:var(--lado);right:auto;bottom:auto;top:50%;width:420px;padding:30px 30px 26px;transform:translateY(-46%)}
+  .js .historia:not(.sin3d) .panel.ve{transform:translateY(-50%)}
+}
+.js .historia:not(.sin3d) .desliza{display:flex;position:absolute;left:50%;top:84px;transform:translateX(-50%);align-items:center;gap:8px;font-size:13px;font-weight:600;color:var(--gris2);padding:8px 14px;border-radius:999px;background:rgba(12,15,20,.7);border:1px solid var(--linea);transition:opacity .4s}
+.desliza i{width:14px;height:22px;border-radius:8px;border:2px solid var(--gris2);position:relative}
+.desliza i::after{content:"";position:absolute;left:50%;top:4px;width:3px;height:5px;margin-left:-1.5px;border-radius:2px;background:var(--v2);animation:rueda 1.6s infinite}
+@keyframes rueda{to{transform:translateY(7px);opacity:0}}
+.desliza.fuera{opacity:0}
+.js .historia:not(.sin3d) .puntos-hist{display:flex;flex-direction:column;gap:10px;position:absolute;right:max(14px,calc((100vw - 1180px)/2 + 20px));top:50%;transform:translateY(-50%);list-style:none;margin:0;padding:0}
+.puntos-hist li{display:flex;align-items:center;justify-content:flex-end;gap:10px;font-size:13px;font-weight:600;color:transparent;transition:color .3s}
+.puntos-hist li::after{content:"";width:8px;height:8px;border-radius:50%;background:rgba(255,255,255,.25);transition:all .3s}
+.puntos-hist li.ve{color:var(--v1)}
+.puntos-hist li.ve::after{background:var(--v2);box-shadow:0 0 0 4px rgba(34,197,94,.25);height:22px;border-radius:6px}
+@media (max-width:899px){.js .historia:not(.sin3d) .puntos-hist{top:96px;transform:none;right:12px}.puntos-hist li{font-size:0}}
+
+/* Etiquetas de la maqueta */
+.etiquetas3d{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.et3{position:absolute;left:0;top:0;padding:8px 12px;border-radius:12px;background:rgba(12,15,20,.82);border:1px solid var(--linea);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);white-space:nowrap;line-height:1.25;opacity:0;transition:opacity .35s,border-color .3s,box-shadow .3s;margin-top:-6px}
+.et3.ve{opacity:1}
+.et3 b{display:block;font-size:13px;font-weight:700}
+.et3 small{display:block;font-size:11.5px;color:var(--gris)}
+.et3.foco{border-color:rgba(74,222,128,.7);box-shadow:0 0 0 4px rgba(34,197,94,.15),0 10px 30px -8px rgba(34,197,94,.5)}
+.et3.gris b{color:var(--gris2)}
+.et3.evento{background:linear-gradient(180deg,#4ade80,#22c55e);border-color:transparent;color:#05210f;box-shadow:0 12px 30px -8px rgba(34,197,94,.7)}
+.et3.evento small{color:#0b3a1d}
+.et3::after{content:"";position:absolute;left:calc(50% + var(--dx,0px));bottom:-6px;width:10px;height:10px;margin-left:-5px;transform:rotate(45deg);background:inherit;border-right:1px solid var(--linea);border-bottom:1px solid var(--linea)}
+.et3.evento::after{border:0;background:#22c55e}
+
+/* ============ SECCIONES ============ */
+.conciencia{padding:8px 0 0}
+.conciencia .caja{display:grid;gap:18px;align-items:center;padding:28px 24px;border-radius:26px;background:linear-gradient(135deg,rgba(34,197,94,.14),rgba(34,197,94,.03));border:1px solid rgba(74,222,128,.28)}
+.conciencia h2{font-size:clamp(26px,5vw,40px);line-height:1.08;letter-spacing:-.03em;margin:0}
+.conciencia p{color:var(--gris);font-size:17px;line-height:1.5;margin:8px 0 0;max-width:56ch}
+@media (min-width:860px){.conciencia .caja{grid-template-columns:1fr auto;padding:36px 40px}}
+section.bloque{padding:72px 0}
+@media (min-width:900px){section.bloque{padding:110px 0}}
+.etq{display:inline-flex;align-items:center;gap:8px;font-size:14px;font-weight:700;color:var(--v2);margin:0 0 14px}
+.etq::before{content:"";width:22px;height:2px;border-radius:2px;background:var(--v3)}
+h2{margin:0;font-weight:800;letter-spacing:-.04em;line-height:1.04;font-size:clamp(34px,5vw,58px);max-width:18ch}
+h2 em{font-style:normal;background:var(--degradado);-webkit-background-clip:text;background-clip:text;color:transparent}
+.intro{margin:18px 0 0;color:var(--gris);font-size:clamp(17px,1.6vw,19px);max-width:52ch}
+.intro b{color:#fff;font-weight:600}
+.js .rev{opacity:0;transform:translateY(34px);transition:opacity .9s cubic-bezier(.2,.7,.2,1),transform .9s cubic-bezier(.2,.7,.2,1)}
+.js .rev.ve{opacity:1;transform:none}
+.js .rev.r2{transition-delay:.12s}.js .rev.r3{transition-delay:.24s}.js .rev.r4{transition-delay:.36s}.js .rev.r5{transition-delay:.48s}
+
+/* Así se ve en tu celular */
+.tres{display:grid;gap:18px;margin-top:48px}
+.paso{position:relative;border-radius:28px;padding:28px 24px 0;background:linear-gradient(180deg,rgba(255,255,255,.055),rgba(255,255,255,.015));border:1px solid var(--linea);overflow:hidden;transition:transform .35s,border-color .35s}
+.paso:hover{transform:translateY(-6px);border-color:rgba(34,197,94,.35)}
+.paso .cab{display:flex;align-items:center;gap:14px}
+.num{width:44px;height:44px;flex:none;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:19px;color:#05210f;background:linear-gradient(180deg,#86efac,#22c55e);box-shadow:0 8px 24px -6px rgba(34,197,94,.7)}
+.paso h3{margin:0;font-size:28px;font-weight:800;letter-spacing:-.035em;line-height:1.1}
+.paso p{margin:12px 0 0;color:var(--gris);font-size:16px;line-height:1.55;min-height:3.1em}
+.paso p b{color:#fff;font-weight:600}
+.paso .cel{--w:230px;margin:26px auto -150px;transition:transform .5s cubic-bezier(.2,.7,.2,1)}
+.paso:hover .cel{transform:translateY(-14px)}
+.paso .luz{position:absolute;left:50%;bottom:-120px;width:340px;height:260px;transform:translateX(-50%);background:radial-gradient(closest-side,rgba(34,197,94,.3),transparent);pointer-events:none}
+@media (min-width:640px){.tres{grid-template-columns:1fr 1fr}}
+@media (min-width:640px) and (max-width:999px){.tres .paso:last-child{grid-column:1/-1;max-width:calc(50% - 9px);justify-self:center;width:100%}}
+@media (min-width:1000px){.tres{grid-template-columns:repeat(5,1fr);gap:14px}.paso{padding:22px 16px 0}.paso h3{font-size:22px}.paso p{font-size:15px}.paso .cel{--w:178px}}
+
+/* ¿Cómo funciona? */
+.tutos{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:44px}
+.tuto{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:14px;text-align:left;padding:20px 18px;border-radius:22px;background:var(--vidrio);border:1px solid var(--linea);cursor:pointer;transition:transform .3s,border-color .3s,background .3s}
+.tuto:hover{transform:translateY(-4px);border-color:rgba(34,197,94,.45);background:rgba(34,197,94,.06)}
+.tuto .ti{width:50px;height:50px;border-radius:15px;display:grid;place-items:center;color:var(--v2);background:rgba(34,197,94,.12);border:1px solid rgba(34,197,94,.3);transition:transform .3s}
+.tuto:hover .ti{transform:scale(1.08) rotate(-4deg)}
+.tuto strong{display:block;font-size:17px;font-weight:800;letter-spacing:-.02em;line-height:1.25}
+.tuto small{display:inline-flex;align-items:center;gap:6px;margin-top:6px;font-size:13px;font-weight:600;color:var(--gris)}
+.tuto small.vid{color:var(--v1)}
+.tuto small svg{width:14px;height:14px}
+@media (min-width:900px){.tutos{grid-template-columns:repeat(4,1fr);gap:16px}.tuto{padding:24px 22px}.tuto strong{font-size:18px}}
+
+dialog.tuto-dlg{width:min(940px,calc(100vw - 24px));max-height:calc(100dvh - 24px);padding:0;border:1px solid var(--linea);border-radius:28px;background:#0e1117;color:var(--blanco);box-shadow:0 40px 120px -20px rgba(0,0,0,.9),0 0 0 1px rgba(34,197,94,.15);overflow:auto}
+dialog.tuto-dlg::backdrop{background:rgba(5,7,10,.72);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+dialog.tuto-dlg[open]{animation:abre .45s cubic-bezier(.2,.7,.2,1)}
+@keyframes abre{from{opacity:0;transform:translateY(24px) scale(.97)}}
+.dlg-in{display:grid;gap:24px;padding:24px}
+.dlg-media{display:flex;justify-content:center;align-items:flex-start}
+.dlg-media video{width:min(300px,72vw);aspect-ratio:9/16;border-radius:22px;background:#000;box-shadow:0 30px 60px -20px rgba(0,0,0,.9),0 0 0 1px rgba(255,255,255,.1)}
+.dlg-media .cel{--w:min(250px,62vw)}
+.dlg-media .simbolo{width:180px;height:180px;border-radius:44px;display:grid;place-items:center;color:var(--v2);background:radial-gradient(circle at 30% 20%,rgba(74,222,128,.25),rgba(34,197,94,.06));border:1px solid rgba(34,197,94,.35)}
+.dlg-media .simbolo .ico{width:84px;height:84px;stroke-width:1.5}
+.dlg-txt h3{margin:0;font-size:clamp(26px,3vw,34px);font-weight:800;letter-spacing:-.035em;line-height:1.1}
+.dlg-txt .sub{margin:8px 0 0;color:var(--gris)}
+.dlg-pasos{list-style:none;margin:22px 0 0;padding:0;display:grid;gap:12px;counter-reset:p}
+.dlg-pasos li{display:flex;gap:14px;align-items:flex-start;color:var(--gris2);font-size:16px;line-height:1.5}
+.dlg-pasos li::before{counter-increment:p;content:counter(p);flex:none;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:14px;color:#05210f;background:linear-gradient(180deg,#86efac,#22c55e)}
+.dlg-pasos b{color:#fff;font-weight:600}
+.dlg-nota{margin:18px 0 0;font-size:14px;color:var(--gris);padding:12px 14px;border-radius:14px;background:var(--vidrio);border:1px solid var(--linea)}
+.dlg-txt .acciones{margin-top:22px}
+.dlg-pasos a.lnk{display:inline-flex;align-items:center;gap:6px;margin-top:8px;padding:8px 14px;border-radius:12px;background:rgba(34,197,94,.14);border:1px solid rgba(34,197,94,.45);color:#86efac;font-weight:700;font-size:15px;text-decoration:none}
+.dlg-pasos a.lnk:hover{background:rgba(34,197,94,.24)}
+.tester-btn{display:inline-flex;align-items:center;gap:8px;margin:12px 0 0 0;padding:9px 14px;border-radius:14px;background:rgba(34,197,94,.1);border:1px solid rgba(34,197,94,.4);color:#bbf7d0;font:inherit;font-size:14px;font-weight:700;cursor:pointer;line-height:1.2;text-align:left}
+.tester-btn:hover{background:rgba(34,197,94,.18)}
+.tester-btn .ico{width:18px;height:18px;color:var(--v2);flex:none}
+.gal-w{width:min(360px,84vw)}
+@media (max-width:759px){.dlg-in{grid-template-columns:minmax(0,1fr)}dialog.tuto-dlg .cerrar{float:none;margin:12px 12px -54px auto}.dlg-in{padding-top:56px}.gal-w{width:100%;max-width:360px}}
+
+.gal{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:10px;border-radius:20px;scrollbar-width:none}
+.gal::-webkit-scrollbar{display:none}
+.gal a{flex:0 0 100%;scroll-snap-align:center}
+.gal img{display:block;width:100%;height:auto;aspect-ratio:4/5;border-radius:20px;background:#000;box-shadow:0 0 0 1px rgba(255,255,255,.1)}
+.gal-nav{display:flex;align-items:center;justify-content:space-between;margin-top:10px;font-size:14px;font-weight:700;color:var(--gris)}
+.gal-nav button{width:42px;height:42px;border-radius:50%;border:1px solid var(--linea);background:var(--vidrio);color:#fff;font:inherit;font-size:20px;cursor:pointer}
+.gal-nav button:disabled{opacity:.3}
+.iab{grid-column:1/-1;margin:0 0 18px;padding:16px 18px;border-radius:18px;background:linear-gradient(135deg,rgba(250,204,21,.16),rgba(250,204,21,.05));border:1px solid rgba(250,204,21,.5);color:#fef9c3;font-size:15.5px;line-height:1.45}
+.iab b{color:#fff}
+.iab .btn{display:flex;justify-content:center;width:100%;margin:12px 0 8px;font-size:17px}
+.iab small{display:block;color:#d6d3c4;font-size:13.5px;line-height:1.4}
+
+.tuto.destacado{grid-column:1/-1;border-color:rgba(34,197,94,.45);background:linear-gradient(135deg,rgba(34,197,94,.14),rgba(34,197,94,.03))}
+.cerrar{position:sticky;top:12px;float:right;margin:12px 12px 0 0;width:42px;height:42px;border-radius:50%;border:1px solid var(--linea);background:rgba(20,24,30,.9);display:grid;place-items:center;cursor:pointer;z-index:2}
+.cerrar:hover{background:#1c222b}
+@media (min-width:760px){.dlg-in{grid-template-columns:auto 1fr;padding:36px;gap:40px;align-items:center}}
+
+/* Tres prioridades */
+.prioridades{display:grid;gap:16px;margin-top:44px}
+.prio{position:relative;border-radius:26px;padding:30px 28px;background:var(--vidrio);border:1px solid var(--linea);overflow:hidden}
+.prio::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:1px;background:linear-gradient(140deg,rgba(134,239,172,.6),transparent 45%);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;pointer-events:none}
+.prio .pi{width:54px;height:54px;border-radius:16px;display:grid;place-items:center;color:var(--v2);background:rgba(34,197,94,.12);border:1px solid rgba(34,197,94,.3)}
+.prio .pi .ico{width:28px;height:28px}
+.prio small{display:block;margin-top:22px;font-size:14px;font-weight:700;color:var(--v2)}
+.prio p{margin:6px 0 0;font-size:clamp(21px,2.3vw,26px);font-weight:700;letter-spacing:-.025em;line-height:1.25}
+.prio ul{list-style:none;margin:18px 0 0;padding:0;display:grid;gap:8px}
+.prio li{display:flex;gap:10px;color:var(--gris);font-size:15.5px;line-height:1.45}
+.prio li::before{content:"";flex:none;width:7px;height:7px;margin-top:8px;border-radius:50%;background:var(--v3)}
+.prio li b{color:#fff;font-weight:600}
+@media (min-width:760px){.prioridades{grid-template-columns:1fr 1fr}.prio:last-child{grid-column:1/-1}}
+@media (min-width:1000px){.prioridades{grid-template-columns:repeat(3,1fr)}.prio:last-child{grid-column:auto}}
+.nota{margin-top:16px;display:flex;gap:16px;padding:22px;border-radius:20px;background:linear-gradient(135deg,rgba(34,197,94,.12),rgba(34,197,94,.03));border:1px solid rgba(34,197,94,.28)}
+.nota .ico{color:var(--v2);margin-top:2px}
+.nota p{margin:0;color:var(--gris2);font-size:16px}
+.nota b{color:#fff}
+
+/* Negocios */
+.partida{display:grid;gap:44px;align-items:center}
+@media (min-width:900px){.partida{grid-template-columns:1fr 1fr;gap:72px}.partida.inv .visual{order:-1}}
+.lista{list-style:none;margin:30px 0 0;padding:0;display:grid;gap:4px}
+.lista li{display:flex;gap:14px;align-items:flex-start;padding:13px 0;color:var(--gris);border-bottom:1px solid rgba(255,255,255,.06)}
+.lista li:last-child{border-bottom:0}
+.lista li b{color:#fff;font-weight:600}
+.palomita{width:26px;height:26px;flex:none;margin-top:1px;border-radius:50%;display:grid;place-items:center;background:rgba(34,197,94,.15);color:var(--v2)}
+.palomita svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+.duo{position:relative;display:flex;justify-content:center;align-items:flex-end;padding:20px 0}
+.duo .cel{--w:min(52vw,250px)}
+.duo .cel.atras{--w:min(44vw,215px);margin-right:-60px;margin-bottom:40px;filter:brightness(.8)}
+.duo .cel.frente{z-index:1}
+.credito-fotos{margin:18px 0 0;font-size:13px;line-height:1.45;color:var(--gris)}
+.sello-fila{display:flex;justify-content:center}
+.sello{display:inline-flex;align-items:center;gap:8px;padding:10px 14px;border-radius:999px;font-size:14px;font-weight:700;color:#3b2a00;background:linear-gradient(180deg,#fde68a,#f59e0b);box-shadow:0 12px 30px -8px rgba(245,158,11,.6)}
+@media (min-width:900px){.duo .cel{--w:270px}.duo .cel.atras{--w:235px;margin-right:-70px}}
+
+/* Aquí todos ganan */
+.ganan{display:grid;gap:14px;margin-top:44px;grid-template-columns:1fr}
+.gana{border-radius:22px;padding:24px;background:var(--vidrio);border:1px solid var(--linea);transition:transform .3s,border-color .3s,background .3s}
+.gana:hover{transform:translateY(-4px);border-color:rgba(34,197,94,.35);background:rgba(34,197,94,.05)}
+.gana .gi{width:48px;height:48px;border-radius:14px;display:grid;place-items:center;color:var(--v2);background:rgba(34,197,94,.12);border:1px solid rgba(34,197,94,.3)}
+.gana h3{margin:18px 0 0;font-size:20px;font-weight:800;letter-spacing:-.025em}
+.gana p{margin:6px 0 0;color:var(--gris);font-size:15.5px;line-height:1.5}
+.gana.ancha{background:linear-gradient(135deg,rgba(34,197,94,.16),rgba(34,197,94,.04));border-color:rgba(34,197,94,.35)}
+@media (min-width:640px){.ganan{grid-template-columns:1fr 1fr}.gana.ancha{grid-column:1 / -1}}
+@media (min-width:1000px){.ganan{grid-template-columns:repeat(4,1fr)}.gana.ancha{grid-column:1 / -1;display:flex;align-items:center;gap:22px}.gana.ancha h3{margin:0}}
+
+/* Con orden */
+.orden{position:relative;border-radius:34px;padding:44px 26px;text-align:center;overflow:hidden;background:radial-gradient(ellipse 70% 90% at 50% 0%,rgba(34,197,94,.2),transparent 70%),var(--fondo2);border:1px solid var(--linea)}
+.orden h2{margin:0 auto;max-width:20ch}
+.orden .intro{margin:20px auto 0;max-width:56ch}
+.orden .frase{margin:30px auto 0;display:inline-block;font-size:clamp(19px,2.2vw,24px);font-weight:700;letter-spacing:-.02em;padding:16px 26px;border-radius:18px;background:rgba(0,0,0,.25);border:1px solid rgba(34,197,94,.3)}
+.orden .frase em{font-style:normal;color:var(--v2)}
+.pasos-orden{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin:30px 0 0;padding:0;list-style:none}
+.pasos-orden li{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:600;color:var(--gris2);padding:9px 15px;border-radius:999px;background:var(--vidrio);border:1px solid var(--linea)}
+.pasos-orden .ico{width:18px;height:18px;color:var(--v2)}
+@media (min-width:900px){.orden{padding:80px 60px}}
+
+/* Súbete */
+.accesos{display:grid;gap:14px;margin-top:44px}
+.acceso{position:relative;display:flex;align-items:center;gap:18px;text-decoration:none;padding:22px;border-radius:24px;background:var(--vidrio);border:1px solid var(--linea);overflow:hidden;transition:transform .3s,border-color .3s,background .3s}
+.acceso:hover{transform:translateY(-4px);border-color:rgba(34,197,94,.45);background:rgba(34,197,94,.06)}
+.acceso .ai{width:56px;height:56px;flex:none;border-radius:16px;display:grid;place-items:center;color:var(--v2);background:rgba(34,197,94,.12);border:1px solid rgba(34,197,94,.3)}
+.acceso .ai .ico{width:28px;height:28px}
+.acceso strong{display:block;font-size:19px;font-weight:800;letter-spacing:-.02em;line-height:1.2}
+.acceso small{display:block;margin-top:3px;font-size:15px;color:var(--gris);line-height:1.4}
+.acceso .flecha{margin-left:auto;flex:none;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.07);transition:transform .3s,background .3s}
+.acceso:hover .flecha{transform:translateX(4px);background:var(--v3);color:#05210f}
+.acceso.principal{background:linear-gradient(135deg,#4ade80,#16a34a);border-color:transparent;color:#05210f}
+.acceso.principal small{color:#0b3a1d}
+.acceso.principal .ai{background:rgba(5,33,15,.15);border-color:rgba(5,33,15,.2);color:#05210f}
+.acceso.principal .flecha{background:#05210f;color:#fff}
+.acceso.principal:hover{box-shadow:0 20px 50px -14px rgba(34,197,94,.7)}
+@media (min-width:760px){.accesos{grid-template-columns:1fr 1fr}.acceso.principal{grid-column:1 / -1;padding:30px}.acceso.principal strong{font-size:24px}}
+.barra-qr{display:grid;gap:22px;align-items:center;margin-top:18px;padding:24px;border-radius:26px;background:var(--fondo2);border:1px solid var(--linea)}
+.qr{width:112px;height:112px;padding:10px;border-radius:16px;background:#fff;flex:none}
+.qr img{width:100%;height:100%}
+.qr-txt{display:flex;gap:20px;align-items:center}
+.qr-txt b{display:block;font-size:20px;font-weight:800;letter-spacing:-.02em}
+.qr-txt>div>span{display:block;color:var(--gris);font-size:15px;margin-top:4px}
+.qr-txt span em{font-style:normal;color:var(--v2);font-weight:600}
+.wa{display:flex;align-items:center;gap:14px;text-decoration:none}
+.wa svg{width:46px;height:46px;flex:none}
+.wa small{display:block;color:var(--gris);font-size:14px}
+.wa b{display:block;font-size:clamp(24px,3vw,30px);font-weight:800;letter-spacing:-.03em;line-height:1.15}
+@media (min-width:860px){.barra-qr{grid-template-columns:1fr auto;padding:26px 34px}}
+.oficina{display:grid;gap:20px;margin-top:18px;padding:24px;border-radius:26px;background:linear-gradient(135deg,rgba(34,197,94,.1),rgba(34,197,94,.02)),var(--fondo2);border:1px solid rgba(74,222,128,.3)}
+.of-cab{display:flex;gap:16px;align-items:flex-start}
+.of-cab .ai{flex:none;width:52px;height:52px;border-radius:16px;display:grid;place-items:center;color:var(--v2);background:rgba(34,197,94,.12);border:1px solid rgba(34,197,94,.35)}
+.of-cab .ai .ico{width:26px;height:26px}
+.of-cab small{display:block;color:var(--v2);font-size:13px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+.of-cab h3{margin:4px 0 0;font-size:clamp(22px,2.6vw,28px);font-weight:800;letter-spacing:-.03em;line-height:1.15}
+.of-cab p{margin:8px 0 0;color:var(--gris2);font-size:16px;line-height:1.5}
+.of-cab p b{color:#fff}
+.of-tels{display:grid;gap:12px}
+.of-tel{display:flex;align-items:center;gap:12px;padding:12px 16px;border-radius:16px;background:var(--vidrio);border:1px solid var(--linea);text-decoration:none}
+.of-tel:hover{border-color:rgba(74,222,128,.45)}
+.of-ir{grid-column:1/-1;display:flex;justify-content:center;align-items:center;gap:10px;padding:14px 18px;border-radius:16px;background:linear-gradient(180deg,#4ade80,#16a34a);color:#05210f;font-weight:800;font-size:17px;text-decoration:none}
+.of-ir .ico{width:22px;height:22px}
+.of-tel .ico{width:22px;height:22px;color:var(--v2);flex:none}
+.of-tel small{display:block;color:var(--gris);font-size:13.5px}
+.of-tel b{display:block;font-size:19px;font-weight:800;letter-spacing:-.02em}
+@media (min-width:600px){.of-tels{grid-template-columns:1fr 1fr}}
+@media (min-width:860px){.oficina{grid-template-columns:1.2fr 1fr;align-items:center;padding:26px 34px}}
+.gplay{display:inline-flex;align-items:center;gap:10px;padding:8px 16px 8px 8px;border-radius:14px;background:#000;box-shadow:0 0 0 1px rgba(255,255,255,.28);line-height:1.1;white-space:nowrap}
+.gplay .gi{width:34px;height:34px;border-radius:9px;background:#fff;display:grid;place-items:center;flex:none}
+.gplay .gi img{width:20px;height:auto}
+.gplay small{display:block;font-size:10px;font-weight:600;letter-spacing:.05em;color:#cbd2db}
+.gplay b{display:block;font-size:17px;font-weight:800;letter-spacing:-.01em;color:#fff}
+.portada .gplay{box-shadow:none}
+@media (max-width:520px){.portada .gplay{margin:0 auto}}
+.qr-txt .gplay{display:inline-flex;margin-top:12px}
+a.gplay{text-decoration:none}
+.qr-txt .solo-cel{display:none}
+@media (max-width:520px){.qr-txt{flex-direction:column;align-items:flex-start}.qr{width:150px;height:150px}.qr-txt .solo-cel{display:inline}.qr-txt .solo-pc{display:none}}
+
+footer{margin-top:60px;border-top:1px solid var(--linea);padding:44px 0 50px}
+footer .wrap{display:grid;gap:26px}
+.koox{margin:0;font-size:clamp(28px,4vw,40px);font-weight:800;letter-spacing:-.04em;line-height:1.1}
+.koox em{font-style:normal;background:var(--degradado);-webkit-background-clip:text;background-clip:text;color:transparent}
+.pie-sub{margin:8px 0 0;color:var(--gris);font-size:15px}
+.pie-enl{display:flex;flex-wrap:wrap;gap:8px 22px;font-size:15px;color:var(--gris2)}
+.pie-enl a{text-decoration:none}
+.pie-enl a:hover{color:#fff;text-decoration:underline}
+.legal{margin:10px 0 0;color:var(--gris);font-size:13.5px;line-height:1.7}
+.legal b{color:var(--gris2);font-weight:600}
+@media (min-width:860px){footer .wrap{grid-template-columns:1fr auto;align-items:end}footer .der{text-align:right}.pie-enl{justify-content:flex-end}}
+
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important}
+  .ent,.js .rev{opacity:1!important;transform:none!important}
+}
+</style>
+<script>document.documentElement.classList.add('js');
+(function(){var a=0;function m(){if(innerWidth===a)return;a=innerWidth;document.documentElement.classList.toggle('bajito',innerHeight<740)}m();addEventListener('resize',m)})()</script>
+</head>
+<body>
+
+<div class="fondo" aria-hidden="true"><div class="brillo a"></div><div class="brillo b"></div></div>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol>
+  <symbol id="i-piramide" viewBox="0 0 24 24"><path d="M3 20h18"/><path d="M5 20v-4h14v4"/><path d="M7 16v-4h10v4"/><path d="M9 12V8h6v4"/><path d="M11 8V5h2v3"/></symbol>
+  <symbol id="i-store" viewBox="0 0 24 24"><path d="M4 10v10h16V10"/><path d="M2 10l2-6h16l2 6c0 1.7-1.3 3-3 3s-3-1.3-3-3c0 1.7-1.3 3-3 3s-3-1.3-3-3c0 1.7-1.3 3-3 3s-3-1.3-3-3z"/><path d="M10 20v-5h4v5"/></symbol>
+  <symbol id="i-route" viewBox="0 0 24 24"><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="5" r="2.5"/><path d="M8.5 19H15a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 0 1 0-7h6.5"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.6"/></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/></symbol>
+  <symbol id="i-family" viewBox="0 0 24 24"><circle cx="8" cy="7" r="3"/><circle cx="17" cy="9" r="2.3"/><path d="M2.5 20a5.5 5.5 0 0 1 11 0"/><path d="M14 20a3.5 3.5 0 0 1 7 0"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></symbol>
+  <symbol id="i-hand" viewBox="0 0 24 24"><path d="M7 11l3.5-3.5a2 2 0 0 1 2.8 0l4.2 4.2"/><path d="M2 12l4-4 3 3"/><path d="M22 12l-4-4"/><path d="M12 13l-2 2a1.5 1.5 0 0 0 2 2l1-1m-2 3l1 1a1.5 1.5 0 0 0 2-2m0 0l1 1a1.5 1.5 0 0 0 2-2l-2.5-2.5"/></symbol>
+  <symbol id="i-moto" viewBox="0 0 24 24"><circle cx="5.5" cy="17" r="3"/><circle cx="18.5" cy="17" r="3"/><path d="M5.5 17h7l3-6h-4"/><path d="M15.5 11L14 7h3"/><path d="M8.5 11h4"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></symbol>
+  <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9"/><path d="M17 6l3 3"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M13 6l6 6-6 6"/></symbol>
+  <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="i-bag" viewBox="0 0 24 24"><path d="M5 8h14l-1 12H6z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M11 18h2"/></symbol>
+  <symbol id="i-android" viewBox="0 0 24 24"><path d="M6 10h12v7a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2z"/><path d="M6 9a6 6 0 0 1 12 0"/><path d="M8.5 4.5l1.2 2M15.5 4.5l-1.2 2"/><path d="M3.5 11v5M20.5 11v5"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></symbol>
+  <symbol id="i-steps" viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h7"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8v8M8 12h8"/></symbol>
+</svg>
+
+<header class="barra" id="barra" data-siempre>
+  <div class="wrap">
+    <a class="marca" href="/" aria-label="MotoVecino, inicio"><svg class="logo-viaje" viewBox="0 0 100 100" width="38" height="38" aria-hidden="true"><defs><radialGradient id="lvF" cx="50%" cy="38%" r="75%"><stop offset="0" stop-color="#171b23"/><stop offset="1" stop-color="#0a0c10"/></radialGradient><linearGradient id="lvL" gradientUnits="userSpaceOnUse" x1="74" y1="31" x2="74" y2="71"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#22c55e"/></linearGradient><radialGradient id="lvH"><stop offset="0" stop-color="#22c55e" stop-opacity=".55"/><stop offset="1" stop-color="#22c55e" stop-opacity="0"/></radialGradient></defs><rect width="100" height="100" fill="url(#lvF)"/><path class="lr" pathLength="108" d="M26 71V31L50 55L74 31" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" opacity=".92"/><path class="lf" pathLength="40" d="M74 31V71" fill="none" stroke="url(#lvL)" stroke-width="2.3"/><path class="lz" pathLength="148" d="M26 71V31L50 55L74 31V71" fill="none" stroke="#22c55e" stroke-width="5" stroke-linejoin="round"/><circle class="lh" cx="74" cy="71" r="17" fill="url(#lvH)"/><g class="lc" style="--n:0"><polygon points="20.4576,67.8 26,71 26,77.4 20.4576,74.2" fill="#c4c8d0"/><polygon points="26,71 31.5424,67.8 31.5424,74.2 26,77.4" fill="#7d838f"/><polygon points="26,64.6 31.5424,67.8 26,71 20.4576,67.8" fill="#ffffff"/></g><g class="lc" style="--n:1"><polygon points="20.4576,27.8 26,31 26,37.4 20.4576,34.2" fill="#c4c8d0"/><polygon points="26,31 31.5424,27.8 31.5424,34.2 26,37.4" fill="#7d838f"/><polygon points="26,24.6 31.5424,27.8 26,31 20.4576,27.8" fill="#ffffff"/></g><g class="lc" style="--n:2"><polygon points="44.4576,51.8 50,55 50,61.4 44.4576,58.2" fill="#c4c8d0"/><polygon points="50,55 55.5424,51.8 55.5424,58.2 50,61.4" fill="#7d838f"/><polygon points="50,48.6 55.5424,51.8 50,55 44.4576,51.8" fill="#ffffff"/></g><g class="lc" style="--n:3"><polygon points="68.4576,27.8 74,31 74,37.4 68.4576,34.2" fill="#c4c8d0"/><polygon points="74,31 79.5424,27.8 79.5424,34.2 74,37.4" fill="#7d838f"/><polygon points="74,24.6 79.5424,27.8 74,31 68.4576,27.8" fill="#ffffff"/></g><g class="lc" style="--n:4"><polygon points="67.459968,67.224 74,71 74,78.55199999999999 67.459968,74.776" fill="#22c55e"/><polygon points="74,71 80.540032,67.224 80.540032,74.776 74,78.55199999999999" fill="#15803d"/><polygon points="74,63.448 80.540032,67.224 74,71 67.459968,67.224" fill="#86efac"/></g></svg>MotoVecino <span>Yucatán</span></a>
+    <nav class="nav" aria-label="Menú">
+      <a class="sec" href="/#como">Cómo funciona</a>
+      <a class="sec" href="/quiero-ser-chofer.html">Soy chofer</a>
+      <a class="sec" href="/negocio.html">Tengo un negocio</a>
+      <a class="btn verde" href="/pasajero.html">Abrir app</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+
+  <!-- HISTORIA 3D: el mototaxi recorre el municipio al bajar -->
+  <section class="historia" id="historia" aria-label="Recorrido por las funciones de MotoVecino">
+    <div class="pegado">
+      <div class="escenario" id="escenario"></div>
+      <div class="cargando" aria-hidden="true"><i></i>Armando tu municipio…</div>
+      <div class="desliza" id="desliza" aria-hidden="true"><i></i>Desliza para recorrerlo</div>
+      <ol class="puntos-hist" id="puntosHist" aria-hidden="true">
+        <li data-k="1">Muévete</li><li data-k="2">Pide</li><li data-k="3">Agenda</li><li data-k="4">Aliados</li><li data-k="5">Vende</li><li data-k="6">Conoce</li>
+      </ol>
+      <div class="paneles">
+        <article class="panel p0" data-k="0">
+          <p class="etq">Recorre tu municipio</p>
+          <h2>Así se mueve <em>MotoVecino.</em></h2>
+          <p>Baja con el dedo y acompaña al mototaxi en cada parada: así funciona la app, paso por paso.</p>
+        </article>
+        <article class="panel" data-k="1">
+          <p class="etq">Parada 1 · Muévete</p>
+          <h3>Tu mototaxi, <em>hasta tu puerta.</em></h3>
+          <p>La parada queda lejos. Por eso <b>pides desde tu casa</b> y el chofer ve en el mapa dónde estás, aunque tu calle sea difícil de encontrar. Propón tu precio y síguelo en el mapa.</p>
+          <div class="cel panel-img"><img src="/inicio/app-en-camino.webp" alt="Tu mototaxi va en camino" width="600" height="1298" loading="lazy"></div>
+          <div class="acciones"><button class="btn vidrio chico" data-tuto="viaje"><svg class="ico" style="width:18px;height:18px"><use href="#i-steps"/></svg>Cómo pedir un viaje</button></div>
+        </article>
+        <article class="panel" data-k="2">
+          <p class="etq">Parada 2 · Pide</p>
+          <h3>Pide a los <em>negocios de aquí.</em></h3>
+          <p>Los mariscos de El Paisa, la cochinita, los panuchos o la tienda de la esquina, <b>con choferes de aquí</b>.</p>
+          <div class="cel panel-img"><img src="/inicio/app-negocios.webp" alt="Lista de negocios" width="600" height="1298" loading="lazy"></div>
+          <div class="acciones"><button class="btn vidrio chico" data-tuto="pedir"><svg class="ico" style="width:18px;height:18px"><use href="#i-steps"/></svg>Cómo pedir a un negocio</button></div>
+        </article>
+        <article class="panel" data-k="3">
+          <p class="etq">Parada 3 · Agenda</p>
+          <h3>¿Sales temprano? <em>Agenda tu viaje.</em></h3>
+          <p>Déjalo listo desde antes. <b>Te avisamos cuando un chofer confirme</b>, y si te propone otro precio, tú decides.</p>
+          <div class="cel panel-img"><img src="/inicio/app-agendado.webp" alt="Viaje agendado y confirmado" width="600" height="1298" loading="lazy"></div>
+          <div class="acciones"><button class="btn vidrio chico" data-tuto="agendar"><svg class="ico" style="width:18px;height:18px"><use href="#i-play"/></svg>Ver video: cómo agendar</button></div>
+        </article>
+        <article class="panel" data-k="4">
+          <p class="etq">Parada 4 · Aliados</p>
+          <h3>Negocios <em>aliados.</em></h3>
+          <p>Mientras la gente espera su viaje, la app le muestra <b>negocios aliados de su municipio</b>, con un botón para escribirles por WhatsApp.</p>
+          <div class="cel panel-img"><img src="/inicio/app-aliado.webp" alt="Negocio aliado mientras esperas tu viaje" width="600" height="1298" loading="lazy"></div>
+          <div class="acciones"><button class="btn vidrio chico" data-tuto="aliados"><svg class="ico" style="width:18px;height:18px"><use href="#i-steps"/></svg>Qué es un negocio aliado</button></div>
+        </article>
+        <article class="panel" data-k="5">
+          <p class="etq">Parada 5 · Vende</p>
+          <h3>Tu negocio <em>vende más.</em></h3>
+          <p>Recibes pedidos en tu celular. <b>Tú decides:</b> lo entregas tú o pides un chofer de MotoVecino. Domicilio para negocios que suma.</p>
+          <div class="cel panel-img"><img src="/inicio/app-panel-negocio.webp" alt="Panel de pedidos del negocio" width="600" height="1298" loading="lazy"></div>
+          <div class="acciones"><button class="btn vidrio chico" data-tuto="negocio"><svg class="ico" style="width:18px;height:18px"><use href="#i-play"/></svg>Ver video: registra tu negocio</button></div>
+        </article>
+        <article class="panel" data-k="6">
+          <p class="etq">Parada 6 · Conoce</p>
+          <h3>Descubre lo bello <em>de Yucatán.</em></h3>
+          <p>Zonas mayas, cenotes, grutas y haciendas: mira sus <b>fotos, su historia y qué hay en cada lugar</b>. Empezamos por Ticul; pronto, más municipios de Yucatán.</p>
+          <div class="cel panel-img"><img src="/inicio/app-conoce-uxmal.webp" alt="Conoce Ticul mostrando Uxmal" width="600" height="1298" loading="lazy"></div>
+          <div class="acciones"><a class="btn vidrio chico" href="/#conoce"><svg class="ico" style="width:18px;height:18px"><use href="#i-piramide"/></svg>Ver los lugares</a></div>
+        </article>
+        <article class="panel p6" data-k="7">
+          <p class="etq">Todo en una sola app</p>
+          <h2>Muévete, pide <em>y vende.</em></h2>
+          <p>Con choferes de aquí y los negocios de tu municipio. Cuando pides por MotoVecino, <b>el dinero se queda en casa</b>.</p>
+          <div class="acciones"><a class="btn verde chico" href="/pasajero.html">Abrir MotoVecino</a><a class="btn vidrio chico" href="/#como">Ver tutoriales</a></div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <div>
+      <p class="koox">De vecino a vecino. <em>¡Ko'ox!</em></p>
+      <p class="pie-sub">MotoVecino. Hecha en Yucatán, para la gente de Yucatán.</p>
+    </div>
+    <div class="der">
+      <nav class="pie-enl" aria-label="Enlaces">
+        <a href="/ayuda.html">Ayuda</a>
+        <a href="/aviso-privacidad.html">Aviso de privacidad</a>
+        <a href="/aviso-legal.html">Aviso legal</a>
+      </nav>
+      <p class="legal">MotoVecino es operado por ENZO SANCHEZ CARRILLO.<br>Tecnología de <b>Lealtad Digital</b></p>
+    </div>
+  </div>
+</footer>
+
+<dialog class="tuto-dlg" id="tutoDlg" aria-labelledby="tutoTitulo">
+  <button class="cerrar" id="tutoCerrar" aria-label="Cerrar"><svg class="ico" style="width:20px;height:20px"><use href="#i-x"/></svg></button>
+  <div class="dlg-in">
+    <div class="iab" id="tutoIab" hidden></div>
+    <div class="dlg-media" id="tutoMedia"></div>
+    <div class="dlg-txt">
+      <h3 id="tutoTitulo"></h3>
+      <p class="sub" id="tutoSub"></p>
+      <ol class="dlg-pasos" id="tutoPasos"></ol>
+      <p class="dlg-nota" id="tutoNota" hidden></p>
+      <div class="acciones" id="tutoAcc"></div>
+    </div>
+  </div>
+</dialog>
+
+<script>
+(function(){
+  // Barra superior
+  var barra=document.getElementById('barra');
+  var tema=document.querySelector('meta[name="theme-color"]');
+  function onScroll(){var f=true;barra.classList.toggle('fija',f);tema.content=f?'#0a0c10':'#eceeee'}
+  onScroll();window.addEventListener('scroll',onScroll,{passive:true});
+
+  // Aparecer al bajar
+  var els=document.querySelectorAll('.rev');
+  if('IntersectionObserver' in window){
+    var io=new IntersectionObserver(function(ent){ent.forEach(function(e){if(e.isIntersecting){e.target.classList.add('ve');io.unobserve(e.target)}})},{rootMargin:'0px 0px -8% 0px',threshold:.12});
+    els.forEach(function(e){io.observe(e)});
+  } else els.forEach(function(e){e.classList.add('ve')});
+
+  // ===== Tutoriales =====
+  var WA='https://wa.me/529979739422';
+  var T={
+    android:{t:'Instalar en Android',s:'Bájala de Google Play, como cualquier app.',icono:'i-android',pasos:['Toca el botón verde <b>Descargar en Google Play</b>.','Se abre MotoVecino en la Play Store. Toca <b>Instalar</b>.','Ábrela y regístrate con tu nombre y tu teléfono.'],nota:'¿Se te complica la Play Store? También puedes instalarla directo desde aquí con «Instalar sin Play Store».',acc:[['Descargar en Google Play','https://play.google.com/store/apps/details?id=com.motovecino.app',1],['Instalar sin Play Store','#instalar',0],['Usarla sin instalar','/pasajero.html',0]]},
+    iphone:{t:'Instalar en iPhone',s:'En iPhone se instala desde Safari.',video:'/inicio/videos/iphone.mp4',poster:'/inicio/videos/iphone.jpg',pasos:['Abre <b>Safari</b> y entra a <b>www.motovecinoapp.com</b>.','Toca <b>Abrir MotoVecino</b> para entrar a la app.','Ya dentro de la app, toca <b>Compartir</b> (el cuadrito con la flecha, abajo).','Toca <b>Agregar a pantalla de inicio</b>. Baja un poquito en el menú si no lo ves.','Toca <b>Agregar</b>. ¡Listo! Ya la tienes como cualquier app.'],acc:[['Abrir MotoVecino','/pasajero.html',1]]},
+    viaje:{t:'Pedir un viaje',s:'Mototaxi, motocarro o taxi, desde tu puerta.',video:'/inicio/videos/viaje.mp4',poster:'/inicio/videos/viaje.jpg',pasos:['Abre MotoVecino y entra con <b>tu nombre y tu teléfono</b>.','<b>Partida:</b> mueve el mapa hasta tu puerta y toca <b>Confirmar punto de encuentro</b>.','<b>Destino:</b> marca a dónde vas.','<b>Tu viaje:</b> elige mototaxi o taxi y <b>propón tu precio</b>. El chofer lo acepta o te propone otro.','Sigue en el mapa por dónde viene tu chofer.'],acc:[['Pedir un viaje','/pasajero.html',1]]},
+    agendar:{t:'Agendar un viaje',s:'Deja tu viaje listo para más tarde.',video:'/inicio/videos/agendar.mp4',poster:'/inicio/videos/agendar.jpg',pasos:['Marca tu partida y tu destino, como en un viaje normal.','Toca <b>Agendar para más tarde</b> y elige el día y la hora (con al menos 40 minutos de anticipación).','Te avisamos cuando un chofer confirme. Si te propone otro precio, <b>tú lo aceptas o lo rechazas</b>.','Tus viajes quedan en <b>Mis viajes agendados</b>.'],nota:'Por ahora, agendar es solo para pasaje.',acc:[['Agendar mi viaje','/pasajero.html',1]]},
+    pedir:{t:'Pedir a un negocio',s:'Los negocios de tu municipio, con choferes de aquí.',video:'/inicio/videos/pedir.mp4',poster:'/inicio/videos/pedir.jpg',pasos:['Abre MotoVecino y toca <b>Negocios</b>.','Elige el negocio y tus productos. ¿No ves lo que buscas? Haz un <b>pedido especial</b>.','Confirma tu pedido y cómo vas a pagar.','El negocio lo prepara y lo entrega, o pide un chofer de MotoVecino. Síguelo en <b>Mis pedidos</b>.'],acc:[['Ver negocios','/pasajero.html',1]]},
+    chofer:{t:'Darme de alta como chofer',s:'Para mototaxi, motocarro o taxi con placa.',video:'/inicio/videos/chofer.mp4',poster:'/inicio/videos/chofer.jpg',pasos:['Entra a <b>www.motovecinoapp.com/quiero-ser-chofer.html</b>.','Llena tus datos: nombre, WhatsApp, municipio y tu vehículo.','Toma <b>una selfie</b> y <b>una foto con tu unidad</b> donde se vea la placa.','Agrega un contacto de emergencia, acepta los avisos y <b>firma con el dedo</b>.','Confirma con el código que te llega por WhatsApp. Te escribimos para completar tu alta y darte tu PIN.'],acc:[['Quiero ser chofer','/quiero-ser-chofer.html',1]]},
+    negocio:{t:'Registrar mi negocio',s:'Te registras tú mismo, desde tu celular.',video:'/inicio/videos/negocio.mp4',poster:'/inicio/videos/negocio.jpg',pasos:['Entra a MotoVecino y toca <b>Registrar mi negocio</b>.','Llena tu solicitud con los datos de tu negocio.','Revisamos tu solicitud y <b>te avisamos ahí mismo</b>.','Sube tu logo, tus fotos y tu menú, y empieza a recibir pedidos.'],nota:'Los primeros negocios de cada municipio son negocios fundadores.',acc:[['Sumar mi negocio','/negocio.html',1]]},
+    aliados:{t:'Negocios aliados',s:'Tu negocio, a la vista mientras la gente espera su viaje.',img:'/inicio/app-aliado.webp',pasos:['Mientras alguien busca o espera su chofer, la app le muestra <b>un negocio aliado</b> de su municipio.','Con un toque le puede <b>escribir por WhatsApp</b>.','Los negocios aliados salen <b>parejo, por turnos</b>.'],acc:[['Quiero ser negocio aliado',WA,1]]}
+  };
+  var dlg=document.getElementById('tutoDlg'),media=document.getElementById('tutoMedia');
+  // Navegador interno de Facebook/Instagram/etc.: ahí no está la cuenta de Google de la persona,
+  // así que el grupo de prueba dice "No tienes permiso". En Android lo mandamos a Chrome.
+  var UA=navigator.userAgent||'', ANDROID=/Android/i.test(UA);
+  var IAB=/FBAN|FBAV|FB_IAB|FBIOS|Instagram|; wv\)/i.test(UA);
+  var IAB_APP=/Instagram/i.test(UA)?'Instagram':/FBAN|FBAV|FB_IAB|FBIOS/i.test(UA)?'Facebook':'esta app';
+  // Abre la app Play Store directo; si no se puede, cae a la página web de Play.
+  var PLAY_INTENT='intent://details?id=com.motovecino.app#Intent;scheme=market;package=com.android.vending;S.browser_fallback_url='+encodeURIComponent('https://play.google.com/store/apps/details?id=com.motovecino.app')+';end';
+  function enChrome(url){return 'intent://'+url.replace(/^https?:\/\//,'')+'#Intent;scheme='+(url.indexOf('http:')===0?'http':'https')+';package=com.android.chrome;S.browser_fallback_url='+encodeURIComponent(url)+';end';}
+  function abrir(id){
+    var d=T[id]; if(!d||!dlg.showModal) return;
+    dlg.dataset.guia=id;
+    document.getElementById('tutoTitulo').textContent=d.t;
+    document.getElementById('tutoSub').textContent=d.s;
+    document.getElementById('tutoPasos').innerHTML=d.pasos.map(function(p){return '<li><span>'+p+'</span></li>'}).join('');
+    var n=document.getElementById('tutoNota'); n.hidden=!d.nota; n.textContent=d.nota||'';
+    var iab=document.getElementById('tutoIab'); iab.hidden=!(id==='tester'&&IAB);
+    if(!iab.hidden){
+      iab.innerHTML=ANDROID
+        ? '<b>Estás dentro de '+IAB_APP+'.</b> Aquí no está tu cuenta de Google y el grupo te dirá «No tienes permiso». Primero ábrela en Chrome:<a class="btn verde" href="'+enChrome(location.origin+'/?probar=1')+'">Abrir en Chrome</a><small>¿No se abrió? Toca los tres puntitos ⋮ de arriba a la derecha y elige «Abrir en navegador externo» o «Abrir en Chrome».</small>'
+        : '<b>Estás dentro de '+IAB_APP+'.</b> Aquí no está tu cuenta de Google. Toca los tres puntitos de arriba y elige «Abrir en navegador externo». <small>Recuerda: la prueba es solo para celulares Android.</small>';
+      if(ANDROID) [].forEach.call(document.querySelectorAll('#tutoPasos a.lnk'),function(a){a.href=enChrome(a.href);a.removeAttribute('target');});
+    }
+    document.getElementById('tutoAcc').innerHTML=d.acc.map(function(a){var ext=a[1].indexOf('http')===0;return '<a class="btn '+(a[2]?'verde':'vidrio')+'" href="'+a[1]+'"'+(ext?' rel="noopener"':'')+'>'+a[0]+'</a>'}).join('');
+    if(d.galeria){
+      media.innerHTML='<div class="gal-w"><div class="gal">'+d.galeria.map(function(g,i){return '<a href="'+g+'" target="_blank" rel="noopener"><img src="'+g+'" alt="Paso '+(i+1)+' de '+d.galeria.length+'" width="864" height="1080"'+(i?' loading="lazy"':'')+'></a>'}).join('')+'</div><div class="gal-nav"><button type="button" aria-label="Anterior">‹</button><span>Desliza · <b>1</b> de '+d.galeria.length+'</span><button type="button" aria-label="Siguiente">›</button></div></div>';
+      var gal=media.querySelector('.gal'),bs=media.querySelectorAll('.gal-nav button'),num=media.querySelector('.gal-nav b');
+      var act=function(){var i=Math.round(gal.scrollLeft/(gal.clientWidth+10));num.textContent=i+1;bs[0].disabled=i<=0;bs[1].disabled=i>=d.galeria.length-1;};
+      bs[0].onclick=function(){gal.scrollBy({left:-(gal.clientWidth+10),behavior:'smooth'})};
+      bs[1].onclick=function(){gal.scrollBy({left:gal.clientWidth+10,behavior:'smooth'})};
+      gal.addEventListener('scroll',act,{passive:true}); act();
+    }
+    else if(d.video) media.innerHTML='<video src="'+d.video+'" poster="'+d.poster+'" controls playsinline preload="none"></video>';
+    else if(d.img) media.innerHTML='<div class="cel"><img src="'+d.img+'" alt="" width="600" height="1298"></div>';
+    else media.innerHTML='<div class="simbolo"><svg class="ico"><use href="#'+d.icono+'"/></svg></div>';
+    dlg.showModal();
+    var v=media.querySelector('video'); if(v){var pr=v.play(); if(pr&&pr.catch) pr.catch(function(){});}
+  }
+  function cerrar(){var v=media.querySelector('video'); if(v) v.pause(); dlg.close();}
+  // Botón «Instalar MotoVecino» (28-nov-2026): en Android con Chrome sale la
+  // ventanita «¿Instalar app?» aquí mismo. Chrome avisa que se puede instalar
+  // (beforeinstallprompt) unos segundos después de abrir la página: si la
+  // persona toca antes, se espera un poco. Si no llega (ya la tiene, otro
+  // navegador...) se explica el ⋮ en la nota. Dentro de Facebook se abre Chrome
+  // una sola vez (?instalar=1); si ya se intentó, solo se explica cómo.
+  var instalar=null, esperando=false;
+  window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();instalar=e;});
+  function notaInstalar(txt){if(dlg.dataset.guia!=='android'||!dlg.open) return; var n=document.getElementById('tutoNota');n.hidden=false;n.textContent=txt;}
+  var NO_SALE='Tu celular no mostró la ventanita. Toca los tres puntitos ⋮ de arriba a la derecha y elige «Instalar app» o «Agregar a pantalla de inicio». Si ya la tienes, ábrela desde tu pantalla.';
+  var EN_IAB='Aquí dentro de '+IAB_APP+' no se puede instalar. Toca los tres puntitos ⋮ de arriba y elige «Abrir en Chrome» o «Abrir en el navegador», y ahí toca otra vez Instalar MotoVecino.';
+  var EN_IPHONE='En iPhone se instala desde Safari: toca Compartir (el cuadrito con la flecha) y luego «Agregar a pantalla de inicio».'+(IAB?' Si estás dentro de '+IAB_APP+', primero toca ⋯ y elige «Abrir en Safari».':'');
+  var LISTO='¡Listo! MotoVecino ya está en tu pantalla de inicio. Ábrela desde ahí.';
+  window.addEventListener('appinstalled',function(){notaInstalar(LISTO);});
+  function pedirInstalar(){var pr=instalar; instalar=null; pr.prompt(); pr.userChoice.then(function(c){notaInstalar(c&&c.outcome==='accepted'?LISTO:NO_SALE);}).catch(function(){notaInstalar(NO_SALE);});}
+  document.getElementById('tutoAcc').addEventListener('click',function(e){
+    var a=e.target.closest('a[href="#instalar"]'); if(!a) return;
+    e.preventDefault();
+    if(!ANDROID&&/iPhone|iPad|iPod/i.test(UA)){notaInstalar(EN_IPHONE);return;}
+    if(IAB&&ANDROID){
+      if(/[?&]instalar(=|&|$)/.test(location.search)){notaInstalar(EN_IAB);return;}
+      location.href=enChrome(location.origin+'/?instalar=1');return;
+    }
+    if(instalar) return pedirInstalar();
+    if(esperando) return;
+    esperando=true; var txt=a.textContent; a.textContent='Preparando…'; var t0=Date.now();
+    (function revisar(){
+      if(instalar){esperando=false;a.textContent=txt;return pedirInstalar();}
+      if(Date.now()-t0>4000){esperando=false;a.textContent=txt;return notaInstalar(NO_SALE);}
+      setTimeout(revisar,250);
+    })();
+  });
+  document.addEventListener('click',function(e){var b=e.target.closest('[data-tuto]'); if(b){e.preventDefault(); abrir(b.getAttribute('data-tuto'));}});
+  document.getElementById('tutoCerrar').addEventListener('click',cerrar);
+  // Dentro de Facebook/Instagram en Android, la página web de Play se abriría ahí
+  // adentro, sin la cuenta de Google: mejor la app Play Store.
+  if(IAB&&ANDROID){
+    document.addEventListener('click',function(e){
+      var a=e.target.closest('a[href*="play.google.com/store/apps/details"]'); if(!a) return;
+      e.preventDefault(); location.href=PLAY_INTENT;
+    },true);
+  }
+  if(location.hash==='#probar'||/[?&]probar(=|&|$)/.test(location.search)) setTimeout(function(){abrir('android')},400);
+  else if(/[?&]instalar(=|&|$)/.test(location.search)) setTimeout(function(){abrir('android')},400);
+  dlg.addEventListener('click',function(e){if(e.target!==dlg) return; var r=dlg.getBoundingClientRect(); if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom) cerrar();});
+  dlg.addEventListener('close',function(){var v=media.querySelector('video'); if(v) v.pause();});
+
+  // ===== Historia 3D =====
+  var hist=document.getElementById('historia'),esc=document.getElementById('escenario');
+  var paneles=[].slice.call(hist.querySelectorAll('.panel')),puntos=[].slice.call(document.querySelectorAll('#puntosHist li')),desliza=document.getElementById('desliza');
+  function sin3d(){hist.classList.add('sin3d');}
+  var ahorro=(navigator.connection&&navigator.connection.saveData)||(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches);
+  if(ahorro||!('IntersectionObserver' in window)){sin3d();return;}
+  function getP(){
+    if(hist.classList.contains('sin3d')) return 0;
+    var r=hist.getBoundingClientRect(),total=hist.offsetHeight-window.innerHeight;
+    return Math.max(0,Math.min(1,-r.top/total))*7;
+  }
+  var actual=-1;
+  function marcar(){
+    if(hist.classList.contains('sin3d')) return;
+    var P=getP(),k=Math.round(P),cerca=Math.abs(P-k)<0.4;
+    var nuevo=cerca?k:-1;
+    if(nuevo!==actual){actual=nuevo;paneles.forEach(function(p){p.classList.toggle('ve',+p.dataset.k===nuevo)});}
+    puntos.forEach(function(li){li.classList.toggle('ve',Math.abs(P-li.dataset.k)<0.5)});
+    desliza.classList.toggle('fuera',P>0.3);
+  }
+  window.addEventListener('scroll',marcar,{passive:true});window.addEventListener('resize',marcar);marcar();
+  var cargado=false;
+  new IntersectionObserver(function(e,o){
+    if(!e[0].isIntersecting||cargado) return; cargado=true; o.disconnect();
+    import('/inicio/maqueta.js').then(function(m){
+      var ok=m.iniciar(esc,getP);
+      if(!ok){sin3d();return;}
+      requestAnimationFrame(function(){esc.classList.add('listo')});
+    }).catch(function(err){console.warn('3D no disponible',err);sin3d();});
+  },{rootMargin:'250px 0px'}).observe(hist);
+})();
+</script>
+</body>
+</html>

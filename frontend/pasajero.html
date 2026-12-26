@@ -3537,7 +3537,8 @@ function goFood() {
 // municipio: frontend/turismo/<ciudad>.json. Si el municipio no tiene archivo,
 // la sección no aparece. No es guía de turistas: solo muestra el lugar y
 // "Llévame aquí" lo pone como destino del viaje. Lejos de la zona del mototaxi
-// (motoKm) el viaje se cambia a taxi.
+// (motoKm) el viaje se cambia a taxi. Con "soloVer": true (municipio donde aún no
+// hay choferes suficientes) solo se muestran los lugares, sin "Llévame aquí".
 var tourData = null; // var: setPickStep la lee y puede correr antes de llegar aquí
 var tourCity = null;
 var tourFilter = "todos";
@@ -3546,7 +3547,7 @@ function checkTourSection() {
   if (tourCity === city) return;
   tourCity = city;
   let failed = false;
-  fetch(`turismo/${encodeURIComponent(city)}.json?v=1`)
+  fetch(`turismo/${encodeURIComponent(city)}.json?v=2`)
     .then((r) => (r.ok ? r.json() : null))
     .catch(() => { failed = true; return null; })
     .then((d) => {
@@ -3557,7 +3558,7 @@ function checkTourSection() {
       document.getElementById("tourRow").style.display = tourData ? "" : "none";
       if (tourData) {
         document.getElementById("tourRowLabel").textContent = tourData.titulo;
-        document.getElementById("tourChipLabel").innerHTML = `${escapeHtml(tourData.titulo)}<small>Cenotes, zonas mayas, haciendas y más</small>`;
+        document.getElementById("tourChipLabel").innerHTML = `${escapeHtml(tourData.titulo)}<small>${escapeHtml(tourData.resumen || "Cenotes, zonas mayas, haciendas y más")}</small>`;
       }
       document.getElementById("tourChip").classList.toggle("show", !!tourData && pickStep === "pickup");
     });
@@ -3584,7 +3585,7 @@ function tourCardHtml(l) {
   const km = tourKm(l);
   const far = km != null && km > (tourData.motoKm || 6);
   const dist = km == null ? "" : km < 1.5 ? "En el centro" : `A unos ${Math.round(km)} km`;
-  const veh = km == null ? "" : far ? "En taxi" : "Mototaxi o taxi";
+  const veh = km == null || tourData.soloVer ? "" : far ? "En taxi" : "Mototaxi o taxi";
   const credit = l.foto && tourData.creditos && tourData.creditos[l.foto];
   return `<div class="tour-card" data-cat="${escapeHtml(l.cat || "")}">
     <div class="tour-ph">${l.foto ? tourPhotoHtml(l.foto) : `<div class="tour-nophoto"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20h18"/><path d="M5 20v-4h14v4"/><path d="M7 16v-4h10v4"/><path d="M9 12V8h6v4"/></svg>Foto muy pronto</div>`}${cat ? `<span class="tour-tag">${escapeHtml(cat.label)}</span>` : ""}</div>
@@ -3592,8 +3593,8 @@ function tourCardHtml(l) {
       <h3>${escapeHtml(l.n)}</h3>
       <div class="tour-where"><span>${escapeHtml(l.donde || "")}</span>${dist ? `<span>${dist}</span>` : ""}${veh ? `<span class="tw-veh">${veh}</span>` : ""}</div>
       <p>${escapeHtml(l.d || "")}</p>
-      ${km != null && km > (tourData.regresoKm || 12) ? `<div class="tour-back-note">Queda lejos: para el regreso, acuerda con tu chofer que te espere o que pase por ti a una hora.</div>` : ""}
-      ${l.p ? `<button class="btn tour-go" data-go="${escapeHtml(l.id)}">Llévame aquí</button>` : ""}
+      ${!tourData.soloVer && km != null && km > (tourData.regresoKm || 12) ? `<div class="tour-back-note">Queda lejos: para el regreso, acuerda con tu chofer que te espere o que pase por ti a una hora.</div>` : ""}
+      ${l.p && !tourData.soloVer ? `<button class="btn tour-go" data-go="${escapeHtml(l.id)}">Llévame aquí</button>` : ""}
       ${credit ? `<div class="tour-credit">Foto: ${escapeHtml(credit.autor)} · <a href="${escapeHtml(credit.fuente)}" target="_blank" rel="noopener">${escapeHtml(credit.licencia)}</a></div>` : ""}
     </div>
   </div>`;
@@ -3607,10 +3608,10 @@ function renderTour() {
   document.getElementById("tourBody").innerHTML = `
     <div class="tour-hero">${tourHeroHtml(d.portada)}<div class="tour-hero-txt"><b>${escapeHtml(d.titulo)}</b><span>${escapeHtml(d.lema || "")}</span></div></div>
     <div class="tour-road"></div>
-    <p class="tour-intro">Lugares que vale la pena visitar. Toca <b>«Llévame aquí»</b> y te llevamos.</p>
+    <p class="tour-intro">Lugares que vale la pena visitar.${d.soloVer ? "" : " Toca <b>«Llévame aquí»</b> y te llevamos."}</p>
     <div class="tour-filter">${cats.map((c) => `<button type="button" class="${c.id === tourFilter ? "on" : ""}" data-f="${escapeHtml(c.id)}">${escapeHtml(c.label)}</button>`).join("")}</div>
     ${d.lugares.map(tourCardHtml).join("")}
-    <div class="tour-foot">MotoVecino solo te lleva: no somos guía de turistas ni vendemos entradas. Horarios y costos pregúntalos en cada lugar.<br>¿Falta un lugar o tienes una buena foto? Escríbenos en <b>Ayuda</b>.</div>`;
+    <div class="tour-foot">${d.soloVer ? "No" : "MotoVecino solo te lleva: no"} somos guía de turistas ni vendemos entradas. Horarios y costos pregúntalos en cada lugar.<br>¿Falta un lugar o tienes una buena foto? Escríbenos en <b>Ayuda</b>.</div>`;
   applyTourFilter();
 }
 

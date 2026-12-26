@@ -1,0 +1,77 @@
+{
+  "city": "oxkutzcab",
+  "titulo": "Conoce Oxkutzcab",
+  "lema": "La huerta de Yucatán",
+  "resumen": "Grutas, iglesias, mercado y más",
+  "soloVer": true,
+  "portada": ["loltun", "oxkutzcab-iglesia", "oxkutzcab-ermita"],
+  "centro": [20.3028, -89.418],
+  "motoKm": 7,
+  "regresoKm": 12,
+  "categorias": [
+    { "id": "centro", "label": "En Oxkutzcab" },
+    { "id": "agua", "label": "Grutas" },
+    { "id": "historia", "label": "Iglesias y haciendas" }
+  ],
+  "lugares": [
+    {
+      "id": "loltun",
+      "n": "Grutas de Loltún",
+      "cat": "agua",
+      "donde": "Oxkutzcab",
+      "p": [20.25307, -89.45624],
+      "d": "Grutas enormes donde vivieron los antiguos mayas: hay pinturas, manos y figuras en la roca. Pregunta en la entrada cómo es la visita.",
+      "foto": "loltun"
+    },
+    {
+      "id": "iglesia",
+      "n": "Iglesia de San Francisco de Asís",
+      "cat": "historia",
+      "donde": "Frente al mercado",
+      "p": [20.303269, -89.418556],
+      "d": "Iglesia y antiguo convento franciscano, con su fachada amarilla y sus dos campanarios. Es parte de la Ruta de los Conventos.",
+      "foto": "oxkutzcab-iglesia"
+    },
+    {
+      "id": "mercado",
+      "n": "Mercado municipal",
+      "cat": "centro",
+      "donde": "Oxkutzcab",
+      "p": [20.303556, -89.419049],
+      "d": "Naranjas, limones, mandarinas y más fruta de la región. Por algo a Oxkutzcab le dicen la huerta de Yucatán.",
+      "foto": "oxkutzcab-mercado"
+    },
+    {
+      "id": "ermita",
+      "n": "La Ermita",
+      "cat": "historia",
+      "donde": "Oxkutzcab",
+      "p": [20.296761, -89.423347],
+      "d": "Capilla en lo alto, al final de una calzada de piedra.",
+      "foto": "oxkutzcab-ermita"
+    },
+    {
+      "id": "tabi",
+      "n": "Ex Hacienda Tabi",
+      "cat": "historia",
+      "donde": "Entre Ticul y Oxkutzcab",
+      "p": [20.27257, -89.5122],
+      "d": "La casa principal de una antigua hacienda, con sus arcos y corredores en medio del monte.",
+      "foto": "tabi"
+    }
+  ],
+  "creditos": {
+    "loltun": { "autor": "Jimelovski Platano Macho", "licencia": "CC BY-SA 2.0", "fuente": "https://commons.wikimedia.org/wiki/File:Inframundo_-_Loltun.jpg" },
+    "tabi": { "autor": "Sharon Hahn Darlin", "licencia": "CC BY 2.0", "fuente": "https://commons.wikimedia.org/wiki/File:Hacienda_Tabi,_Yucatan,_Mexico_Abril_2021_-_03.jpg" },
+    "oxkutzcab-iglesia": { "autor": "Sharon Hahn Darlin", "licencia": "CC BY 2.0", "fuente": "https://commons.wikimedia.org/wiki/File:Iglesia_San_Francisco_De_Asis_and_auto_rickshaw,_Oxkutzcab,_Yucatan,_Mexico.jpg" },
+    "oxkutzcab-mercado": { "autor": "Sharon Hahn Darlin", "licencia": "CC BY 2.0", "fuente": "https://commons.wikimedia.org/wiki/File:Mercado_Municipal,_Oxkutzcab,_Yucatan,_Mexico_Abril_2021.jpg" },
+    "oxkutzcab-ermita": { "autor": "ByJaniii", "licencia": "CC0", "fuente": "https://commons.wikimedia.org/wiki/File:ERMITA_DE_OXKUTZCAB,_YUCAT%C3%81N_IMG5.jpg" }
+  },
+  "web": {
+    "nombre": "Oxkutzcab",
+    "frase": "La huerta de Yucatán: naranjas, grutas e iglesias antiguas.",
+    "foto": "oxkutzcab-iglesia",
+    "pos": "50% 24%",
+    "lugares": ["loltun", "mercado", "ermita", "tabi", "iglesia"]
+  }
+}

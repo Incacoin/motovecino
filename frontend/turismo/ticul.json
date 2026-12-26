@@ -14,6 +14,15 @@
   ],
   "lugares": [
     {
+      "id": "iglesia",
+      "n": "Iglesia de San Antonio de Padua",
+      "cat": "ticul",
+      "donde": "Ticul",
+      "p": [20.396784, -89.534553],
+      "d": "La iglesia grande de Ticul, con sus muros rojizos y sus campanarios, junto al antiguo convento.",
+      "foto": "ticul-iglesia"
+    },
+    {
       "id": "uxmal",
       "n": "Uxmal",
       "cat": "maya",
@@ -147,6 +156,14 @@
     "mucuyche": { "autor": "Philip N. Cohen", "licencia": "CC BY-SA 2.0", "fuente": "https://commons.wikimedia.org/wiki/File:Cenote_Hacienda_Mucuych%C3%A9,_Yucat%C3%A1n_2024.jpg" },
     "tabi": { "autor": "Sharon Hahn Darlin", "licencia": "CC BY 2.0", "fuente": "https://commons.wikimedia.org/wiki/File:Hacienda_Tabi,_Yucatan,_Mexico_Abril_2021_-_03.jpg" },
     "mani": { "autor": "Dwalann", "licencia": "CC BY-SA 4.0", "fuente": "https://commons.wikimedia.org/wiki/File:Convento_de_Man%C3%AD_1.jpg" },
-    "kankirixche": { "autor": "Elizabeth K. Joseph", "licencia": "CC BY 2.0", "fuente": "https://commons.wikimedia.org/wiki/File:Cenote_Kankirixch%C3%A9_(8727761794).jpg" }
+    "kankirixche": { "autor": "Elizabeth K. Joseph", "licencia": "CC BY 2.0", "fuente": "https://commons.wikimedia.org/wiki/File:Cenote_Kankirixch%C3%A9_(8727761794).jpg" },
+    "ticul-iglesia": { "autor": "Inri", "licencia": "CC0", "fuente": "https://commons.wikimedia.org/wiki/File:Ticul,_Yucat%C3%A1n_(05).jpg" }
+  },
+  "web": {
+    "nombre": "Ticul",
+    "frase": "Tierra de alfareros, entre zonas mayas, cenotes y haciendas.",
+    "foto": "ticul-iglesia",
+    "pos": "62% 14%",
+    "lugares": ["uxmal", "tabi", "kankirixche", "mani", "kabah", "iglesia"]
   }
 }
