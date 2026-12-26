@@ -2980,6 +2980,7 @@ function toggleAvailable() {
   if (available) {
     primeAudio();
     requestWakeLock();
+    renderRideList(); // quita «Estás desconectado»
   } else {
     pendingRides = {};
     syncPendingMarkers();
