@@ -910,7 +910,9 @@ function setDriverTheme(pref) {
      grande, quién y cuánto ganas, el semáforo y los dos botones. */
   #mapTop, #reqStrip, #rideList .req-feat, #rideList .req-mini, #rideList .req-others, #rideList .empty { font-family: "Hanken Grotesk", Inter, sans-serif; }
   #mapWrap { isolation: isolate; z-index: 0; } /* el panel siempre queda encima del mapa */
-  #mapTop { position: absolute; top: calc(12px + var(--sat, env(safe-area-inset-top, 0px))); left: 12px; right: 12px; z-index: 600; display: flex; align-items: center; justify-content: space-between; gap: 8px; pointer-events: none; }
+  /* Con el aviso naranja «sin ubicación» arriba, los botones bajan para que no los tape. */
+  #locationBanner[style*="flex"] ~ #app { --ban: 58px; }
+  #mapTop { position: absolute; top: calc(12px + var(--ban, 0px) + var(--sat, env(safe-area-inset-top, 0px))); left: 12px; right: 12px; z-index: 600; display: flex; align-items: center; justify-content: space-between; gap: 8px; pointer-events: none; }
   #mapTop > * { pointer-events: auto; flex: none; height: 48px; box-sizing: border-box; margin: 0; border: 0; background: #fff; color: #111; font: inherit; cursor: pointer; box-shadow: 0 4px 16px rgba(0,0,0,.18); }
   html[data-theme="dark"] #mapTop > * { background: #101214; color: #fff; box-shadow: 0 4px 16px rgba(0,0,0,.5); }
   #availPill { display: flex; align-items: center; gap: 9px; padding: 0 16px; border-radius: 24px; font-size: 15.5px; font-weight: 700; white-space: nowrap; }
@@ -921,15 +923,17 @@ function setDriverTheme(pref) {
   #availPill .av-viaje, #availPill.en-viaje #statusText { display: none; }
   #availPill.en-viaje .av-viaje { display: inline; }
   #mapTop #earnPill { position: static; transform: none; flex: 0 1 auto; min-width: 0; padding: 0 16px; border-radius: 24px; flex-direction: column; align-items: stretch; justify-content: center; gap: 4px; backdrop-filter: none; -webkit-backdrop-filter: none; }
-  #mapTop #earnPill .row { white-space: nowrap; gap: 5px; }
+  #mapTop #earnPill .row { white-space: nowrap; gap: 5px; min-width: 0; }
   #mapTop #earnPill .amt { font-size: 16px; font-weight: 700; }
-  #mapTop #earnPill .lbl { font-size: 14px; font-weight: 500; color: inherit; opacity: .7; }
+  #mapTop #earnPill .lbl { font-size: 14px; font-weight: 500; color: inherit; opacity: .7; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   #mapTop #earnPill .bar { min-width: 0; height: 3px; background: rgba(127,127,127,.28); }
   @keyframes earnBump { 50% { transform: scale(1.12); } }
   #profileAvatarBtn { width: 48px; padding: 0; border-radius: 50%; display: grid; place-items: center; margin-left: auto; }
   #mapTop > #profileAvatarBtn { margin-left: auto; }
   @media (max-width: 359px) { #availPill { padding: 0 12px; font-size: 14px; } #mapTop #earnPill { padding: 0 11px; } #mapTop #earnPill .amt { font-size: 14px; } #mapTop #earnPill .lbl { font-size: 12px; } }
-  #mapWrap .leaflet-top { top: calc(66px + var(--sat, env(safe-area-inset-top, 0px))); }
+  #mapWrap .leaflet-top { top: calc(66px + var(--ban, 0px) + var(--sat, env(safe-area-inset-top, 0px))); }
+  .earn-plus { top: calc(80px + var(--ban, 0px) + var(--sat, env(safe-area-inset-top, 0px))); }
+  .toast { top: calc(84px + var(--sat, env(safe-area-inset-top, 0px))) !important; z-index: 2600 !important; } /* también se ve encima de Mi perfil */
   /* El panel va pegado abajo y se encima un poco al mapa. */
   #panel { margin: -24px 0 0 !important; border: 0 !important; border-radius: 26px 26px 0 0; background: #fff !important; backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: 0 -8px 30px rgba(0,0,0,.14) !important; padding: 10px 16px calc(14px + env(safe-area-inset-bottom, 0px)); }
   html[data-theme="dark"] #panel { background: #101214 !important; border: 0 !important; box-shadow: 0 -8px 30px rgba(0,0,0,.5) !important; }
@@ -961,7 +965,10 @@ function setDriverTheme(pref) {
   #rideList .semaf, html[data-theme] #rideList .semaf { background: none; padding: 0; margin: 12px 0 0; font-size: 15px; }
   #rideList .semaf.v { color: #15803d; } html[data-theme="dark"] #rideList .semaf.v { color: #4ade80; }
   #rideList .semaf i { box-shadow: none !important; }
-  #rideList .req-btns { margin-top: 12px; gap: 10px; }
+  /* «Aceptar» siempre a la vista, aunque la tarjeta no quepa completa. */
+  #rideList .req-btns { position: sticky; bottom: 0; z-index: 2; margin: 4px 0 -8px; padding: 8px 0; gap: 10px; background: #fff; }
+  html[data-theme="dark"] #rideList .req-btns { background: #101214; }
+  @media (max-height: 700px) { .rm { margin-bottom: 10px; } .rm .rq-street { font-size: 21px; } #rideList .req-top { padding: 8px 0; } #rideList .req-top .req-gana b { font-size: 36px; } #rideList .btn.btn-go { min-height: 54px; } #rideList .espera { margin-bottom: 8px; } }
   #rideList .btn.btn-go { min-height: 60px; border-radius: 16px; font-family: inherit; font-size: 20px; font-weight: 700; background: #15803d !important; color: #fff !important; box-shadow: none !important; }
   #rideList .semaf + .btn.btn-go, #rideList .ride-chips + .btn.btn-go { margin-top: 12px; }
   #reqStrip .btn.btn-go { background: #15803d !important; color: #fff !important; box-shadow: none !important; }
@@ -2956,6 +2963,7 @@ function hideSuspended() {
 // pregunta, porque el botón es chico y se podría tocar sin querer.
 async function tapAvailable() {
   if (currentRide) { showToast("Tienes un viaje en curso"); return; }
+  if (cooldownUntilMs && Date.now() < cooldownUntilMs) { showToast("Estás en pausa por cancelar. Espera a que termine."); return; }
   if (available) {
     if (document.querySelector(".mv-confirm")) return;
     if (!(await mvConfirm("¿Ya no quieres recibir viajes?", "Desconectarme", false, "Seguir disponible"))) return;
@@ -3838,7 +3846,15 @@ if (window.ResizeObserver) {
     if (h === alto) return;
     alto = h;
     clearTimeout(t);
-    t = setTimeout(afterSheetResize, 180);
+    t = setTimeout(() => {
+      if (!map) return;
+      // Si el chofer lo movió o lo acercó, se respeta su vista.
+      const v = pendFitView;
+      const igual = v && map.getZoom() === v.z && map.distance(map.getCenter(), v.c) < 5;
+      map.invalidateSize();
+      const r = pendRoute.id && pendingRides[pendRoute.id];
+      if (igual && r && !currentRide) fitPendingRoute(r);
+    }, 180);
   }).observe(document.getElementById("mapWrap"));
 }
 (function initSheetDrag() {
@@ -3936,13 +3952,18 @@ function clearPendingRoute() {
   pendRoute.layers = [];
   pendRoute.id = null;
 }
+// Vista en que quedó el mapa la última vez que se acomodó solo.
+let pendFitView = null;
 function fitPendingRoute(r) {
   if (!map || !r) return;
   const pts = [[r.pickup_lat, r.pickup_lng]];
   if (r.dest_lat != null) pts.push([r.dest_lat, r.dest_lng]);
   if (myPos) pts.push([myPos.lat, myPos.lng]);
-  // Arriba hay más margen: ahí flotan «$ hoy» y los botones del mapa.
-  map.fitBounds(L.latLngBounds(pts), { paddingTopLeft: [50, 110], paddingBottomRight: [50, 60], maxZoom: 17 });
+  // Arriba hay más margen: ahí flotan los botones (más abajo en iPhone o con el
+  // aviso de ubicación), y el pin se dibuja hacia arriba.
+  const arriba = document.getElementById("mapTop").getBoundingClientRect().bottom - document.getElementById("mapWrap").getBoundingClientRect().top + 48;
+  map.once("moveend", () => { pendFitView = { c: map.getCenter(), z: map.getZoom() }; });
+  map.fitBounds(L.latLngBounds(pts), { paddingTopLeft: [50, Math.max(110, Math.round(arriba))], paddingBottomRight: [50, 60], maxZoom: 17 });
 }
 async function updatePendingRoute() {
   if (!map) return;
@@ -5252,7 +5273,7 @@ function setEarnPill(total) {
   const lbl = document.getElementById("earnPillLbl");
   const bar = document.getElementById("earnPillBar");
   if (goal) {
-    lbl.textContent = todayEarned >= goal ? "¡meta cumplida!" : `de ${fmtMoney(goal)}`;
+    lbl.textContent = todayEarned >= goal ? "¡meta!" : `de ${fmtMoney(goal)}`;
     bar.style.display = "block";
     bar.firstElementChild.style.width = Math.min(100, (todayEarned / goal) * 100) + "%";
   } else {
