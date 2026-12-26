@@ -2911,7 +2911,11 @@ function watchLocation() {
         if (!followMe && currentRide && Date.now() - lastMapTouchAt > FOLLOW_RESUME_MS) followMe = true;
         if (followMe) {
           const here = L.latLng(myPos.lat, myPos.lng);
-          if (!map.getBounds().pad(-0.25).contains(here)) map.panTo(here, { animate: true });
+          // Con una solicitud en pantalla se cuida que se vea la ruta completa
+          // (centrarlo a él dejaba el destino detrás de los botones).
+          const sol = !currentRide && !mapaDelChofer && pendRoute.id && pendingRides[pendRoute.id];
+          if (sol) { if (!map.getBounds().pad(-0.08).contains(here)) fitPendingRoute(sol); }
+          else if (!map.getBounds().pad(-0.25).contains(here)) map.panTo(here, { animate: true });
         }
       }
       if (ws && ws.readyState === WebSocket.OPEN) {
