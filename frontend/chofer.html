@@ -1050,7 +1050,7 @@ function setDriverTheme(pref) {
   .en-viaje .chat-row input { font-size: 16px; min-width: 0; }
   html[data-theme] .ride-card.tv { background: none; border: 0 !important; box-shadow: none; padding: 4px 8px 0; margin: 0; }
   .tv-hd { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-size: 18px; margin-bottom: 12px; }
-  .tv-hd b { font-weight: 700; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tv-hd b { font-weight: 700; min-width: 0; overflow-wrap: anywhere; line-height: 1.2; }
   .tv-hd span { flex: none; font-weight: 700; font-variant-numeric: tabular-nums; }
   .tv-hd i { font-style: normal; }
   #eta-current:not(:empty)::after { content: " · "; }
@@ -1718,11 +1718,13 @@ function appendChatMessage(text, who) {
 // se empieza un hilo nuevo en vez de mezclar conversaciones de pasajeros distintos.
 let chatRideId = null;
 
+function prepararChat(rideId) {
+  if (chatRideId === rideId) return;
+  document.getElementById("chatMessages").innerHTML = "";
+  chatRideId = rideId;
+}
 function showChatForRide(rideId) {
-  if (chatRideId !== rideId) {
-    document.getElementById("chatMessages").innerHTML = "";
-    chatRideId = rideId;
-  }
+  prepararChat(rideId);
   document.getElementById("chatBox").style.display = "flex";
 }
 
@@ -1770,9 +1772,11 @@ function closeChat() {
 
 function showChat() {
   if (!currentRide) return;
-  showChatForRide(currentRide.id);
+  prepararChat(currentRide.id);
   closeChat();
-  setChatUnread(0);
+  // Si el pasajero ya había escrito (antes de aceptar, o mientras la app volvía a
+  // abrir), se avisa con el número en vez de esconderlo.
+  setChatUnread(document.querySelectorAll("#chatMessages .them").length);
 }
 
 function hideChat() {
@@ -2906,10 +2910,12 @@ function connectWs() {
     if (type === "nudge_wait") showToast(`Ya le avisamos. Puedes volver a avisar en ${Math.ceil(payload.inMs / 1000)} s`);
     if (type === "chat") {
       const cerrado = currentRide && currentRide.id === payload.rideId && !(chatIsOpen() && chatRideId === payload.rideId);
-      showChatForRide(payload.rideId);
+      // Con el chat cerrado se guarda el mensaje sin abrir la caja: si se abre, el
+      // panel se baja solo y esconde la calle.
+      if (cerrado) prepararChat(payload.rideId);
+      else showChatForRide(payload.rideId);
       appendChatMessage(payload.text, "them");
       if (cerrado) {
-        document.getElementById("chatBox").style.display = "none";
         setChatUnread(chatUnread + 1);
         playNotificationSound();
         showToast(`${riderFirstNameRaw(currentRide)}: ${maskPhones(String(payload.text))}`);
@@ -3011,7 +3017,7 @@ function watchLocation() {
         MVVeh.moveVeh(myMarker, myPos.lat, myPos.lng);
         // Seguir al chofer: solo se mueve el mapa cuando el motocarro se acerca
         // a la orilla, así no brinca con cada temblor del GPS.
-        if (!followMe && currentRide && Date.now() - lastMapTouchAt > FOLLOW_RESUME_MS) { followMe = true; mapaDelChofer = false; }
+        if ((!followMe || mapaDelChofer) && currentRide && Date.now() - lastMapTouchAt > FOLLOW_RESUME_MS) reacomodarMapa();
         if (followMe) {
           const here = L.latLng(myPos.lat, myPos.lng);
           // Con una solicitud en pantalla se cuida que se vea la ruta completa
@@ -3580,6 +3586,7 @@ document.addEventListener("pointerdown", (e) => {
 // --- Viaje en curso (25-dic-2026, Modelo 3): qué va a hacer y cuánto falta
 // arriba, la calle en grande, el pasajero con su chat y lo que gana, y el botón
 // principal siempre a la vista (se queda pegado abajo si la tarjeta no cabe).
+let tripStage = "";
 function tripHeadHtml(title, km) {
   return `<div class="tv-hd"><b>${title}</b>${km != null ? `<span><i id="eta-current"></i><i id="dist-current">${km}</i> km</span>` : ""}</div>`;
 }
@@ -3621,6 +3628,8 @@ function renderRideList() {
     const cancelar = `<button class="tv-can" onclick="cancelCurrentRide()">Cancelar viaje</button>`;
     const kmA = (lat, lng) => (myPos && lat != null ? haversine(myPos.lat, myPos.lng, lat, lng).toFixed(1) : "?");
     const card = (html) => { el.innerHTML = `<div class="card ride-card active tv fade-in">${html}</div>`; };
+    // Al cambiar de etapa la tarjeta empieza desde arriba: primero se lee a dónde va.
+    if (tripStage !== r.id + r.status) { tripStage = r.id + r.status; document.getElementById("panel").scrollTop = 0; }
 
     if (r.status === "aceptado") {
       card(`
@@ -4077,7 +4086,7 @@ function clearPendingRoute() {
 // true = el chofer movió, acercó o centró el mapa después del último acomodo:
 // se respeta su vista aunque la tarjeta cambie de alto.
 let mapaDelChofer = false;
-function marcarMapaDelChofer() { mapaDelChofer = true; }
+function marcarMapaDelChofer() { mapaDelChofer = true; if (currentRide) lastMapTouchAt = Date.now(); }
 function fitPendingRoute(r) {
   if (!map || !r) return;
   const pts = [[r.pickup_lat, r.pickup_lng]];
@@ -4096,6 +4105,11 @@ function tripTarget() {
 function tripKmLeft() {
   const t = tripTarget();
   return t && myPos ? haversine(myPos.lat, myPos.lng, t[0], t[1]) : Infinity;
+}
+// Cambió de etapa: el mapa vuelve a mostrar al chofer y su nuevo punto.
+function reacomodarMapa() {
+  followMe = true;
+  mapaDelChofer = false;
 }
 function fitTrip() {
   const t = tripTarget();
@@ -4797,6 +4811,7 @@ async function arriveAtPickup() {
   const arrivedData = await res.json().catch(() => ({}));
   currentRide.status = "llegue";
   currentRide.arrived_at_ms = arrivedData.arrivedAt || Date.now();
+  reacomodarMapa();
   updateRouteLine();
   renderRideList();
   return true;
@@ -4815,6 +4830,7 @@ async function startTrip() {
   const startedData = await res.json().catch(() => ({}));
   currentRide.status = "en_curso";
   currentRide.started_at_ms = startedData.startedAt || Date.now();
+  reacomodarMapa();
   updateRouteLine();
   renderRideList();
 }
