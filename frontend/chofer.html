@@ -3961,9 +3961,10 @@ function fitPendingRoute(r) {
   if (myPos) pts.push([myPos.lat, myPos.lng]);
   // Arriba hay más margen: ahí flotan los botones (más abajo en iPhone o con el
   // aviso de ubicación), y el pin se dibuja hacia arriba.
+  // Nunca más del 42 % del mapa: en pantallas chicas se alejaría demasiado.
   const arriba = document.getElementById("mapTop").getBoundingClientRect().bottom - document.getElementById("mapWrap").getBoundingClientRect().top + 48;
   map.once("moveend", () => { pendFitView = { c: map.getCenter(), z: map.getZoom() }; });
-  map.fitBounds(L.latLngBounds(pts), { paddingTopLeft: [50, Math.max(110, Math.round(arriba))], paddingBottomRight: [50, 60], maxZoom: 17 });
+  map.fitBounds(L.latLngBounds(pts), { paddingTopLeft: [50, Math.round(Math.min(Math.max(110, arriba), map.getSize().y * 0.42))], paddingBottomRight: [50, 60], maxZoom: 17 });
 }
 async function updatePendingRoute() {
   if (!map) return;
