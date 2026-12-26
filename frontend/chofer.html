@@ -1039,6 +1039,8 @@ function setDriverTheme(pref) {
   #login .pill-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
   #login .pill-row .btn-sm { white-space: nowrap; width: auto; flex: none; }
   /* ===== Viaje en curso (25-dic-2026), mismo estilo que la solicitud ===== */
+  /* Sin animación de entrada: en Chrome dejaba negras las esquinas del panel al escribir. */
+  #rideList .fade-in { animation: none; }
   #panel.en-viaje { max-height: 62vh; scroll-padding-bottom: 96px; }
   .chat-top { display: none; justify-content: space-between; align-items: center; font-size: 16px; }
   .en-viaje .chat-top { display: flex; }
