@@ -28,7 +28,7 @@
 <script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});</script>
 <script>try { sessionStorage.setItem("mv_arranque", "1"); } catch (e) {} // al pasar a la app de pasajero ya no sale la animación (arranque.js)</script>
 <link rel="stylesheet" href="style.css" />
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@200;300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&family=Inter:wght@200;300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" />
 <script>
 // Tema del chofer: "auto" (claro de 6 am a 7 pm, oscuro de noche), "light" o
 // "dark". Va en el <head> para que la app abra ya con el color correcto.
@@ -941,6 +941,56 @@ function setDriverTheme(pref) {
   .inv-gift { display: inline-flex; vertical-align: -3px; margin-right: 6px; color: #16a34a; }
   html[data-theme="dark"] .inv-gift { color: #4ade80; }
   #inviteCard .invite-btn, #riderInviteCard .invite-btn { background: linear-gradient(180deg, #4ade80, #16a34a) !important; color: #04110b !important; font-weight: 800 !important; border-radius: 16px !important; font-family: inherit !important; letter-spacing: -0.01em; }
+  /* Entrada con foto (25-dic-2026), igual que la de pasajero (pasajero.html, #form.con-foto). */
+  .entry-foto { display: contents; }
+  .entry-foto-img { display: none; }
+  /* --sat: lo que ocupa la hora y la cámara en iPhone con la app instalada (la pone el script de #login). */
+  #login.con-foto { --sat: env(safe-area-inset-top, 0px); --alto: clamp(230px, min(82vw, 100svh - 544px - var(--sat)), 360px); padding-top: 0 !important; justify-content: flex-start !important; }
+  #login.con-foto .mvx-grid, #login.con-foto .mvx-clock, #login.con-foto .entry-veh, #login.con-foto .maya-motif { display: none; }
+  #login.con-foto .entry-foto { display: block; order: -1; position: relative; align-self: stretch; margin: 0 -24px;
+    height: calc(300px + var(--sat)); height: calc(var(--alto) + var(--sat)); background: linear-gradient(#888c91, #888c91) top / 100% calc(var(--sat) + 1px) no-repeat; }
+  @supports not (height: 1svh) { #login.con-foto { --alto: 300px; } }
+  html[data-theme="dark"] #login.con-foto .entry-foto { background-image: linear-gradient(#4d5053, #4d5053); }
+  #login.con-foto .entry-foto-img { display: block; position: relative; top: var(--sat); width: 100%; height: calc(100% - var(--sat)); object-fit: cover;
+    -webkit-mask-image: linear-gradient(#000 84%, transparent); mask-image: linear-gradient(#000 84%, transparent); }
+  #login.con-foto .brand { position: absolute; top: calc(14px + var(--sat)); left: 14px; margin: 0 !important; display: flex; flex-wrap: nowrap; align-items: center; gap: 9px;
+    max-width: calc(100vw - 84px); box-sizing: border-box; padding: 5px 13px 5px 5px; border-radius: 14px; background: rgba(255,255,255,.94);
+    font-size: 16px !important; font-weight: 600 !important; letter-spacing: 0; color: #14201a; white-space: nowrap; }
+  #login.con-foto .brand .brand-icon { width: 32px !important; height: 32px !important; border-radius: 10px !important; box-shadow: none !important; flex: none; }
+  #login.con-foto .brand .brand-icon img { width: 100%; height: 100%; }
+  #login.con-foto .brand #cityLabel { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-family: inherit; font-size: 16px !important;
+    letter-spacing: 0 !important; text-transform: none; color: #3b4842; }
+  /* Con el aviso de instalar, foto más bajita para que el botón no se vaya de la pantalla. */
+  #login.con-foto:has(#installBanner[style*="flex"]) { --alto: clamp(170px, min(82vw, 100svh - 664px - var(--sat)), 360px); }
+  #login.con-foto #installBanner { position: static; width: min(340px, calc(100vw - 32px)); box-sizing: border-box; }
+  /* Aviso «La ubicación está desactivada» (va fijo arriba): la foto baja para que no tape el logo. */
+  #locationBanner[style*="flex"] ~ #login.con-foto { padding-top: calc(68px + var(--sat)) !important; --alto: clamp(210px, min(82vw, 100svh - 612px - var(--sat)), 360px); }
+  #locationBanner[style*="flex"] ~ #login.con-foto:has(#installBanner[style*="flex"]) { --alto: clamp(170px, min(82vw, 100svh - 732px - var(--sat)), 360px); }
+  #locationBanner[style*="flex"] ~ #login.con-foto .entry-foto { height: var(--alto); background: none; }
+  #locationBanner[style*="flex"] ~ #login.con-foto .entry-foto-img { top: 0; height: 100%; }
+  #locationBanner[style*="flex"] ~ #login.con-foto .brand { top: 14px; }
+  #login.con-foto > .credit { margin-top: auto; }
+  html[data-theme="dark"] #login.con-foto .entry-foto-img { filter: brightness(.6) contrast(1.08); }
+  html[data-theme="dark"] #login.con-foto .brand { background: rgba(6,10,22,.86); color: #fff; }
+  html[data-theme="dark"] #login.con-foto .brand #cityLabel { color: #cbd5e1 !important; }
+  @media (min-width: 700px) {
+    #login.con-foto .entry-foto { align-self: center; width: 680px; margin: 20px 0 0; background: none !important; }
+    #login.con-foto .entry-foto-img { width: auto; max-width: 100%; margin: 0 auto; -webkit-mask-image: linear-gradient(#000 84%, transparent), linear-gradient(90deg, transparent, #000 20%, #000 80%, transparent); -webkit-mask-composite: source-in; mask-image: linear-gradient(#000 84%, transparent), linear-gradient(90deg, transparent, #000 20%, #000 80%, transparent); mask-composite: intersect; }
+    #login.con-foto .brand { top: 0; }
+  }
+  /* Letras: las mismas de la entrada de pasajero. */
+  #login, #login button, #login input { font-family: 'Hanken Grotesk', Inter, -apple-system, 'Segoe UI', Roboto, sans-serif; }
+  #login .entry-title { font-weight: 600; font-size: min(28px, 6.8vw); letter-spacing: -0.03em; line-height: 1.1; text-align: center; }
+  #login .entry-sub { font-family: inherit; font-size: 15.5px; font-weight: 500; line-height: 1.35; letter-spacing: 0; text-transform: none; margin-top: -8px; max-width: 320px; text-align: center; }
+  #login .entry-card input { font-weight: 500; }
+  #login .entry-card input::placeholder { font-family: inherit; font-size: 17px; font-weight: 400; letter-spacing: 0; text-transform: none; color: #66706b; opacity: 1; }
+  html[data-theme="dark"] #login .entry-card input::placeholder { color: #a3adbd; }
+  /* De noche también: solo el botón principal va relleno. */
+  html[data-theme="dark"] #login .entry-card .btn.wb-outline, html[data-theme="dark"] #login .entry-card #huellaLoginBtn { background: transparent !important; color: var(--text) !important; box-shadow: none !important; }
+  #login .entry-card .btn { font-weight: 700 !important; font-size: 18px; letter-spacing: -.01em; }
+  #login .btn-sm { font-size: 14.5px; font-weight: 600 !important; }
+  #login .pill-row { display: flex; justify-content: center; gap: 10px; }
+  #login .pill-row .btn-sm { white-space: nowrap; width: auto; flex: none; }
 </style>
 </head>
 <body>
@@ -951,7 +1001,15 @@ function setDriverTheme(pref) {
   <span class="locationBanner-chevron">›</span>
 </div>
 
-<div id="login">
+<div id="login" class="con-foto">
+  <script>
+    // iPhone con la app en la pantalla de inicio: la página empieza debajo de la hora y la cámara.
+    if (/iPhone/.test(navigator.userAgent) && navigator.standalone) {
+      const alto = Math.max(screen.width, screen.height), ancho = Math.min(screen.width, screen.height);
+      // Más de 2 a 1 = tiene muesca o isla (el alto solo no basta: con «Zoom de pantalla» mide menos).
+      document.getElementById("login").style.setProperty("--sat", "max(env(safe-area-inset-top, 0px), " + (alto / ancho < 2 ? 20 : alto >= 812 && alto < 852 ? 47 : 59) + "px)");
+    }
+  </script>
   <div id="installBanner" class="card installBanner" style="display:none;">
     <div id="installText"></div>
     <button class="btn-sm" id="installBtn" onclick="installApp()" style="display:none;">Instalar app</button>
@@ -959,10 +1017,14 @@ function setDriverTheme(pref) {
   </div>
   <div class="mvx-grid" aria-hidden="true"></div>
   <div class="mvx-clock" id="mvxClock"></div>
-  <div class="brand"><span class="brand-icon"><img src="icons/logo-mark.svg" alt="" /></span>MotoVecino<span id="cityLabel"></span></div>
+  <div class="entry-foto">
+    <img class="entry-foto-img" src="/inicio/entrada-mototaxi-taxi.webp" alt="" width="1920" height="910" />
+    <div class="brand"><span class="brand-icon"><img src="icons/logo-mark.svg" alt="" /></span>MotoVecino<span id="cityLabel"></span></div>
+  </div>
   <div class="entry-veh" id="entryVehDriver"></div>
   <script>document.getElementById("entryVehDriver").innerHTML = MVVeh.motoSide(112) + MVVeh.taxiSide(124);</script>
-  <div class="entry-title">Modo chofer</div>
+  <div class="entry-title">Recibe viajes en tu municipio</div>
+  <div class="entry-sub">Modo chofer</div>
   <div class="entry-sub wb-hide" id="loginSub">Escribe tu teléfono y te mandamos un código por WhatsApp</div>
   <div class="entry-card">
   <div class="wb-only">
@@ -985,8 +1047,10 @@ function setDriverTheme(pref) {
   <button class="btn-sm" id="callCodeBtn" style="display:none;margin-top:4px;" onclick="sendLoginCode(true)"><span class="ic-in"><svg class="li" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/></svg>Recibir llamada</span></button>
   <button class="btn-sm" id="pinModeBtn" style="display:none;margin-top:4px;" onclick="setLoginMode(loginMode === 'pin' ? 'code' : 'pin')">Entrar con mi PIN</button>
   <button class="btn-sm" id="forgotPinBtn" style="display:none;margin-top:4px;" onclick="forgotPin()">¿No te llega el código? Escríbenos</button>
-  <button class="btn-sm" onclick="location.href='quiero-ser-chofer.html'" style="margin-top:4px;">Quiero ser chofer</button>
-  <button class="btn-sm" onclick="location.href='pasajero.html'" style="margin-top:4px;"><span class="ic-in"><svg class="li" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="7" r="3.5"/><path d="M5.5 21v-2.5a5 5 0 0 1 5-5h3a5 5 0 0 1 5 5V21"/></svg>Modo Pasajero</span></button>
+  <div class="pill-row">
+  <button class="btn-sm" onclick="location.href='quiero-ser-chofer.html'">Quiero ser chofer</button>
+  <button class="btn-sm" onclick="location.href='pasajero.html'"><span class="ic-in"><svg class="li" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="7" r="3.5"/><path d="M5.5 21v-2.5a5 5 0 0 1 5-5h3a5 5 0 0 1 5 5V21"/></svg>Modo Pasajero</span></button>
+  </div>
   <svg class="maya-motif" width="130" height="91" viewBox="0 0 200 140" fill="none" style="flex-shrink:0;margin-top:6px;">
     <rect x="20" y="110" width="160" height="20" stroke="var(--text-faint)" stroke-width="1.6" opacity="0.8"/>
     <rect x="35" y="90" width="130" height="20" stroke="var(--text-faint)" stroke-width="1.6" opacity="0.8"/>
@@ -1462,6 +1526,8 @@ function initCityBrand(attempt) {
           applyCityLabel(data.label);
           if (data.city) resolvedCityId = data.city;
           driverComisaria = data.comisaria || null;
+          // Comisarías (Progreso): puros motocarros; la foto trae un taxi, ahí se queda la entrada con dibujos.
+          if (data.rideStyle === "comisarias") document.getElementById("login").classList.remove("con-foto");
           // En las comisarías de Progreso les dicen motocarro.
           if (driverComisaria) {
             // Y en la entrada solo el motocarro, sin dibujo de taxi (12-oct-2026).
