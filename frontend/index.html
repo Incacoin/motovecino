@@ -288,6 +288,8 @@ dialog.tuto-dlg .cerrar{background:#efefef;color:var(--tinta);border-color:var(-
 .dlg-pasos li::before{background:#ececec;color:#111111}.dlg-nota{background:#f5f5f5;border-color:var(--raya)}
 .dlg-media video{box-shadow:0 0 0 1px var(--raya)}.dlg-media .simbolo{background:#ececec;border-color:#dcdcdc;color:var(--hoja)}
 dialog .btn.verde{background:var(--monte);color:#fff;box-shadow:none}dialog .btn.vidrio{background:transparent;color:var(--tinta);border-color:#bdbdbd;backdrop-filter:none}dialog .btn.vidrio:hover{background:#f5f5f5;border-color:#8f8f8f}
+/* Mientras sale la animación de la M, la portada espera para entrar después */
+.con-arranque .ent,.con-arranque .logo-viaje *{animation-play-state:paused!important}
 /* Quien pidió «Reducir movimiento» en su celular ve la página quieta */
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}.js .ent,.ent{opacity:1!important;transform:none!important}}
 </style>

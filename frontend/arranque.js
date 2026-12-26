@@ -36,6 +36,7 @@
   ov.style.cssText = "position:fixed;inset:0;z-index:10050;background:#0a0c10;transition:opacity " + SALE + "s ease";
   c.style.cssText = "display:block;width:100%;height:100%";
   ov.appendChild(c); document.body.appendChild(ov);
+  if (WEB) document.documentElement.classList.add("con-arranque"); // la portada espera quieta (index.html)
 
   var cl = function (v) { return Math.max(0, Math.min(1, v)); }, p = function (t, a, b) { return cl((t - a) / (b - a)); },
     L = function (a, b, k) { return a + (b - a) * k; }, io = function (k) { return k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2; },
@@ -111,6 +112,7 @@
   var t = 0, antes = 0, vivo = true, meta = document.querySelector('meta[name="theme-color"]'), colorWeb = meta && meta.content;
   function acaba(yaMismo) {
     if (!vivo) return; vivo = false;
+    document.documentElement.classList.remove("con-arranque");
     if (WEB && meta) meta.content = colorWeb;
     if (typeof applyRiderTheme === "function") try { applyRiderTheme(); } catch (e) {}
     ov.style.opacity = "0"; ov.style.pointerEvents = "none";
