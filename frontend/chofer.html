@@ -1039,7 +1039,7 @@ function setDriverTheme(pref) {
   #login .pill-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
   #login .pill-row .btn-sm { white-space: nowrap; width: auto; flex: none; }
   /* ===== Viaje en curso (25-dic-2026), mismo estilo que la solicitud ===== */
-  #panel.en-viaje { max-height: 62vh; }
+  #panel.en-viaje { max-height: 62vh; scroll-padding-bottom: 96px; }
   .chat-top { display: none; justify-content: space-between; align-items: center; font-size: 16px; }
   .en-viaje .chat-top { display: flex; }
   .chat-top button { border: 0; background: none; color: var(--text-dim); font: inherit; font-weight: 600; font-size: 15px; padding: 8px 4px; cursor: pointer; }
@@ -1075,7 +1075,7 @@ function setDriverTheme(pref) {
   .tv-fila { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
   .tv-fila button { flex: none; }
   .tv-reloj { margin-top: 6px; font-weight: 700; color: var(--text); }
-  .tv-act { position: sticky; bottom: 0; z-index: 2; margin: 6px -8px 0; padding: 6px 8px 10px; background: var(--tv-fondo, #fff); }
+  .tv-act { position: sticky; bottom: -14px; z-index: 2; margin: 6px -8px 0; padding: 6px 8px 12px; background: var(--tv-fondo, #fff); }
   html[data-theme="dark"] .tv-act { --tv-fondo: #101214; }
   .tv-act .slide { height: 62px; margin: 0; border: 0; border-radius: 18px; background: rgba(22,163,74,.13); }
   .tv-act .slide::after { display: none; }
@@ -1086,6 +1086,13 @@ function setDriverTheme(pref) {
   .ride-card.tv .tv-act .btn-go { height: 60px; padding: 0 12px; background: #16a34a !important; color: #fff !important; font-size: 18px; font-weight: 700; box-shadow: none; }
   .ride-card.tv .tv-avisar { margin: 0; min-height: 48px; font-size: 15.5px; }
   .tv-can { display: block; margin: 4px auto 0; min-height: 44px; padding: 0 20px; border: 0; background: none; color: var(--text-dim); font: inherit; font-weight: 600; font-size: 15px; cursor: pointer; }
+  @media (max-width: 380px) {
+    .tv-p > .req-ini { display: none; }
+    .tv-chat { padding: 0 12px; }
+    .tv-g b { font-size: 30px; }
+    .ride-card.tv .tv-act .btn-go { font-size: 17px; line-height: 1.15; }
+  }
+  @media (max-height: 700px) { #panel.en-viaje { max-height: 66vh; } .tv .addr-big b { font-size: 23px; } .tv .addr-big { margin-bottom: 7px; } }
 </style>
 </head>
 <body>
@@ -3338,7 +3345,7 @@ function forOtherBody(r, accepted) {
       ${pay}</div>`;
   }
   if (!r.for_name) return "";
-  return `<div class="for-other">Vas por <b>${escapeHtml(r.for_name)}</b>
+  return `<div class="for-other">${accepted ? "" : `Vas por <b>${escapeHtml(r.for_name)}</b>`}
     ${r.for_note ? `<div>Seña: ${escapeHtml(r.for_note)}</div>` : ""}
     <div class="for-other-by">Lo pidió ${escapeHtml(r.rider_name)}${accepted ? " · escríbele por el chat" : ""}</div></div>`;
 }
@@ -3585,7 +3592,7 @@ function tripPersonHtml(r) {
   return `<div class="tv-p">${reqAvatarHtml(r)}<div class="tv-q"><b>${escapeHtml(r.rider_name)}</b><small>${sub}</small></div>
       <button class="tv-chat" id="chatBtn" onclick="toggleChat()">${chatBtnInner()}</button>
       ${price ? `<div class="tv-g"><b>$${moto ? motoNet(price) : price}</b><small>${moto ? "ganas" : "acordado"}</small></div>` : ""}</div>
-      ${price && moto ? `<div class="tv-cobra">${especial ? "Precio acordado" : "Le cobras"} <b>$${price}</b> · ${gente}${r.extra ? ` · incluye $${r.extra} extra` : ""}</div>` : `<div class="tv-cobra">${estimateFare(r).text}</div>`}`;
+      ${price && moto ? `<div class="tv-cobra">${especial ? "Precio acordado" : "Le cobras"} <b>$${price}</b> · ${gente}${r.extra ? ` · incluye $${r.extra} extra` : ""}</div>` : `<div class="tv-cobra">${price ? `Taxi · ${gente}` : estimateFare(r).text}</div>`}`;
 }
 
 function renderRideList() {
@@ -3607,6 +3614,8 @@ function renderRideList() {
     renderedShape = shape;
 
     const r = currentRide, dlv = isDeliveryRide(r), taxi = r.ride_type === "taxi";
+    // Anticipo sin confirmar: va hasta arriba, porque hay que contestarlo antes de salir.
+    const anticipoListo = r.deposit_status === "confirmado";
     const cancelar = `<button class="tv-can" onclick="cancelCurrentRide()">Cancelar viaje</button>`;
     const kmA = (lat, lng) => (myPos && lat != null ? haversine(myPos.lat, myPos.lng, lat, lng).toFixed(1) : "?");
     const card = (html) => { el.innerHTML = `<div class="card ride-card active tv fade-in">${html}</div>`; };
@@ -3614,35 +3623,38 @@ function renderRideList() {
     if (r.status === "aceptado") {
       card(`
           ${tripHeadHtml(dlv ? "Vas a recoger el pedido" : `Vas por ${riderFirstName(r)}`, kmA(r.pickup_lat, r.pickup_lng))}
+          ${anticipoListo ? "" : depositBoxHtml(r)}
           ${addrBoxHtml(r, "pickup")}
           ${addrBoxHtml(r, "dest2")}
-          ${tripPersonHtml(r)}
           ${forOtherHtml(r, true)}
-          ${depositBoxHtml(r)}
+          ${tripPersonHtml(r)}
+          ${anticipoListo ? depositBoxHtml(r) : ""}
           <div class="tv-act">${slideHtml("btnArrived", "Desliza: ya llegué", "arriveAtPickup")}</div>
           ${cancelar}`);
     } else if (r.status === "llegue") {
       card(`
           ${tripHeadHtml(dlv ? "Recogiendo el pedido" : `Esperando a ${riderFirstName(r)}`)}
+          ${anticipoListo ? "" : depositBoxHtml(r)}
           ${addrBoxHtml(r, "dest")}
           <div class="tv-nota">${dlv ? "Recoges en" : "Te espera en"}: ${shortAddrHtml(r, "pickup")}</div>
           ${dlv ? "" : `<div id="comingBox">${comingBoxHtml()}</div>`}
-          ${tripPersonHtml(r)}
           ${forOtherHtml(r, true)}
+          ${tripPersonHtml(r)}
           ${taxi
             ? `<div class="tv-box">Espera en el punto de encuentro: ${TAXI_PICKUP_GRACE_MIN} min gratis, después $${TAXI_WAIT_RATE_PER_MIN}/min. Corre sola hasta que toques «Iniciar viaje».
                  <div id="pickupWaitDisplay" class="tv-reloj"></div></div>`
             : ""}
-          ${depositBoxHtml(r)}
+          ${anticipoListo ? depositBoxHtml(r) : ""}
           <div class="tv-act"><button class="btn btn-go" onclick="startTrip()">${dlv ? "Ya tengo el pedido, voy a entregar" : "Iniciar viaje"}</button></div>
           ${dlv ? "" : `<button class="btn btn-secondary tv-avisar" onclick="nudgeRider()">Avisar otra vez a ${riderFirstName(r)}</button>`}
           ${cancelar}`);
     } else if (r.status === "en_curso") {
       card(`
           ${tripHeadHtml(dlv ? "Llevas el pedido" : `Llevas a ${riderFirstName(r)}`, r.dest_lat ? kmA(r.dest_lat, r.dest_lng) : null)}
+          ${anticipoListo ? "" : depositBoxHtml(r)}
           ${addrBoxHtml(r, "dest")}
-          ${tripPersonHtml(r)}
           ${forOtherHtml(r, true)}
+          ${tripPersonHtml(r)}
           ${taxi
             ? `<div class="tv-box">
                  <div class="tv-fila"><span>Paradas o espera en el camino ($${TAXI_WAIT_RATE_PER_MIN}/min)</span>
@@ -3655,7 +3667,7 @@ function renderRideList() {
                  <input type="number" id="agreedPriceInput" inputmode="decimal" min="1" placeholder="Ej. 350" value="${r.agreed_price ?? ""}">
                </div>`
             : ""}
-          ${depositBoxHtml(r)}
+          ${anticipoListo ? depositBoxHtml(r) : ""}
           ${r.delivery_code_required ? deliveryCodeHtml() : `<div class="tv-act">${slideHtml("btnComplete", "Desliza: finalizar viaje", "completeRide")}</div>`}`);
     }
     fillAddrBoxes(currentRide);
