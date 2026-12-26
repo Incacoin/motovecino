@@ -64,6 +64,7 @@ function toggleRiderTheme() {
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="vehiculos-mapa.js?v=4"></script>
+<script src="calle-cercana.js?v=3"></script>
 <script src="buscador.js?v=5"></script>
 <script src="huella.js?v=2"></script>
 <script src="google.js?v=1"></script>
@@ -203,7 +204,7 @@ function toggleRiderTheme() {
   #sheetGrip { margin: -10px -14px -4px; padding: 10px 14px 8px; cursor: pointer; touch-action: none; }
   #sheetGripHint { display: none; font-size: 12px; color: var(--text-dim); text-align: center; margin-top: 6px; }
   #pickBar.collapsed > *:not(#sheetGrip):not(.request-block) { display: none !important; }
-  #pickBar.collapsed .request-block > *:not(#requestBtn):not(#collapsedSum) { display: none !important; }
+  #pickBar.collapsed .request-block > *:not(.req-row):not(#collapsedSum) { display: none !important; }
   #pickBar.collapsed #sheetGripHint { display: block; }
   #pickBar .row { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
   #pickBar .row .btn-secondary { flex: 1; font-size: 12.5px; padding: 9px 6px; white-space: nowrap; }
@@ -1211,6 +1212,151 @@ function toggleRiderTheme() {
   .bk-item .btn { margin-top: 10px; padding: 10px; font-size: 14px; }
   .ref-label { font-size: 12.5px; color: var(--text-dim); margin: 2px 0 -4px 6px; }
   .ref-toggle { background: none; border: 0; color: var(--text-dim); font: 600 13.5px Inter, sans-serif; text-decoration: underline; cursor: pointer; padding: 2px 0 6px; align-self: flex-start; }
+  /* ===== Pantalla del pasajero, estilo formal (25-dic-2026) =====
+     Blanco y negro, con la moto y el taxi de la página. Pedir: Opción A (foto
+     chica a la izquierda). Buscando / en camino: mapa arriba y una sola hoja. */
+  #pickBar, #status, #arrivedOverlay { --hoja: #fff; --tinta: #111; --gris: #5b5f5d; --raya: #e6e7e7; --suave: #f3f4f4; font-family: 'Hanken Grotesk', Inter, -apple-system, 'Segoe UI', Roboto, sans-serif; }
+  html[data-theme="dark"] #pickBar, html[data-theme="dark"] #status, html[data-theme="dark"] #arrivedOverlay { --hoja: #101214; --tinta: #fff; --gris: #a9afac; --raya: #2a2e30; --suave: #1e2225; }
+  #pickBar button, #pickBar input, #status button, #status input, #arrivedOverlay button { font-family: inherit; }
+  .vfoto { display: block; height: auto; filter: drop-shadow(0 3px 3px rgba(0,0,0,.2)); }
+  #pickBar, html[data-theme="dark"] #pickBar { margin: -26px 0 0; position: relative; z-index: 600; border: 0; border-radius: 26px 26px 0 0; background: var(--hoja); backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: 0 -8px 30px rgba(0,0,0,.14); color: var(--tinta); }
+  #mapWrap .leaflet-bottom { bottom: 26px; }
+  .leaflet-control-attribution { font-size: 10px !important; }
+  #mapScreen.step-trip .leaflet-control-zoom, #status .leaflet-control-zoom { display: none; }
+  .trip-line { stroke: #111; } html[data-theme="dark"] .trip-line { stroke: #fff; }
+  #mapScreen.step-trip #pickBar { gap: 0 !important; padding: 8px 20px calc(16px + env(safe-area-inset-bottom)); }
+  /* Pasaje / Domicilio */
+  #pickBar #serviceCategoryRow { display: flex; justify-content: flex-start; gap: 22px !important; background: none !important; border-radius: 0 !important; padding: 0 !important; margin: 2px 0 10px; }
+  #pickBar #serviceCategoryRow .service-tab, #pickBar #serviceCategoryRow .service-tab.active { flex: none; min-height: 40px; padding: 6px 0 !important; border-radius: 0 !important; background: none !important; font-size: 17px !important; font-weight: 600 !important; color: var(--gris) !important; box-shadow: none !important; }
+  #pickBar #serviceCategoryRow .service-tab.active { font-weight: 700 !important; color: var(--tinta) !important; box-shadow: inset 0 -2.5px 0 var(--tinta) !important; }
+  #serviceCategoryRow .service-tab svg { display: none; }
+  /* De dónde a dónde */
+  #pickBar #tripSummary { display: block; background: none; padding: 0; border-radius: 0; }
+  #tripSummary .trip-pt { position: relative; width: 100%; display: flex; align-items: center; gap: 12px; min-height: 38px; padding: 4px 0; font-size: 17px; font-weight: 600; color: var(--tinta); }
+  #tripSummary .trip-pt i { flex: none; box-sizing: border-box; width: 12px; height: 12px; border-radius: 50%; border: 3.5px solid var(--tinta); }
+  #tripSummary .trip-pt.b i { border-radius: 3px; background: var(--tinta); }
+  #tripSummary .trip-pt.b::before { content: ""; position: absolute; left: 5px; top: -9px; width: 2px; height: 18px; background: var(--raya); }
+  #tripSummary .trip-pt span { flex: 1; min-width: 0; }
+  #tripSummary .trip-pt em { flex: none; font-style: normal; font-size: 14.5px; font-weight: 600; color: var(--gris); }
+  /* Mototaxi / Taxi */
+  .veh-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 10px 0 14px; }
+  .veh-cards[data-n="1"] .veh-card, .veh-cards[data-n="3"] .veh-card { grid-column: 1 / -1; }
+  #pickBar .veh-cards[data-n="3"] .veh-card { min-height: 58px; padding: 4px 10px !important; } .veh-cards[data-n="3"] .vc-price { display: block; font-weight: 700; }
+  #pickBar .veh-card, html[data-theme="dark"] #pickBar .veh-card { min-height: 72px; gap: 9px; padding: 8px 10px !important; border: 0; border-radius: 18px; background: var(--suave); color: var(--tinta); }
+  #pickBar .veh-card.active, html[data-theme="dark"] #pickBar .veh-card.active { background: var(--hoja); box-shadow: inset 0 0 0 2px var(--tinta); }
+  .vc-img { width: 70px !important; height: 50px !important; align-items: flex-end; }
+  .vc-img .vf-moto { height: 50px; width: auto; } .vc-img .vf-taxi { width: 70px; }
+  .vc-txt b { font-size: 17px; font-weight: 700; letter-spacing: -.01em; line-height: 1.15; }
+  .vc-txt small { font-size: 13px; font-weight: 500; color: var(--gris); }
+  .veh-card .vc-price { display: none; } /* el precio ya está en grande abajo y en el botón */
+  @media (max-width: 380px) { .veh-card { gap: 6px !important; padding: 6px 7px !important; } .vc-img { width: 56px !important; } .vc-img .vf-moto { height: 42px !important; } .vc-img .vf-taxi { width: 56px; } .vc-txt b { font-size: 16px; } #stSheet .share-cancel-row .btn { font-size: 13.5px !important; } }
+  /* Precio */
+  .request-block { gap: 0; }
+  #fareEstimate { font-size: 14px !important; font-weight: 600; color: var(--gris) !important; margin-bottom: 4px; } #fareEstimate:empty { display: none; }
+  #motoOfferBox, #taxiOfferBox { padding-bottom: 12px; }
+  .of-b { flex: none; width: 50px; height: 50px; border: 0; border-radius: 50%; background: var(--suave); color: var(--tinta); font-size: 26px; font-weight: 500; line-height: 1; cursor: pointer; }
+  .of-n { display: inline-flex; align-items: center; justify-content: center; font-size: 50px; font-weight: 700; letter-spacing: -.04em; line-height: 1; color: var(--tinta); cursor: text; }
+  #pickBar .of-n input { box-sizing: content-box; min-width: 1ch; max-width: 4.4ch; margin: 0; padding: 0 .06em 0 0; border: 0; border-radius: 0; background: none; box-shadow: none; outline: 0; color: inherit; font: inherit; letter-spacing: inherit; text-align: left; -moz-appearance: textfield; appearance: textfield; }
+  .of-n input::-webkit-inner-spin-button, .of-n input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+  .of-n:focus-within { box-shadow: 0 3px 0 var(--tinta); }
+  .of-s { text-align: center; font-size: 14px; font-weight: 500; color: var(--gris); margin-top: 2px; }
+  #courtesyRow { text-align: left; }
+  /* Pasajeros y referencia: renglones */
+  #pickBar .pax-card, html[data-theme="dark"] #pickBar .pax-card { flex-wrap: wrap; gap: 0 14px !important; order: 0; padding: 0 !important; border: 0; border-top: 1px solid var(--raya); border-radius: 0; background: none !important; }
+  #paxLine { flex: 1 0 100%; display: flex; align-items: center; justify-content: space-between; min-height: 46px; padding: 0; border: 0; background: none; color: var(--tinta); font-size: 16px; cursor: pointer; }
+  #paxLine b { font-weight: 600; } #paxLine span { font-size: 14.5px; font-weight: 600; color: var(--gris); }
+  #paxCard:not(.open) .pax-col { display: none !important; }
+  #paxCard .pax-col { flex: 1 1 0; padding-bottom: 12px; }
+  #paxCard .stepper .btn-sm { width: 36px !important; height: 36px !important; min-width: 0; padding: 0; font-size: 18px !important; border: 0 !important; background: var(--suave) !important; color: var(--tinta); }
+  #pickBar #referenceInput { width: 100%; box-sizing: border-box; min-height: 46px; margin: 0; padding: 0; border: 0; border-top: 1px solid var(--raya); border-radius: 0; background: none; box-shadow: none; color: var(--tinta); font-size: 16px; font-weight: 500; text-overflow: ellipsis; }
+  #pickBar #referenceInput::placeholder { color: var(--gris); opacity: 1; }
+  #pickBar #forOtherBox { border-top: 1px solid var(--raya); }
+  #pickBar #forOtherBox .for-row { min-height: 46px; padding: 0; background: none !important; border: 0; box-shadow: none; font-size: 16px; font-weight: 600; color: var(--tinta); } #forOtherBox .for-lbl svg { display: none; }
+  #forOtherFields { padding-bottom: 12px; }
+  /* Orden aprobado: vehículo, precio, pasajeros, referencia y al final los botones. */
+  #mapScreen.step-trip .request-block { display: contents; }
+  #mapScreen.step-trip #paxCard, #mapScreen.step-trip #referenceInput, #mapScreen.step-trip #forOtherBox { order: 1; }
+  #mapScreen.step-trip .req-row { order: 2; margin-top: 8px; } #mapScreen.step-trip .offer-note { order: 3; }
+  #mapScreen.step-trip #fareEstimate { text-align: center; }
+  /* Pedir y agendar */
+  .req-row { display: flex; gap: 10px; }
+  #pickBar #requestBtn { flex: 1; min-width: 0; min-height: 58px; margin: 0; border-radius: 18px; font-size: 18px; font-weight: 700; }
+  #pickBar #requestBtn:not(:disabled) { background: var(--tinta) !important; color: var(--hoja) !important; font-weight: 700; box-shadow: none; }
+  #pickBar #requestBtn:disabled { background: var(--suave) !important; color: var(--gris) !important; opacity: 1; font-size: 16px; }
+  #pickBar #scheduleBtn { flex: none; width: auto; min-height: 58px; margin: 0; padding: 0 16px; border: 0; border-radius: 18px; background: var(--suave); color: var(--tinta); font-size: 16px; font-weight: 600; }
+  #pickBar .offer-note { font-size: 13px !important; color: var(--gris); margin-top: 8px !important; }
+  #motoOfferBox[style*="none"] ~ #motoOfferNote, #taxiOfferBox[style*="none"] ~ #taxiOfferNote { display: none; }
+
+  /* Celular bajito: todo un poco más junto para que se vea el mapa */
+  @media (max-height: 700px) {
+    #pickBar .veh-card, html[data-theme="dark"] #pickBar .veh-card { min-height: 58px; padding: 4px 10px !important; } .veh-cards { margin: 6px 0 8px; }
+    .vc-img .vf-moto { height: 42px; } .of-n { font-size: 40px; } .of-b { width: 44px; height: 44px; } #motoOfferBox, #taxiOfferBox { padding-bottom: 8px; }
+    #tripSummary .trip-pt { min-height: 32px; font-size: 16px; } #paxLine, #pickBar #referenceInput, #pickBar #forOtherBox .for-row { min-height: 40px; }
+    #pickBar #requestBtn, #pickBar #scheduleBtn { min-height: 52px; } #pickBar #serviceCategoryRow { margin: 0 0 4px; }
+  }
+
+  /* Buscando / en camino / final */
+  #status { display: none; padding: 0; gap: 0; align-items: stretch; background: var(--hoja); color: var(--tinta); }
+  #status.active { display: flex; }
+  #status #statusMap { position: sticky; top: 0; z-index: 0; height: 46vh; height: 46dvh; min-height: 240px; border: 0; border-radius: 0; }
+  #status.sin-mapa #statusMap { display: none; } #status.sin-mapa #stSheet { margin-top: 0; box-shadow: none; }
+  #status .leaflet-bottom { bottom: 26px; }
+  #stSheet { position: relative; z-index: 1; flex: 1 0 auto; box-sizing: border-box; width: 100%; max-width: 560px; margin: -26px auto 0; padding: 20px 20px calc(18px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 14px; text-align: left; border-radius: 26px 26px 0 0; background: var(--hoja); box-shadow: 0 -8px 30px rgba(0,0,0,.14); }
+  #stSheet > * { width: 100% !important; max-width: none !important; box-sizing: border-box; }
+  #stSheet .status-header, #stSheet .search-card, #stSheet #driverCard, #stSheet .offer-card, #stSheet #allyAd { padding: 0 !important; border: 0 !important; border-radius: 0 !important; background: none !important; box-shadow: none !important; }
+  #stSheet .status-header { flex-direction: row-reverse; justify-content: space-between; gap: 14px; }
+  #stSheet .status-icon { width: 104px !important; flex: none; } .status-icon .vfoto { width: 100%; }
+  #stSheet .status-header-text .big { font-size: 26px !important; font-weight: 700; letter-spacing: -.03em; line-height: 1.12; }
+  #status:not(.fin) #tripCountBadge, #status.con-chofer .status-header, #status:not(.con-chofer) .eta-row { display: none !important; }
+  #status.con-ofertas .status-header, #status.con-ofertas .search-card, #status.con-ofertas .drivers-row, #status.con-ofertas .verified-badge { display: none !important; }
+  #searchingBlock { gap: 12px; }
+  .drivers-row .avatar-veh { display: none; } .drivers-text { font-size: 15px; color: var(--gris); } .drivers-text strong { color: var(--tinta); }
+  #stSheet .search-card { display: flex; flex-direction: column-reverse; gap: 12px; }
+  #stSheet .search-title { font-size: 18px; font-weight: 700; margin: 0; } #stSheet .search-title .timer { font-weight: 600; color: var(--gris); }
+  #stSheet .progress-track { height: 4px; background: var(--raya); margin: 0; }
+  .offers-hint { text-align: left !important; font-size: 14px !important; color: var(--gris) !important; padding: 0 !important; }
+  #status .verified-badge { justify-content: flex-start; font-size: 13.5px; font-weight: 500; color: var(--gris) !important; }
+  /* Un chofer pide más */
+  .offers-top { font-size: 15px; font-weight: 500; color: var(--gris); margin-bottom: 12px; }
+  .offer-card + .offer-card { margin-top: 18px; padding-top: 18px !important; border-top: 1px solid var(--raya) !important; }
+  .offer-head .driverPhoto { width: 56px; height: 56px; }
+  .offer-who .name { font-size: 18px; font-weight: 700; line-height: 1.2; } .offer-who .sub, .offer-card .sub { font-size: 14px; color: var(--gris); }
+  #status .offer-price { font-size: 40px; font-weight: 700; letter-spacing: -.045em; color: var(--tinta); }
+  .offer-why, html[data-theme="dark"] .offer-why { margin-top: 14px; padding: 12px 14px; border: 0; border-radius: 16px; background: var(--suave); font-size: 16px; }
+  .offer-why b, html[data-theme="dark"] .offer-why b { display: block; font-weight: 700; color: var(--tinta); } .offer-why span { font-size: 14.5px; color: var(--gris); }
+  .offer-actions { flex-direction: column; margin-top: 14px; gap: 10px; }
+  .offer-actions .btn { flex: none; width: 100%; min-height: 56px; border-radius: 18px; font-size: 18px; font-weight: 700; }
+  .offer-actions .btn-secondary { min-height: 50px; background: none; box-shadow: inset 0 0 0 1.5px var(--raya); border: 0; font-size: 16px; font-weight: 600; }
+  .driverPhotoFallback .vfoto { width: 78%; }
+  /* Mi chofer */
+  #driverCard .eta-row { margin-bottom: 6px !important; gap: 14px; } #driverCard .eta-row .vfoto { width: 96px; flex: none; }
+  .eta-txt b { font-size: 28px !important; font-weight: 700; letter-spacing: -.03em; } .eta-txt span { font-size: 15px; color: var(--gris); }
+  .wait-note, [data-theme="dark"] .wait-note { display: block; margin: 0 0 2px; padding: 0; background: none; font-size: 15px; color: var(--gris); } .wait-note b, [data-theme="dark"] .wait-note b { font-weight: 600; color: var(--tinta); }
+  #driverCard .driverInfo { flex-wrap: wrap; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--raya); }
+  #driverCard .driverPhoto { width: 56px; height: 56px; }
+  #driverCard .driverInfo-main { flex: 1 1 130px; } #driverCard .driverInfo-main .name { font-size: 18px; font-weight: 700; line-height: 1.2; white-space: normal; }
+  #driverCard .driver-chips { gap: 2px 10px; margin-top: 2px; } #driverCard .chip { display: inline; padding: 0; border: 0; background: none; font-size: 15px; font-weight: 500; color: var(--tinta); }
+  #driverCard .meta { font-size: 14px; color: var(--gris); margin-top: 1px; } #driverCard .meta:empty { display: none; }
+  .agreed-lado { text-align: right; } .agreed-lado b { display: block; font-size: 32px; font-weight: 700; letter-spacing: -.045em; line-height: 1; } .agreed-lado span { font-size: 13.5px; color: var(--gris); }
+  #agreedPriceBox:has(.agreed-box) { flex: 1 0 100%; }
+  #status .agreed-box { background: var(--suave); border-radius: 16px; } #pickupWaitBox .agreed-box, #stopWaitBox .agreed-box { display: block; }
+  #stSheet #deliveryCodeBox { margin: 0; border: 0; border-radius: 20px; background: var(--suave); box-shadow: none; } #deliveryCodeBox .dlv-lbl { font-size: 14px; letter-spacing: 0; text-transform: none; } #deliveryCodeBox .dlv-code span { background: var(--hoja); } #deliveryCodeBox .btn { font-size: 15px; background: var(--hoja); }
+  #stSheet #chatToggleBtn { min-height: 56px; border: 0; border-radius: 18px !important; background: var(--tinta); color: var(--hoja); font-size: 18px; font-weight: 700; }
+  #stSheet #chatBox { padding: 12px; border: 0; border-radius: 18px; background: var(--suave); box-shadow: none; }
+  #stSheet .share-cancel-row .btn { min-height: 50px; padding: 0 6px; border: 0; border-radius: 16px !important; background: var(--suave); color: var(--tinta); font-size: 14.5px; font-weight: 600; } .share-cancel-row .btn svg { display: none; }
+  #stSheet #allyAd { padding-top: 14px !important; border-top: 1px solid var(--raya) !important; }
+  #allyAd .ally-row { margin: 0 !important; } #allyAd .ally-txt { flex: 1; min-width: 0; } #allyAd .ally-name { font-size: 16px; font-weight: 700; } #allyAd .ally-tag { font-size: 14px; color: var(--gris); margin: 0; }
+  #allyAd .ally-label { font-size: 12.5px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--gris); }
+  .ally-wa { flex: none; min-height: 44px; padding: 0 15px; border: 0; border-radius: 22px; background: var(--suave); color: var(--tinta); font-size: 15px; font-weight: 600; cursor: pointer; }
+  #stSheet #ratingBox { padding: 16px; text-align: center; box-shadow: none; } #stSheet .credit { text-align: center; }
+  /* Tu chofer ya llegó */
+  #arrivedOverlay { align-items: stretch; justify-content: flex-end; text-align: left; background: var(--hoja); color: var(--tinta); }
+  #arrivedOverlay .arr-veh { flex: 1; width: auto; min-height: 0; margin: 0; display: flex; align-items: center; justify-content: center; } #arrivedOverlay .arr-veh .vfoto { width: min(300px, 78vw); max-height: 100%; object-fit: contain; filter: drop-shadow(0 18px 14px rgba(0,0,0,.25)); }
+  #arrivedOverlay h2 { font-size: 44px; font-weight: 700; letter-spacing: -.045em; line-height: 1.03; margin: 0 0 12px; overflow-wrap: anywhere; }
+  #arrivedOverlay .arr-who { font-size: 19px; font-weight: 500; color: var(--gris); }
+  #arrivedOverlay .arr-unit { align-self: flex-start; background: var(--suave); font-weight: 700; }
+  #arrivedOverlay .arr-go { max-width: none; margin-top: 26px; min-height: 66px; border-radius: 18px; background: #15803d; color: #fff; font: 700 22px 'Hanken Grotesk', Inter, sans-serif; }
+  #arrivedOverlay .arr-map { color: var(--gris); opacity: 1; text-decoration: none; font: 600 17px 'Hanken Grotesk', Inter, sans-serif; }
 </style>
 </head>
 <body>
@@ -1568,16 +1714,15 @@ function closeXmas() {
       </div>
       <button class="btn" id="confirmDestBtn" onclick="confirmDest()">Confirmar destino</button>
     </div>
-    <div id="tripSummary" class="trip-only">
-      <button type="button" class="trip-pt" onclick="editPickup()"><small>Partida</small><span id="sumPickup">✓ Marcada</span></button>
-      <button type="button" class="trip-pt" onclick="editDest()"><small>Destino</small><span id="sumDest">Sin destino</span></button>
-      <button type="button" class="trip-edit" onclick="editPickup()">Cambiar</button>
-    </div>
     <div class="segmented trip-only" id="serviceCategoryRow">
       <button class="service-tab active" id="catPasaje" onclick="setServiceCategory('pasaje')"><svg class="li" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="7" r="3.5"/><path d="M5.5 21v-2.5a5 5 0 0 1 5-5h3a5 5 0 0 1 5 5V21"/></svg>Pasaje</button>
       <button class="service-tab" id="catDomicilio" onclick="setServiceCategory('domicilio')"><svg class="li" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5z"/><path d="M3 7.5 12 12l9-4.5M12 12v9"/></svg>Domicilio</button>
       <!-- Mandado escondido (26-sep): sin chat antes de aceptar no hay cómo pagarle al chofer la espera o el dinero que adelanta. Quitar el display:none para volver a prenderlo. -->
       <button class="service-tab" id="catMandado" style="display:none" onclick="setServiceCategory('mandado')"><svg class="li" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5z"/><path d="M3 7.5 12 12l9-4.5M12 12v9"/></svg>Mandado</button>
+    </div>
+    <div id="tripSummary" class="trip-only">
+      <button type="button" class="trip-pt" onclick="editPickup()" aria-label="Cambiar punto de encuentro"><i></i><span id="sumPickup"></span><em>Cambiar</em></button>
+      <button type="button" class="trip-pt b" onclick="editDest()" aria-label="Cambiar destino"><i></i><span id="sumDest">Sin destino</span><em>Cambiar</em></button>
     </div>
     <div class="veh-cards trip-only" id="serviceTypeRow">
       <button class="veh-card active" id="tabMoto" onclick="setServiceType('moto')"></button>
@@ -1585,6 +1730,7 @@ function closeXmas() {
       <button class="veh-card" id="tabTaxi" onclick="setServiceType('taxi')"></button>
     </div>
     <div class="pax-card trip-only" id="paxCard">
+      <button type="button" id="paxLine" onclick="togglePax()" aria-expanded="false"><b id="paxText">1 adulto</b><span id="paxAct">Cambiar</span></button>
       <div class="pax-col" id="passengerRow">
         <span class="pax-label">Adultos</span>
         <div class="stepper">
@@ -1618,32 +1764,34 @@ function closeXmas() {
       <div id="fareEstimate" class="hint"></div>
       <div id="taxiOfferBox" style="display:none;">
         <div class="offer-line">
-        <label class="offer-ask" for="taxiOfferInput"><b>¿Cuánto ofreces?</b><span>Por el taxi</span></label>
-        <div class="offer-stepper offer-box">
-          <span class="offer-value">$</span>
-          <input id="taxiOfferInput" type="number" inputmode="numeric" min="10" step="1" style="width:120px;font-size:22px;font-weight:700;text-align:center;" oninput="onTaxiOfferInput()" />
+          <button type="button" class="of-b" onclick="stepOffer(-1)" aria-label="Bajar el precio">−</button>
+          <label class="of-n"><span>$</span><input id="taxiOfferInput" type="number" inputmode="numeric" min="10" step="1" aria-label="Tu precio" oninput="onTaxiOfferInput()" /></label>
+          <button type="button" class="of-b" onclick="stepOffer(1)" aria-label="Subir el precio">+</button>
         </div>
-        </div>
-        <div class="offer-note" id="taxiOfferNote"></div>
+        <div class="of-s">Tú pones el precio</div>
       </div>
       <div id="motoOfferBox" style="display:none;">
         <div class="offer-line">
-        <label class="offer-ask" for="motoOfferInput"><b>¿Cuánto ofreces?</b><span id="motoOfferMin"></span></label>
-        <div class="offer-stepper offer-box">
-          <span class="offer-value">$</span>
-          <input id="motoOfferInput" type="number" inputmode="numeric" min="5" max="2000" step="1" style="width:110px;font-size:22px;font-weight:700;text-align:center;" oninput="onMotoOfferInput()" />
+          <button type="button" class="of-b" onclick="stepOffer(-1)" aria-label="Bajar el precio">−</button>
+          <label class="of-n"><span>$</span><input id="motoOfferInput" type="number" inputmode="numeric" min="5" max="2000" step="1" aria-label="Tu precio" oninput="onMotoOfferInput()" /></label>
+          <button type="button" class="of-b" onclick="stepOffer(1)" aria-label="Subir el precio">+</button>
         </div>
-        </div>
-        <div class="offer-note" id="motoOfferNote"></div>
+        <div class="of-s">Tú pones el precio · <span id="motoOfferMin"></span></div>
         <label id="courtesyRow" class="courtesy-row" style="display:none;"><input type="checkbox" id="courtesyChk" /><span><b>Usar mi viaje cortesía</b><small id="courtesyNote">MotoVecino paga parte de este viaje.</small></span></label>
       </div>
-      <button class="btn" id="requestBtn" disabled onclick="requestRide()">Pedir mototaxi</button>
-      <button class="btn btn-secondary" id="scheduleBtn" onclick="openSchedule()">Agendar para más tarde</button>
+      <div class="req-row">
+        <button class="btn" id="requestBtn" disabled onclick="requestRide()">Pedir mototaxi</button>
+        <button class="btn btn-secondary ic-btn" id="scheduleBtn" onclick="openSchedule()" aria-label="Agendar para más tarde"><svg class="li" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5.5" width="16" height="15" rx="3"/><path d="M4 10.5h16M8.5 3v4M15.5 3v4"/></svg>Agendar</button>
+      </div>
+      <div class="offer-note" id="taxiOfferNote"></div>
+      <div class="offer-note" id="motoOfferNote"></div>
     </div>
   </div>
 </div>
 
 <div id="status" class="screen">
+  <div id="statusMap"></div>
+  <div id="stSheet">
   <div class="status-header">
     <span class="status-icon" id="statusIcon"></span>
     <div class="status-header-text">
@@ -1662,12 +1810,7 @@ function closeXmas() {
     <button class="btn" onclick="acceptPushAsk()">Sí, avísame</button>
     <button class="btn btn-secondary" onclick="declinePushAsk()">Ahora no</button>
   </div>
-  <div id="statusMap"></div>
   <div id="searchingBlock" style="display:none;">
-    <div class="verified-badge">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z"></path><path d="M9 12l2 2 4-4"></path></svg>
-      Todos los choferes están verificados
-    </div>
     <div class="drivers-row" id="nearbyDriversRow" style="display:none;">
       <div class="avatars" id="nearbyDriversAvatars"></div>
       <div class="drivers-text" id="nearbyDriversText"></div>
@@ -1680,10 +1823,10 @@ function closeXmas() {
       <div class="progress-track"><div class="progress-fill"></div></div>
     </div>
     <div id="offersList"></div>
+    <div class="verified-badge">Todos los choferes están verificados</div>
   </div>
   <div id="driverCard" class="card fade-in" style="display:none;"></div>
   <div id="deliveryCodeBox" class="fade-in" style="display:none;"></div>
-  <div id="allyAd" class="fade-in" style="display:none;"></div>
   <button class="btn btn-secondary chat-toggle-btn ic-btn" id="chatToggleBtn" onclick="toggleChat()" style="display:none;"><svg class="li" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.5 7.2L4 20l1.3-4.6A8 8 0 1 1 21 12z"/></svg><span id="chatToggleTxt">Chat</span></button>
   <div id="chatBox" class="card fade-in">
     <div id="chatMessages"></div>
@@ -1697,6 +1840,7 @@ function closeXmas() {
     <button class="btn btn-secondary ic-btn" id="emergencyBtn" style="display:none;" onclick="openSafetySheet()"><svg class="li" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/></svg>Seguridad</button>
     <button class="btn btn-secondary" id="cancelBtn" onclick="cancelRide()">Cancelar viaje</button>
   </div>
+  <div id="allyAd" class="fade-in" style="display:none;"></div>
   <div id="ratingBox" class="card fade-in" style="display:none;">
     <p class="ratingQuestion">¿Tuviste buen servicio?</p>
     <div class="ratingButtons">
@@ -1707,6 +1851,7 @@ function closeXmas() {
   <button class="btn" id="newRideBtn" style="display:none;" onclick="location.reload()">Pedir otro viaje</button>
   <button class="btn btn-secondary ic-btn" id="reportBtn" style="display:none;" onclick="reportViaWhatsapp()"><svg class="li" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21l1.6-4.6A9 9 0 1 1 8 19.6z"/><path d="M9 8.5c0 3.5 3 6.5 6.5 6.5l1.2-1.6-2.2-1-1 .8a5 5 0 0 1-2.7-2.7l.8-1-1-2.2z"/></svg>Quejas y sugerencias</button>
   <div class="credit">Tecnología de <strong>Lealtad Digital</strong> · <a href="aviso-legal.html">Aviso legal</a> · <a href="aviso-privacidad.html">Privacidad</a></div>
+  </div>
 </div>
 
 <div id="photoLightbox" onclick="closePhotoLightbox()">
@@ -1974,16 +2119,19 @@ document.addEventListener("mv-espera", () => {
 let map, statusMap;
 let chatExpanded = false;
 
+function chatLabel() { return isDeliveryRide() ? "Escribirle al repartidor" : serviceType === "taxi" ? "Escribirle al taxista" : "Escribirle al chofer"; }
 function showChatToggle() {
+  if (!chatExpanded) document.getElementById("chatToggleTxt").textContent = chatLabel();
   document.getElementById("chatToggleBtn").style.display = "inline-flex";
 }
 
 function toggleChat() {
   chatExpanded = !chatExpanded;
   document.getElementById("chatBox").style.display = chatExpanded ? "flex" : "none";
+  if (chatExpanded) document.getElementById("chatBox").scrollIntoView({ block: "center", behavior: "smooth" });
   const btn = document.getElementById("chatToggleBtn");
   btn.classList.remove("has-unread");
-  document.getElementById("chatToggleTxt").textContent = chatExpanded ? "Cerrar chat" : "Chat";
+  document.getElementById("chatToggleTxt").textContent = chatExpanded ? "Cerrar chat" : chatLabel();
 }
 
 function hideChat() {
@@ -2124,17 +2272,16 @@ function isDeliveryRide() {
 function updateEtaCard(durationSeconds) {
   const big = document.getElementById("etaBig");
   if (!big) return;
-  const sub = document.getElementById("etaSub"), badge = document.getElementById("etaBadge");
+  const sub = document.getElementById("etaSub"), badge = document.getElementById("etaMin");
   const min = durationSeconds != null ? Math.max(1, Math.round(durationSeconds / 60)) : null;
-  const unidad = serviceType === "taxi" ? "Tu taxi" : `Tu ${rideWord}`; // "motocarro" en Progreso
   const delivery = isDeliveryRide();
   if (currentRideStatus === "llegue") {
     if (delivery) { big.textContent = "Recogiendo tu pedido"; sub.textContent = "Tu repartidor ya está en el lugar"; }
     else { big.textContent = "Tu chofer ya llegó"; sub.textContent = "Sal cuando estés listo"; }
-    badge.style.display = "none"; return;
+    badge.textContent = ""; return;
   }
   if (min == null) {
-    badge.style.display = "none";
+    badge.textContent = "";
     // Sin tiempo calculado todavía: en domicilio, que diga en qué va el pedido.
     if (delivery && currentRideStatus === "en_curso") { big.textContent = "Tu pedido va en camino"; sub.textContent = "Tu repartidor va a entregarlo"; }
     else if (delivery) { big.textContent = "Tu repartidor va por tu pedido"; sub.textContent = "Primero recoge tu pedido"; }
@@ -2145,9 +2292,8 @@ function updateEtaCard(durationSeconds) {
     if (delivery) { big.textContent = `Llega en ${min} min`; sub.textContent = `Tu pedido va en camino · ${at}`; }
     else { big.textContent = `Llegas en ${min} min`; sub.textContent = `A tu destino · ${at}`; }
   } else if (delivery) { big.textContent = `Recoge en ${min} min`; sub.textContent = `Tu repartidor va por tu pedido · ${at}`; }
-  else { big.textContent = `Llega en ${min} min`; sub.textContent = `${unidad} va en camino · ${at}`; }
-  document.getElementById("etaMin").textContent = min;
-  badge.style.display = "flex";
+  else { big.textContent = `Llega en ${min} min`; sub.textContent = `En camino · ${at}`; }
+  badge.textContent = min;
 }
 
 async function updateRouteLine() {
@@ -2263,6 +2409,16 @@ function clampOccupants() {
   else if (c0 !== children) showToast("En el mototaxi " + (children === 1 ? "cabe" : "caben") + " máximo " + children + " niño" + (children === 1 ? "" : "s"));
 }
 
+// "2 adultos + 1 niño" en un renglón; «Cambiar» abre los botones de más y menos.
+function updatePaxLine() {
+  document.getElementById("paxText").textContent = `${passengers} adulto${passengers === 1 ? "" : "s"}${children ? ` + ${children} niño${children === 1 ? "" : "s"}` : ""}`;
+}
+function togglePax() {
+  const open = document.getElementById("paxCard").classList.toggle("open");
+  document.getElementById("paxLine").setAttribute("aria-expanded", String(open));
+  document.getElementById("paxAct").textContent = open ? "Listo" : "Cambiar";
+}
+
 function changePassengers(delta) {
   const before = passengers;
   passengers = Math.min(maxAdultsNow(), Math.max(1, passengers + delta));
@@ -2330,6 +2486,26 @@ function onTaxiOfferInput() {
   updateFareEstimate();
 }
 
+// El cuadro del precio crece con el número, para que quede centrado con su $.
+function sizeOfferInput(input) {
+  input.style.width = Math.max(1, String(input.value).length) + "ch";
+}
+// Botones − y + del precio: de $5 en $5 el mototaxi, de $10 en $10 el taxi. Al
+// bajar se detiene en el mínimo y al subir en el máximo de siempre.
+let motoOfferFloor = 5;
+function stepOffer(dir) {
+  const taxi = serviceType === "taxi";
+  const min = taxi ? taxiOfferMin() : motoOfferFloor, max = taxi ? taxiOfferMax() : 2000;
+  const cur = taxi ? taxiOffer : motoOffer;
+  if (dir < 0 && cur != null && cur <= min) { showToast(`El mínimo es $${min}`); return; }
+  if (dir > 0 && cur >= max) { showToast(`El máximo es $${max}`); return; }
+  const next = cur == null ? min : Math.min(max, Math.max(min, cur + dir * (taxi ? 10 : 5)));
+  document.activeElement?.blur?.(); // que el cuadro tome el número nuevo aunque se estuviera escribiendo
+  if (taxi) taxiOffer = next;
+  else { motoOffer = next; motoOfferTouched = true; }
+  updateFareEstimate();
+}
+
 function updateTaxiOfferUi() {
   const el = document.getElementById("fareEstimate");
   const btn = document.getElementById("requestBtn");
@@ -2366,8 +2542,9 @@ function updateTaxiOfferUi() {
     : `Precio sugerido${taxiSuggestion.km ? ` (~${taxiSuggestion.km} km)` : ""}: $${taxiSuggestion.price}`;
   const input = document.getElementById("taxiOfferInput");
   if (document.activeElement !== input) input.value = taxiOffer ?? "";
+  sizeOfferInput(input);
   document.getElementById("taxiOfferNote").textContent =
-    `Tú propones el precio. El taxista lo acepta o te pide hasta $${TAXI_OFFER_MAX_UP} más; tú decides.`;
+    `El taxista acepta o te pide hasta $${TAXI_OFFER_MAX_UP} más. Tú decides.`;
   box.style.display = "block";
   const min = taxiOfferMin(), max = taxiOfferMax();
   const ok = taxiOffer != null && taxiOffer >= min && taxiOffer <= max;
@@ -2382,6 +2559,7 @@ function updateFareEstimate() {
   const baseLabel = serviceType === "taxi" ? "Pedir taxi" : "Pedir mototaxi";
   document.getElementById("taxiOfferBox").style.display = "none";
   document.getElementById("motoOfferBox").style.display = "none";
+  updatePaxLine();
   updateCourtesyRow();
   if (serviceZone === "out" && pickup) {
     el.textContent = "";
@@ -2397,7 +2575,7 @@ function updateFareEstimate() {
   if (cityOffer) {
     const min = cityOfferMin(night);
     setVehPrice("Moto", "");
-    showMotoOfferUi(min, night ? "tarifa nocturna" : "", MOTO_OFFER_MAX_UP, min);
+    showMotoOfferUi(min, night ? "Tarifa nocturna" : "", MOTO_OFFER_MAX_UP, min);
     return;
   }
   const result = resolvedCityId === "ticul" ? estimateFareTicul(night) : estimateFareTekax(night);
@@ -2433,11 +2611,13 @@ function showMotoOfferUi(fixed, where, maxUp, min) {
   if (motoOffer == null || (min && !motoOfferTouched)) motoOffer = fixed;
   if (min && motoOffer < min && document.activeElement !== document.getElementById("motoOfferInput")) motoOffer = min;
   const input = document.getElementById("motoOfferInput");
-  if (document.activeElement !== input) input.value = motoOffer;
+  if (document.activeElement !== input) input.value = motoOffer ?? "";
+  sizeOfferInput(input);
+  motoOfferFloor = min || 5;
   document.getElementById("motoOfferBox").style.display = "block";
   updateCourtesyRow();
-  document.getElementById("motoOfferMin").textContent = min ? `Mínimo $${min}` : `Precio normal $${fixed}`;
-  document.getElementById("motoOfferNote").textContent = `El chofer acepta tu precio o te pide hasta $${maxUp} más. Tú decides.`;
+  document.getElementById("motoOfferMin").textContent = min ? `mínimo $${min}` : `precio normal $${fixed}`;
+  document.getElementById("motoOfferNote").textContent = `El chofer acepta o te pide hasta $${maxUp} más. Tú decides.`;
   const totalPeople = passengers + children;
   // El número de pasajeros ya está en los contadores de arriba (14-oct): aquí solo la zona.
   el.textContent = where || "";
@@ -2562,27 +2742,33 @@ function applyDestReach() {
   markActiveCard();
 }
 
+// Foto del vehículo (25-dic-2026): la misma moto y el mismo taxi blancos de la
+// página. En el mapa siguen los dibujos vistos desde arriba (vehiculos-mapa.js).
+function vehFoto(kind) {
+  return kind === "taxi"
+    ? '<img class="vfoto vf-taxi" src="icons/veh-taxi.webp" width="560" height="277" alt="" />'
+    : '<img class="vfoto vf-moto" src="icons/veh-moto.webp" width="560" height="531" alt="" />';
+}
+
 // --- Tarjetas de vehículo ---
 // #tabMoto = Exprés (precio fijo), #tabOferta = Propón tu precio (mototaxi /
 // motocarro con oferta), #tabTaxi = Taxi (no hay en las comisarías).
-function vehCardHtml(kind, note) {
-  const img = kind === "taxi" ? MVVeh.taxiSide(70) : MVVeh.motoSide(66);
-  const name = kind === "taxi" ? "Taxi" : "Mototaxi";
-  const sub = note || (kind === "taxi" ? "Tú propones el precio" : "Viajes cortos");
-  return `<span class="vc-img">${img}</span><span class="vc-txt"><b>${name}</b><small>${sub}</small></span><span class="vc-price" id="vcPrice${kind === "taxi" ? "Taxi" : "Moto"}"></span>`;
-}
-function motoCardHtml(which, note) {
-  const name = which === "oferta" ? "Propón tu precio" : comisaria ? "Moto Exprés" : "Mototaxi Exprés";
-  const sub = note || (which === "oferta" ? `${comisaria ? "Motocarro" : "Mototaxi"} · tú pones el precio` : "Precio fijo");
-  return `<span class="vc-img">${MVVeh.motoSide(66)}</span><span class="vc-txt"><b>${name}</b><small>${sub}</small></span><span class="vc-price" id="vcPrice${which === "oferta" ? "Oferta" : "Moto"}"></span>`;
+let lastMotoNote; // aviso de la tarjeta del mototaxi («Muy pronto»...), para volver a pintarla igual
+function vehCardHtml(kind, name, sub, priceId) {
+  return `<span class="vc-img">${vehFoto(kind)}</span><span class="vc-txt"><b>${name}</b><small>${sub}</small></span><span class="vc-price" id="vcPrice${priceId}"></span>`;
 }
 function renderVehCards(motoNote) {
-  document.getElementById("tabMoto").innerHTML = motoCardHtml("fijo", motoNote);
-  document.getElementById("tabOferta").innerHTML = motoCardHtml("oferta", motoNote);
-  document.getElementById("tabTaxi").innerHTML = vehCardHtml("taxi");
+  lastMotoNote = motoNote;
+  const envio = serviceCategory !== "pasaje";
+  const solo = motoOfferOnly(); // zona solo con "Propón tu precio": sin tarjeta de Exprés
+  const cupo = cityOffer && cityOffer.maxAdults ? `Hasta ${cityOffer.maxAdults} adultos` : `Hasta ${MAX_OCCUPANTS} personas`;
+  document.getElementById("tabMoto").innerHTML = vehCardHtml("moto", comisaria ? "Moto Exprés" : "Mototaxi Exprés", motoNote || "Precio fijo", "Moto");
+  document.getElementById("tabOferta").innerHTML = vehCardHtml("moto", solo ? (comisaria ? "Motocarro" : "Mototaxi") : "Propón tu precio", motoNote || (envio ? "Envío" : solo ? cupo : "Tú lo pones"), "Oferta");
+  document.getElementById("tabTaxi").innerHTML = vehCardHtml("taxi", "Taxi", envio ? "Envío en auto" : "Auto", "Taxi");
   document.getElementById("tabTaxi").style.display = comisaria ? "none" : "";
-  // Zona solo con "Propón tu precio" (offerOnly): sin tarjeta de Exprés.
-  document.getElementById("tabMoto").style.display = motoOfferOnly() ? "none" : "";
+  document.getElementById("tabMoto").style.display = solo ? "none" : "";
+  // Cuántas se ven: con una o tres, la última ocupa todo el renglón.
+  document.getElementById("serviceTypeRow").dataset.n = (solo ? 0 : 1) + 1 + (comisaria ? 0 : 1);
 }
 function markActiveCard() {
   document.getElementById("tabMoto").classList.toggle("active", serviceType === "moto" && priceMode === "fijo");
@@ -2680,7 +2866,7 @@ function setSheetCollapsed(collapsed) {
   if (!map) return;
   setTimeout(() => {
     map.invalidateSize();
-    if (pickup && dest) map.fitBounds(L.latLngBounds([pickup, dest]), { paddingTopLeft: [60, 90], paddingBottomRight: [50, 40], maxZoom: 16 });
+    if (pickStep === "trip") fitTrip();
     else if (pickup) map.panTo(pickup);
   }, 60);
 }
@@ -2798,6 +2984,7 @@ function showForOtherNote(r) {
 function setServiceCategory(category) {
   serviceCategory = category;
   updateForOtherBox();
+  renderVehCards(lastMotoNote);
   document.getElementById("catPasaje").classList.toggle("active", category === "pasaje");
   document.getElementById("catDomicilio").classList.toggle("active", category === "domicilio");
   document.getElementById("catMandado").classList.toggle("active", category === "mandado");
@@ -2927,7 +3114,7 @@ async function loadStatusAvailableDrivers() {
       .slice(0, 4)
       .map((d) => (d.photo
         ? `<div class="avatar"><img src="${d.photo}" /></div>`
-        : `<div class="avatar avatar-veh">${serviceType === "taxi" ? MVVeh.taxiSide(24) : MVVeh.motoSide(22)}</div>`))
+        : `<div class="avatar avatar-veh">${vehFoto(serviceType)}</div>`))
       .join("");
     // Tope visual en 8+ para que el número no se sienta abrumador cuando
     // haya mucha flota activa en una zona chica (ver conversación 2026-09-11).
@@ -3463,6 +3650,7 @@ function enterMap() {
   updateUseHomeBtn();
 
   map = L.map("map").setView([20.2071, -89.2809], 14); // Tekax aprox, antes de que resuelva el GPS
+  map.attributionControl.setPrefix(false);
   L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
     attribution: "&copy; OpenStreetMap",
   }).addTo(map);
@@ -3795,7 +3983,9 @@ function setPickStep(step) {
     document.getElementById("stepTitle").textContent = STEP_TEXT[step][0];
     document.getElementById("stepSub").textContent = STEP_TEXT[step][1];
   }
+  if (step !== "trip") clearTripLine();
   if (step === "trip") {
+    drawTripLine();
     // Si llegó aquí brincando con "3 Tu viaje" desde otro paso, su pin se había
     // quitado del mapa: se vuelve a dibujar.
     if (pickup && !pickupMarker) pickupMarker = L.marker(pickup, { icon: numberedIcon(1, "#f6a623") }).addTo(map);
@@ -3811,15 +4001,70 @@ function setPickStep(step) {
 }
 
 function fitTrip() {
-  // Más margen arriba: ahí están los botones del zoom y del menú.
-  if (pickup && dest) map.fitBounds(L.latLngBounds([pickup, dest]), { paddingTopLeft: [60, 90], paddingBottomRight: [50, 40], maxZoom: 16 });
+  // Margen para el botón del menú (arriba a la derecha) y para la orilla del panel (abajo).
+  const bajo = map.getSize().y < 170; // panel muy alto: poco mapa, menos margen
+  if (pickup && dest) map.fitBounds(L.latLngBounds([pickup, dest]), { paddingTopLeft: [40, bajo ? 34 : 48], paddingBottomRight: [64, bajo ? 32 : 44], maxZoom: 16 });
   else if (pickup) map.setView(pickup, 16);
 }
 
-function updateTripSummary() {
-  const ref = document.getElementById("referenceInput").value.trim();
-  document.getElementById("sumPickup").textContent = pickupLabel || ref || "✓ Marcada";
-  document.getElementById("sumDest").textContent = dest ? destLabel || "✓ Marcado" : "Sin destino";
+// Calle de la recogida y del destino en el resumen, con los mismos cruces que
+// ve el chofer (calle-cercana.js). Si no hay calles cerca o no hay señal, dice
+// que está marcado en el mapa.
+const streetTxt = new Map(); // "lat,lng" -> texto; "" = no se encontró; null = buscando
+function streetOf(p) {
+  const key = `${p.lat.toFixed(5)},${p.lng.toFixed(5)}`;
+  if (streetTxt.has(key)) return streetTxt.get(key);
+  if (!window.MVCalle) return "";
+  streetTxt.set(key, null);
+  MVCalle.describe(p.lat, p.lng)
+    .then((r) => streetTxt.set(key, (r && r.text) || ""), () => { streetTxt.delete(key); return "falla"; })
+    .then((r) => updateTripSummary(r === "falla"));
+  return null;
+}
+function updateTripSummary(sinBuscar) {
+  const say = (p, label) => {
+    if (label) return label;
+    const key = `${p.lat.toFixed(5)},${p.lng.toFixed(5)}`;
+    const t = sinBuscar === true && !streetTxt.has(key) ? "" : streetOf(p);
+    return t === null ? "Buscando la calle…" : t || "Marcado en el mapa";
+  };
+  if (pickup) document.getElementById("sumPickup").textContent = say(pickup, pickupLabel);
+  document.getElementById("sumDest").textContent = dest ? say(dest, destLabel) : "Sin destino";
+}
+
+// Si el panel crece o se achica (pasajeros, taxi, avisos), el mapa cambia de
+// alto: se reacomoda para que los dos puntos sigan a la vista.
+let mapFitTimer = null;
+function watchMapSize() {
+  if (typeof ResizeObserver === "undefined") return;
+  new ResizeObserver(() => {
+    clearTimeout(mapFitTimer);
+    mapFitTimer = setTimeout(() => {
+      if (!map || pickStep !== "trip" || !document.getElementById("mapScreen").classList.contains("active")) return;
+      map.invalidateSize();
+      fitTrip();
+    }, 120);
+  }).observe(document.getElementById("mapWrap"));
+}
+watchMapSize();
+
+// Camino de la recogida al destino, dibujado en el mapa antes de pedir. Es solo
+// una guía: si no se puede calcular, quedan los dos puntos como siempre.
+let tripLine = null, tripLineSeq = 0;
+function clearTripLine() {
+  tripLineSeq++;
+  if (tripLine && map) map.removeLayer(tripLine);
+  tripLine = null;
+}
+async function drawTripLine() {
+  clearTripLine();
+  if (!map || !pickup || !dest) return;
+  const seq = tripLineSeq;
+  try {
+    const r = await fetchRoute(pickup, dest);
+    if (seq !== tripLineSeq || pickStep !== "trip") return;
+    tripLine = L.polyline(r.points, { className: "trip-line", weight: 5, lineCap: "round", interactive: false }).addTo(map);
+  } catch {}
 }
 
 function setPickupAt(latlng, label) {
@@ -4100,12 +4345,14 @@ async function requestRide() {
 
   statusMap = L.map("statusMap").setView([pickup.lat, pickup.lng], 15);
   L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: "&copy; OpenStreetMap" }).addTo(statusMap);
+  statusMap.attributionControl.setPrefix(false);
   L.marker([pickup.lat, pickup.lng], { icon: numberedIcon(1, "#f6a623") }).addTo(statusMap);
   if (dest) L.marker([dest.lat, dest.lng], { icon: numberedIcon(2, "#3498db") }).addTo(statusMap);
+  if (dest) statusMap.fitBounds(L.latLngBounds([[pickup.lat, pickup.lng], [dest.lat, dest.lng]]), { paddingTopLeft: [40, 48], paddingBottomRight: [40, 56], maxZoom: 15 });
   initStatusMapFollow();
   startStatusAvailableDriversPolling();
   updateEmergencyBtn();
-  document.getElementById("statusIcon").innerHTML = serviceType === "taxi" ? MVVeh.taxiSide(64) : MVVeh.motoSide(60);
+  document.getElementById("statusIcon").innerHTML = vehFoto(serviceType);
   if (ride.offer_price != null) setupTaxiSearch(ride.offer_price, []);
 
   connectWs();
@@ -4232,12 +4479,11 @@ async function loadAllyAd() {
   const box = document.getElementById("allyAd");
   if (!allyAd || !["buscando", "aceptado", "llegue"].includes(currentRideStatus)) { hideAllyAd(); return; }
   box.innerHTML = `
-    <div class="ally-label">Negocio aliado</div>
     <div class="ally-row">
       ${allyAd.image ? `<img class="ally-logo" src="${allyAd.image}" alt="" />` : ""}
-      <div><div class="ally-name">${escapeHtml(allyAd.name)}</div>${allyAd.tagline ? `<div class="ally-tag">${escapeHtml(allyAd.tagline)}</div>` : ""}</div>
-    </div>
-    <button class="btn ic-btn" onclick="tapAllyAd()"><svg class="li" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.5 7.2L4 20l1.3-4.6A8 8 0 1 1 21 12z"/></svg>Escribir por WhatsApp</button>`;
+      <div class="ally-txt"><div class="ally-name">${escapeHtml(allyAd.name)}</div>${allyAd.tagline ? `<div class="ally-tag">${escapeHtml(allyAd.tagline)}</div>` : ""}<div class="ally-label">Negocio aliado</div></div>
+      <button class="ally-wa" onclick="tapAllyAd()">WhatsApp</button>
+    </div>`;
   box.style.display = "block";
 }
 
@@ -4372,6 +4618,7 @@ function clearTaxiOffers() {
   offersTicker = null;
   const list = document.getElementById("offersList");
   if (list) list.innerHTML = "";
+  document.getElementById("status").classList.remove("con-ofertas");
 }
 
 function fmtCountdown(ms) {
@@ -4381,49 +4628,49 @@ function fmtCountdown(ms) {
 
 // Por qué el chofer pide más (lo elige al mandar su contraoferta; ver rides.js OFFER_REASONS).
 // "otro" no se explica: solo se muestra cuánto más pide.
-const OFFER_REASON_TXT = { lluvia: "🌧️ Está lloviendo", lejos: "📍 Es lejos", noche: "🌙 Es de noche", camino: "🛣️ Camino difícil" };
+const OFFER_REASON_TXT = { lluvia: "Está lloviendo", lejos: "Es lejos", noche: "Es de noche", camino: "Camino difícil" };
 
 function offerWhyHtml(o) {
   const mine = ride && ride.offer_price;
   if (!mine || !(o.price > mine)) return "";
   const why = OFFER_REASON_TXT[o.reason];
-  return `<div class="offer-why"><b>Te pide $${o.price - mine} más</b>${why ? ` · ${why}` : ""}</div>
-        <div class="sub" style="margin-top:6px;">Tu oferta <s>$${mine}</s> → <b>$${o.price}</b></div>`;
+  return `<div class="offer-why"><b>Te pide $${o.price - mine} más</b><span>${why ? `${why}. ` : ""}Tú ofreciste $${mine}.</span></div>`;
 }
 
 function renderTaxiOffers() {
   const list = document.getElementById("offersList");
   if (!list) return;
+  document.getElementById("status").classList.toggle("con-ofertas", taxiOffers.size > 0);
   if (taxiOffers.size === 0) {
     list.innerHTML = ride && ride.offer_price != null && currentRideStatus === "buscando"
       ? `<div class="offers-hint">${serviceType === "taxi" ? "Los taxistas cercanos" : rideWord === "motocarro" ? "Los choferes de tu comisaría" : "Los choferes cercanos"} están viendo tu oferta. Si alguno te propone otro precio, aparece aquí.</div>`
       : "";
     return;
   }
-  list.innerHTML = [...taxiOffers.values()]
+  const quien = serviceType === "taxi" ? "taxista" : "chofer", n = taxiOffers.size;
+  list.innerHTML = `<div class="offers-top">${n === 1 ? `Un ${quien} te contestó` : `${n} ${quien === "chofer" ? "choferes" : "taxistas"} te contestaron`}</div>` + [...taxiOffers.values()]
     .sort((a, b) => a.price - b.price)
     .map((o) => {
       const d = o.driver || {};
       const photo = d.photo
         ? `<img class="driverPhoto" src="${d.photo}" />`
-        : `<div class="driverPhoto driverPhotoFallback">${serviceType === "taxi" ? MVVeh.taxiSide(46) : MVVeh.motoSide(42)}</div>`;
+        : `<div class="driverPhoto driverPhotoFallback">${vehFoto(serviceType)}</div>`;
       return `
       <div class="card offer-card fade-in">
         <div class="offer-head">
           ${photo}
           <div class="offer-who">
-            <div class="name">${escapeHtml(d.name || (serviceType === "taxi" ? "Taxista" : "Chofer"))}${d.es_fundador ? ` <span class="chip chip-accent" style="font-size:10.5px;padding:1px 7px;">Fundador</span>` : ""}</div>
-            <div class="sub">${escapeHtml(d.vehicle || (serviceType === "taxi" ? "Taxi" : "Motocarro"))}${d.numero_unidad ? " " + numeroTxt(d) : ""}${d.vehicle_color ? " " + escapeHtml(d.vehicle_color.toLowerCase()) : ""} · te lleva por</div>
+            <div class="name">${escapeHtml(d.name || (serviceType === "taxi" ? "Taxista" : "Chofer"))}</div>
+            <div class="sub">${escapeHtml(d.vehicle || (serviceType === "taxi" ? "Taxi" : "Mototaxi"))}${d.numero_unidad ? " " + numeroTxt(d) : ""}${d.vehicle_color ? " " + escapeHtml(d.vehicle_color.toLowerCase()) : ""}${d.es_fundador ? " · Fundador" : ""}</div>
           </div>
           <div class="offer-price">$${o.price}</div>
         </div>
         ${offerWhyHtml(o)}
         ${o.depositAmount ? `<div class="sub" style="margin-top:6px;">Pide anticipo de $${o.depositAmount} por depósito</div>` : ""}
         <div class="offer-actions">
-          <button class="btn" onclick="acceptTaxiOffer(${o.id})">Aceptar $${o.price}</button>
-          <button class="btn btn-secondary" onclick="rejectTaxiOffer(${o.id})">No, gracias</button>
+          <button class="btn" onclick="acceptTaxiOffer(${o.id})">Aceptar por $${o.price}</button>
+          <button class="btn btn-secondary" onclick="rejectTaxiOffer(${o.id})">No, seguir buscando</button>
         </div>
-        <div class="sub" style="margin-top:8px;text-align:center;">Si no te conviene, otro ${serviceType === "taxi" ? "taxista" : "chofer"} puede aceptar tu precio.</div>
         <div class="sub" style="margin-top:6px;text-align:center;">Vence en <span class="offer-timer" data-offer="${o.id}">${fmtCountdown(o.expiresAt - Date.now())}</span></div>
       </div>`;
     })
@@ -4504,6 +4751,7 @@ async function onDriverAssigned(driver, agreedPrice, deposit) {
   const cancelBtnEl = document.getElementById("cancelBtn");
   cancelBtnEl.style.display = "inline-block";
   cancelBtnEl.textContent = "Cancelar viaje";
+  document.getElementById("status").classList.add("con-chofer");
   const card = document.getElementById("driverCard");
   card.style.display = "block";
   let badgeHtml = "";
@@ -4511,30 +4759,25 @@ async function onDriverAssigned(driver, agreedPrice, deposit) {
     const res = await fetch(API + "/api/drivers/ranking");
     const ranking = await res.json();
     const mine = ranking.find((r) => r.id === driver.id);
-    if (mine) badgeHtml = `<span class="chip chip-accent">Top #${mine.rank}</span>`;
+    if (mine) badgeHtml = `Top #${mine.rank}`;
   } catch {
     // sin insignia si falla, no bloquea el resto del flujo
   }
   card.innerHTML = `
-    <div class="eta-row"><div class="eta-txt"><b id="etaBig">${isDeliveryRide() ? "Tu repartidor va por tu pedido" : "Tu chofer va en camino"}</b><span id="etaSub">${isDeliveryRide() ? "Primero recoge tu pedido" : `${serviceType === "taxi" ? "Tu taxi" : `Tu ${rideWord}`} va por ti`}</span></div><div class="eta-badge" id="etaBadge" style="display:none;"><b id="etaMin"></b><small>min</small></div></div>
-    ${isDeliveryRide() ? "" : `<div class="wait-note" id="waitNote"><span>🛵</span><span><b>Tu chofer ya salió por ti.</b> Espéralo en tu punto de encuentro; míralo acercarse en el mapa.</span></div>`}
+    <div class="eta-row"><div class="eta-txt"><b id="etaBig">${isDeliveryRide() ? "Tu repartidor va por tu pedido" : "Tu chofer va en camino"}</b><span id="etaSub">${isDeliveryRide() ? "Primero recoge tu pedido" : `${serviceType === "taxi" ? "Tu taxi" : `Tu ${rideWord}`} va por ti`}</span><i id="etaMin" hidden></i></div>${vehFoto(serviceType)}</div>
+    ${isDeliveryRide() ? "" : `<div class="wait-note" id="waitNote"><b>Tu chofer ya salió por ti.</b> Espéralo en tu punto de encuentro.</div>`}
     <div class="driverInfo">
-      ${driver.photo ? `<img class="driverPhoto" src="${driver.photo}" onclick="openPhotoLightbox('${driver.photoFull || driver.photo}')" />` : `<div class="driverPhoto driverPhotoFallback">${serviceType === "taxi" ? MVVeh.taxiSide(46) : MVVeh.motoSide(42)}</div>`}
+      ${driver.photo ? `<img class="driverPhoto" src="${driver.photo}" onclick="openPhotoLightbox('${driver.photoFull || driver.photo}')" />` : `<div class="driverPhoto driverPhotoFallback">${vehFoto(serviceType)}</div>`}
       <div class="driverInfo-main">
         <div class="name">${escapeHtml(driver.name)}</div>
         <div class="driver-chips">
-          ${badgeHtml}
-          ${driver.es_fundador ? `<span class="chip chip-accent">Fundador</span>` : ""}
-          <span class="chip">${driver.vehicle ? escapeHtml(driver.vehicle) : (serviceType === "taxi" ? "Taxi" : "Mototaxi")}</span>
-          ${driver.numero_unidad ? `<span class="chip"><b>${numeroTxt(driver)}</b></span>` : ""}
+          <span class="chip">${[driver.vehicle ? escapeHtml(driver.vehicle) : (serviceType === "taxi" ? "Taxi" : "Mototaxi"), driver.numero_unidad ? `<b>${numeroTxt(driver)}</b>` : ""].filter(Boolean).join(" ")}</span>
           ${vehicleColorChip(driver)}
         </div>
-        ${driver.grupo ? `<div class="meta">Agrupación: ${escapeHtml(driver.grupo)}</div>` : ""}
-        <div class="meta meta-tel"><svg class="li" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/></svg>${driver.phone}</div>
+        <div class="meta">${[driver.grupo ? escapeHtml(driver.grupo) : "", driver.es_fundador ? "Fundador" : "", badgeHtml].filter(Boolean).join(" · ")}</div>
       </div>
-      <div class="driverVeh">${serviceType === "taxi" ? MVVeh.taxiSide(92) : MVVeh.motoSide(88)}</div>
+      <div id="agreedPriceBox"></div>
     </div>
-    <div id="agreedPriceBox"></div>
     <div id="pickupWaitBox"></div>
     <div id="stopWaitBox"></div>
     <div id="depositBox"></div>`;
@@ -4628,11 +4871,11 @@ function showArrivedOverlay(again) {
   const driverName = escapeHtml(String(d.name || "Tu chofer").trim().split(/\s+/)[0]);
   const unit = [d.vehicle ? escapeHtml(d.vehicle) : (serviceType === "taxi" ? "Taxi" : "Mototaxi"), numeroTxt(d)].filter(Boolean).join(" · ");
   el.innerHTML = `
-    <div class="arr-veh">${serviceType === "taxi" ? MVVeh.taxiSide(120) : MVVeh.motoSide(120)}</div>
-    <h2>${para ? `¡El chofer ya llegó por ${escapeHtml(para)}!` : "¡Tu chofer<br>ya llegó!"}</h2>
+    <div class="arr-veh">${vehFoto(serviceType)}</div>
+    <h2>${para ? `El chofer ya llegó por ${escapeHtml(para)}` : "Tu chofer<br>ya llegó"}</h2>
     <div class="arr-who">${again ? `${driverName} te sigue esperando` : `${driverName} te está esperando`}</div>
     <div class="arr-unit">${unit}</div>
-    <button class="arr-go" onclick="riderComingOut()">${para ? "Ya va saliendo 👍" : "Ya voy 👍"}</button>
+    <button class="arr-go" onclick="riderComingOut()">${para ? "Ya va saliendo" : "Ya voy"}</button>
     <button class="arr-map" onclick="closeArrivedOverlay()">Ver mapa</button>`;
   el.classList.add("show");
   clearArrivedTimers();
@@ -4666,7 +4909,7 @@ function hideArrivedOverlay() {
 
 function onDriverArrived(arrivedAt) {
   const wn = document.getElementById("waitNote");
-  if (wn) wn.innerHTML = `<span>📍</span><span><b>Tu chofer ya llegó.</b> Sal a tu punto de encuentro; te está esperando.</span>`;
+  if (wn) wn.remove(); // la tarjeta ya dice «Tu chofer ya llegó · Sal cuando estés listo»
   currentRideStatus = "llegue";
   showArrivedOverlay(false);
   document.getElementById("statusText").textContent = isDeliveryRide()
@@ -4768,7 +5011,7 @@ function renderStopWaitBox() {
   const charge = Math.ceil(ms / 60000) * TAXI_WAIT_RATE_PER_MIN;
   box.innerHTML = `
     <div class="agreed-box">
-      <div class="lbl">${stopWaitSince ? "⏱️ Espera en curso (parada en el camino)" : "Paradas en el camino"}</div>
+      <div class="lbl">${stopWaitSince ? "Espera en curso (parada en el camino)" : "Paradas en el camino"}</div>
       <div style="font-weight:700;font-size:18px;">${fmtMmSs(ms)} · +$${charge}</div>
       <div style="font-size:12.5px;color:var(--text-dim);margin-top:4px;">$${TAXI_WAIT_RATE_PER_MIN} por minuto · se suma al precio acordado.</div>
     </div>`;
@@ -4791,15 +5034,12 @@ function renderAgreedPrice(agreedPrice) {
     const premio = ride && ride.ride_type !== "taxi" && Number(ride.sin_cuota) === 1;
     box.innerHTML = premio ? `
       <div class="agreed-box">
-        <div><div class="lbl">🪙 Pagas con tu premio de Monedas</div>
+        <div><div class="lbl">Pagas con tu premio de Monedas</div>
           <div class="lbl" style="font-weight:500;margin-top:2px">Sin la cuota de $${SERVICE_FEE} · tu chofer ya lo sabe</div></div>
         <div class="amt" style="text-align:right;flex-shrink:0;margin-left:10px">$${Math.max(0, agreedPrice - SERVICE_FEE)}<span class="mxn">MXN</span>
           <div style="font-size:13px;font-weight:600;opacity:.55"><s>$${agreedPrice}</s></div></div>
       </div>` : `
-      <div class="agreed-box">
-        <div class="lbl">Precio acordado</div>
-        <div class="amt">$${agreedPrice}<span class="mxn">MXN</span></div>
-      </div>`;
+      <div class="agreed-lado"><b>$${agreedPrice}</b><span>acordado</span></div>`;
   }
 }
 
@@ -5073,7 +5313,7 @@ function saveRideToLocalHistory(rideId, token) {
 function badgeCardHtml(count) {
   const tier = riderTierLabel(count);
   const next = nextTierProgress(count);
-  const medal = tier ? `<span class="medal-ring tier-${RIDER_TIERS.find((x) => count >= x.min).cls}">${TIER_CROWN}</span>` : MVVeh.motoSide(70);
+  const medal = tier ? `<span class="medal-ring tier-${RIDER_TIERS.find((x) => count >= x.min).cls}">${TIER_CROWN}</span>` : vehFoto("moto");
   const tierName = tier || `Pasajero MotoVecino ${resolvedCityLabel}`;
   return `
     <div class="card badge-card">
@@ -5165,7 +5405,7 @@ function setHistoryFilter(f) {
 
 // Mini mapa del recorrido: la línea va del punto de recogida al destino, a escala.
 function tripMiniMap(r) {
-  if (r.pickup_lat == null || r.dest_lat == null) return r.ride_type === "taxi" ? MVVeh.taxiSide(64) : MVVeh.motoSide(60);
+  if (r.pickup_lat == null || r.dest_lat == null) return vehFoto(r.ride_type);
   const W = 84, H = 64, P = 12;
   const dx = (r.dest_lng - r.pickup_lng) * Math.cos((r.pickup_lat * Math.PI) / 180);
   const dy = r.dest_lat - r.pickup_lat;
@@ -5838,6 +6078,8 @@ async function logoutRider() {
 // Si llega sin ese dato (revisión cada pocos segundos), se compara lo ganado antes y ahora.
 function onCompleted(coinsEarned) {
   hideArrivedOverlay();
+  document.getElementById("status").classList.remove("con-chofer");
+  document.getElementById("status").classList.add("fin");
   clearInterval(pickupWaitTimer);
   clearInterval(stopWaitTimer);
   stopStatusAvailableDriversPolling();
@@ -5937,6 +6179,7 @@ function onCancelledByDriver() {
   hideAllyAd();
   hideDeliveryCodeBox();
   localStorage.removeItem("motoya_active_ride");
+  document.getElementById("status").classList.remove("con-chofer");
   document.getElementById("statusText").textContent = "El viaje fue cancelado.";
   document.getElementById("connWarning").style.display = "none";
   hideChat();
@@ -6112,13 +6355,14 @@ async function cancelRide() {
   });
   if (!res.ok) showToast("No se pudo avisar la cancelación al servidor — si el chofer sigue en camino, contáctalo directo");
   const cancelData = res.ok ? await res.json().catch(() => ({})) : {};
+  document.getElementById("status").classList.remove("con-chofer");
   document.getElementById("statusText").textContent = cancelData.lateCancel
     ? "Viaje cancelado. Como tu chofer ya estaba cerca, te contó como falta."
     : "Viaje cancelado.";
   document.getElementById("waitNote")?.remove();
   // Que no se quede «Llega en 2 min» en la tarjeta de un viaje ya cancelado.
   const etaBigEl = document.getElementById("etaBig");
-  if (etaBigEl) { etaBigEl.textContent = "Viaje cancelado"; document.getElementById("etaSub").textContent = ""; document.getElementById("etaBadge").style.display = "none"; }
+  if (etaBigEl) { etaBigEl.textContent = "Viaje cancelado"; document.getElementById("etaSub").textContent = ""; document.getElementById("etaMin").textContent = ""; }
   document.getElementById("statusText").scrollIntoView({ block: "center" });
   document.getElementById("connWarning").style.display = "none";
   hideChat();
@@ -6166,8 +6410,9 @@ async function restoreActiveRide() {
     serviceType = fetched.ride_type === "taxi" ? "taxi" : "moto";
     document.getElementById("form").classList.remove("active");
     document.getElementById("status").classList.add("active");
-    document.getElementById("statusIcon").innerHTML = serviceType === "taxi" ? MVVeh.taxiSide(64) : MVVeh.motoSide(60);
+    document.getElementById("statusIcon").innerHTML = vehFoto(serviceType);
     showForOtherNote(fetched);
+    document.getElementById("status").classList.add("sin-mapa"); // ya terminó: no hay mapa que enseñar
     onCompleted();
     return true;
   }
@@ -6190,12 +6435,14 @@ async function restoreActiveRide() {
 
   statusMap = L.map("statusMap").setView([pickup.lat, pickup.lng], 15);
   L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: "&copy; OpenStreetMap" }).addTo(statusMap);
+  statusMap.attributionControl.setPrefix(false);
   L.marker([pickup.lat, pickup.lng], { icon: numberedIcon(1, "#f6a623") }).addTo(statusMap);
   if (dest) L.marker([dest.lat, dest.lng], { icon: numberedIcon(2, "#3498db") }).addTo(statusMap);
+  if (dest) statusMap.fitBounds(L.latLngBounds([[pickup.lat, pickup.lng], [dest.lat, dest.lng]]), { paddingTopLeft: [40, 48], paddingBottomRight: [40, 56], maxZoom: 15 });
   initStatusMapFollow();
   startStatusAvailableDriversPolling();
   updateEmergencyBtn();
-  document.getElementById("statusIcon").innerHTML = serviceType === "taxi" ? MVVeh.taxiSide(64) : MVVeh.motoSide(60);
+  document.getElementById("statusIcon").innerHTML = vehFoto(serviceType);
   if (fetched.status === "buscando" && fetched.offer_price != null) setupTaxiSearch(fetched.offer_price, fetched.offers);
   loadAllyAd();
   renderDeliveryCodeBox();
