@@ -2650,7 +2650,7 @@ function applyZone(zone, zoneLabel, com, soon, offer, reach) {
     if (espera) notice.classList.remove("out"); // invitación, no error
     notice.innerHTML = espera ? espera : zoneOutsideYucatan
       ? "<strong>Todavía no llegamos a tu zona.</strong> ¡Pronto estaremos ahí!"
-      : "<strong>MotoVecino todavía no llega a tu zona.</strong> ¡Pronto en más municipios de Yucatán!";
+      : "<strong>MotoVecino todavía no llega a tu zona.</strong> ¡Pronto en más municipios!";
     if (pickup) document.getElementById("pickHint").textContent = "Todavía no llegamos a este punto";
     notice.style.display = "block";
     tabMoto.classList.add("unavailable");
