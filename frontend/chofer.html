@@ -4101,7 +4101,7 @@ function clearPendingRoute() {
 // true = el chofer movió, acercó o centró el mapa después del último acomodo:
 // se respeta su vista aunque la tarjeta cambie de alto.
 let mapaDelChofer = false;
-function marcarMapaDelChofer() { mapaDelChofer = true; }
+function marcarMapaDelChofer() { mapaDelChofer = true; if (currentRide && !followMe) lastMapTouchAt = Date.now(); }
 function fitPendingRoute(r) {
   if (!map || !r) return;
   const pts = [[r.pickup_lat, r.pickup_lng]];
