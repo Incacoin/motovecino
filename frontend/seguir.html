@@ -89,6 +89,7 @@
   #visor { position: fixed; inset: 0; z-index: 2000; display: flex; align-items: center; justify-content: center; padding: 24px; background: rgba(0,0,0,.88); }
   #visor img { max-width: 90vw; max-height: 80vh; border-radius: 20px; }
 
+  #mapWrap[hidden] + #hoja { margin-top: 0; max-height: none; border-radius: 0; box-shadow: none; }
   @media (max-height: 640px) { #estado { font-size: 25px; } #vehFoto { width: 80px; } #hoja { padding-top: 18px; } }
   /* Computadora: la información a un lado, sin estirarse */
   @media (min-width: 860px) {
@@ -150,7 +151,8 @@ const CITY = { tekax: "Tekax", ticul: "Ticul", oxkutzcab: "Oxkutzcab", akil: "Ak
 let ride = null, status = null, serviceType = "moto", kind = "viaje", name = "";
 let pickup = null, dest = null;
 let map = null, driverMarker = null, driverPos = null, posAt = null;
-let routeLine = null, routeTimer = null, routeRetry = null, routeSeq = 0, etaMin = null;
+let routeLine = null, routeTimer = null, routeRetry = null, routeSeq = 0, etaMin = null, etaAt = 0;
+let avisos = 0; // sube con cada aviso en vivo; ver sync()
 let sinSenal = false, seMovio = false, ws = null;
 
 const terminado = () => FIN.includes(status);
@@ -170,7 +172,7 @@ function showError(tit, txt, retry) {
 // viaje: la familia de un pasajero. envio: un domicilio que alguien compartió.
 // pedido: el cliente de un negocio que espera lo que compró.
 function textos() {
-  const min = sinSenal ? null : etaMin; // sin señal no se promete un tiempo
+  const min = sinSenal || Date.now() - etaAt > 60000 ? null : etaMin; // sin señal o con un cálculo viejo no se promete un tiempo
   const at = min != null ? ` · ${hora(Date.now() + min * 60000)}` : "";
   if (kind === "viaje") {
     if (status === "buscando") return ["Buscando chofer", "En cuanto uno acepte, lo ves aquí."];
@@ -283,17 +285,26 @@ async function updateRoute() {
   if (!r) { // falló el servicio de rutas: se queda lo de antes y se intenta pronto
     clearTimeout(routeRetry);
     routeRetry = setTimeout(updateRoute, 5000);
+    if (map && (!routeLine || Date.now() - etaAt > 60000)) { // línea recta punteada: solo la dirección
+      if (routeLine) map.removeLayer(routeLine);
+      routeLine = L.polyline([driverPos, target], { className: "ruta", weight: 4, opacity: .8, dashArray: "2 10", interactive: false }).addTo(map);
+    }
+    render();
     return;
   }
-  if (routeLine) map.removeLayer(routeLine);
-  routeLine = L.polyline(r.points, { className: "ruta", weight: 5, opacity: .95, interactive: false }).addTo(map);
+  if (map) {
+    if (routeLine) map.removeLayer(routeLine);
+    routeLine = L.polyline(r.points, { className: "ruta", weight: 5, opacity: .95, interactive: false }).addTo(map);
+  }
   etaMin = Math.max(1, Math.round(r.duration / 60));
+  etaAt = Date.now();
   render();
 }
 
 function placeDriver(lat, lng) {
   if (lat == null || lng == null) return;
   driverPos = { lat, lng };
+  if (!map) return;
   if (!driverMarker) driverMarker = L.marker([lat, lng], { icon: MVVeh.vehIcon(serviceType), interactive: false, zIndexOffset: 500 }).addTo(map);
   else MVVeh.moveVeh(driverMarker, lat, lng);
 }
@@ -322,7 +333,9 @@ async function loadRide() {
   const res = await fetch(`/api/rides/${encodeURIComponent(rideId)}?t=${encodeURIComponent(shareToken)}`);
   if (res.status === 404) return null;
   if (!res.ok) throw new Error("HTTP " + res.status);
-  return res.json();
+  const r = await res.json();
+  r.ahora = Date.parse(res.headers.get("date")) || Date.now(); // hora del servidor: la del celular puede estar mal
+  return r;
 }
 // Al volver a conectarse (o a abrir la pantalla) se pregunta cómo va: mientras
 // estuvo sin conexión pudo empezar o terminar el viaje.
@@ -331,8 +344,13 @@ async function sync() {
   if (syncing || terminado()) return;
   syncing = true;
   try {
-    const r = await loadRide();
-    if (r && !terminado()) takeRide(r);
+    for (let i = 0; i < 3; i++) {
+      const antes = avisos;
+      const r = await loadRide();
+      if (antes !== avisos) continue; // cambió mientras llegaba: esta respuesta ya es vieja
+      if (r && !terminado()) takeRide(r);
+      break;
+    }
   } catch {} finally { syncing = false; }
 }
 function takeRide(r) {
@@ -340,8 +358,9 @@ function takeRide(r) {
   if (r.driver && !FIN.includes(r.status)) {
     placeDriver(r.driver.lat, r.driver.lng);
     const caida = fechaMs(r.driver_disconnected_at);
-    sinSenal = Date.now() - caida > 20000; // antes de 20 s puede ser un parpadeo; si sigue, el servidor avisa
-    posAt = Number.isFinite(caida) ? caida : Date.now();
+    const hace = r.ahora - caida; // NaN si está conectado
+    sinSenal = hace >= 20000; // antes de 20 s puede ser un parpadeo; si sigue, el servidor avisa
+    posAt = Date.now() - (hace > 0 ? hace : 0);
   }
   applyStatus(r.status);
   renderDriver(r.driver);
@@ -358,6 +377,7 @@ function connectWs() {
   ws.onmessage = (ev) => {
     const { type, payload } = JSON.parse(ev.data);
     if (terminado()) return;
+    if (["ride_accepted", "status_change", "driver_disconnected", "driver_reconnected", "driver_lost"].includes(type)) avisos++;
     if (type === "ride_accepted") {
       sinSenal = false; posAt = Date.now();
       placeDriver(payload.lat, payload.lng);
@@ -366,11 +386,11 @@ function connectWs() {
     }
     if (type === "driver_location") {
       posAt = Date.now();
-      const primera = !driverMarker;
+      const primera = !driverPos;
       placeDriver(payload.lat, payload.lng);
       if (sinSenal) setSenal(false);
       else if (primera) updateRoute();
-      if (primera || !map.getBounds().pad(-0.08).contains(driverPos)) sigue();
+      if (map && (primera || !map.getBounds().pad(-0.08).contains(driverPos))) sigue();
     }
     if (type === "status_change") {
       if (payload.status === "completado") ride.completed_at = ride.completed_at || new Date().toISOString();
@@ -383,6 +403,17 @@ function connectWs() {
   ws.onclose = () => { clearInterval(ping); if (!terminado()) setTimeout(connectWs, 2500); };
 }
 
+function creaMapa() {
+  map = L.map("map", { zoomControl: false }).setView(pickup, 15);
+  map.attributionControl.setPrefix(false);
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: "&copy; OpenStreetMap", maxZoom: 19 }).addTo(map);
+  L.marker(pickup, { icon: pinIcon(kind === "pedido" ? "Negocio" : "Recogida"), interactive: false }).addTo(map);
+  if (dest) L.marker(dest, { icon: pinIcon(kind === "viaje" ? "Destino" : "Entrega", true), interactive: false }).addTo(map);
+  map.on("dragstart", () => { seMovio = true; $("centrar").hidden = false; });
+  $("centrar").onclick = () => { seMovio = false; $("centrar").hidden = true; encuadra(); };
+  if (window.ResizeObserver) new ResizeObserver(() => { if (seMovio) map.invalidateSize(); else encuadra(); }).observe($("mapWrap"));
+}
+
 async function init() {
   if (!rideId || !shareToken) return showError("Este enlace no está completo", "Pide que te lo compartan otra vez.");
   let r;
@@ -393,7 +424,8 @@ async function init() {
   kind = r.business_id ? "pedido" : r.service_kind === "domicilio" || r.service_kind === "mandado" ? "envio" : "viaje";
   serviceType = r.ride_type === "taxi" ? "taxi" : "moto";
   // Si lo pidieron para otra persona, quien viaja es ella. Solo el primer nombre.
-  const quien = String((kind === "viaje" && r.for_name) || r.rider_name || "").trim();
+  // En un pedido hecho por la app, rider_name es el cliente: el negocio va aparte.
+  const quien = String((kind === "viaje" && r.for_name) || (kind === "pedido" && r.business_name) || r.rider_name || "").trim();
   name = kind === "pedido" ? quien || "el negocio" : quien.split(/\s+/)[0] || "tu familiar";
   pickup = { lat: r.pickup_lat, lng: r.pickup_lng };
   dest = r.dest_lat != null ? { lat: r.dest_lat, lng: r.dest_lng } : null;
@@ -408,14 +440,8 @@ async function init() {
   $("aviso").hidden = true;
   $("mapWrap").hidden = $("hoja").hidden = false;
   document.body.classList.add("viaje");
-  map = L.map("map", { zoomControl: false }).setView(pickup, 15);
-  map.attributionControl.setPrefix(false);
-  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: "&copy; OpenStreetMap", maxZoom: 19 }).addTo(map);
-  L.marker(pickup, { icon: pinIcon(kind === "pedido" ? "Negocio" : "Recogida"), interactive: false }).addTo(map);
-  if (dest) L.marker(dest, { icon: pinIcon(kind === "viaje" ? "Destino" : "Entrega", true), interactive: false }).addTo(map);
-  map.on("dragstart", () => { seMovio = true; $("centrar").hidden = false; });
-  $("centrar").onclick = () => { seMovio = false; $("centrar").hidden = true; encuadra(); };
-  if (window.ResizeObserver) new ResizeObserver(() => { if (seMovio) map.invalidateSize(); else encuadra(); }).observe($("mapWrap"));
+  if (window.L) creaMapa();
+  else $("mapWrap").hidden = true; // no cargó el mapa: que al menos vea cómo va
 
   takeRide(r);
   if (terminado()) return;
