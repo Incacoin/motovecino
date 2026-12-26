@@ -4,21 +4,28 @@
 // - Una vez por apertura, solo en la app instalada (no en el navegador).
 // - Nunca con un viaje en curso, ni si se abrió desde un enlace, ni si el
 //   celular tiene apagadas las animaciones. Un toque la quita.
+// - En la página web (data-web) sale al entrar, una vez por visita. No sale si
+//   viene de otra pantalla de MotoVecino, ni si el enlace lleva a algo en
+//   especial (#seccion, ?instalar, ?probar). También se quita al deslizar.
 (function () {
   "use strict";
+  var WEB = !!(document.currentScript && document.currentScript.hasAttribute("data-web"));
   var DURA = 2.05, SALE = 0.28, TOPE = 5000;
   var RITMO = DURA / 2.72; // 2.72 s de animación + 0.28 s al desvanecerse = 3 segundos
   function hayViaje() { try { return !!localStorage.getItem("motoya_active_ride"); } catch (e) { return false; } }
   function toca() {
     try {
       if (/[?&]arranque=1/.test(location.search)) return true; // para probarla
-      if (!(matchMedia("(display-mode: standalone)").matches || navigator.standalone === true)) return false;
+      var instalada = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+      if (instalada === WEB) return false;
       // La marca se guarda antes que nada: si esta apertura empezó sin animación
       // (viaje en curso, enlace), no debe salir después al recargar la página.
       if (sessionStorage.getItem("mv_arranque")) return false;
       sessionStorage.setItem("mv_arranque", "1"); // si no se puede guardar, no sale
       if (matchMedia("(prefers-reduced-motion: reduce)").matches) return false;
-      return !location.search && !location.hash && !hayViaje();
+      if (location.hash || hayViaje()) return false;
+      if (WEB) return !/[?&](instalar|probar)(=|&|$)/.test(location.search) && document.referrer.indexOf(location.origin + "/") !== 0;
+      return !location.search;
     } catch (e) { return false; }
   }
   if (!toca()) return;
@@ -101,9 +108,10 @@
     }
   }
 
-  var t = 0, antes = 0, vivo = true, meta = document.querySelector('meta[name="theme-color"]');
+  var t = 0, antes = 0, vivo = true, meta = document.querySelector('meta[name="theme-color"]'), colorWeb = meta && meta.content;
   function acaba(yaMismo) {
     if (!vivo) return; vivo = false;
+    if (WEB && meta) meta.content = colorWeb;
     if (typeof applyRiderTheme === "function") try { applyRiderTheme(); } catch (e) {}
     ov.style.opacity = "0"; ov.style.pointerEvents = "none";
     setTimeout(function () { ov.remove(); }, yaMismo ? 0 : SALE * 1000 + 40);
@@ -118,6 +126,7 @@
     requestAnimationFrame(cuadro);
   }
   ov.addEventListener("click", function () { acaba(); });
+  if (WEB) ["wheel", "touchmove", "keydown"].forEach(function (e) { window.addEventListener(e, function () { acaba(); }, { passive: true, once: true }); });
   setTimeout(acaba, TOPE); // pase lo que pase, nunca tapa la app más de 5 segundos
   try { document.fonts.load("700 20px Inter"); } catch (e) {}
   requestAnimationFrame(cuadro);
