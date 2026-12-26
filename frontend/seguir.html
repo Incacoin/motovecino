@@ -2,327 +2,427 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <title>Viaje en vivo - MotoVecino</title>
 <link rel="icon" type="image/svg+xml" href="icons/favicon.svg?v=2" />
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=2" />
-<link rel="stylesheet" href="style.css" />
+<!-- Claro u oscuro, según lo tenga el celular de quien abre el enlace. -->
+<script>
+  (function () {
+    const q = window.matchMedia("(prefers-color-scheme: dark)");
+    const set = () => { document.documentElement.dataset.theme = q.matches ? "dark" : "light"; };
+    set();
+    if (q.addEventListener) q.addEventListener("change", set);
+  })();
+</script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap" />
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="vehiculos-mapa.js?v=5"></script>
+<script src="calle-cercana.js?v=3"></script>
 <style>
-  html, body { height: 100%; }
-  body { display: flex; flex-direction: column; }
-  .topbar { padding: 14px; background: var(--bg-panel); border-bottom: 1px solid var(--border); text-align: center; }
-  .topbar .brand { font-size: 19px; margin-bottom: 6px; }
-  .topbar .brand .brand-icon { font-size: 22px; }
-  #riderName { color: var(--text-dim); font-size: 13.5px; margin-bottom: 4px; }
-  #statusText { font-size: 18px; font-weight: 700; }
-  #etaText { color: #4ade80; font-size: 14px; font-weight: 700; margin-top: 2px; }
-  #connWarning { display: none; color: var(--danger); font-size: 13px; margin-top: 4px; }
-  #map { flex: 1; min-height: 0; background: #1b1d22; }
-  /* Mismo mapa oscuro de la app (13-nov-2026) */
-  #map .leaflet-tile-pane { filter: grayscale(1) invert(1) contrast(0.9) brightness(0.85); }
-  .veh-icon { background: none; border: 0; }
-  .veh { width: 52px; height: 52px; transition: transform 0.6s ease; }
-  .mv-pin { background: none; border: 0; }
-  .mv-pin .lbl { position: absolute; bottom: 30px; left: 50%; transform: translateX(-50%); white-space: nowrap; background: #0b0b0d; color: #fff; font-size: 12px; font-weight: 700; padding: 4px 9px; border-radius: 999px; box-shadow: 0 4px 12px rgba(0,0,0,.45); border: 1px solid rgba(255,255,255,.12); }
-  .mv-pin .dot { position: absolute; left: 50%; bottom: 0; width: 20px; height: 20px; margin-left: -10px; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 2px 8px rgba(0,0,0,.5); }
-  #driverCard { position: absolute; left: 14px; right: 14px; bottom: 54px; padding: 14px; display: none; z-index: 1000; }
-  #driverCard .driverInfo { display: flex; align-items: center; gap: 12px; }
-  #driverCard .name { font-size: 16px; font-weight: 700; }
-  #driverCard .meta { color: var(--text-dim); font-size: 13.5px; margin-top: 2px; }
-  #driverCard .meta a { color: var(--text-dim); }
-  .driverPhoto { width: 50px; height: 50px; border-radius: 50%; object-fit: cover; flex-shrink: 0; border: 2px solid #22c55e; cursor: pointer; }
-  .driverPhotoFallback { display: flex; align-items: center; justify-content: center; background: var(--bg-card); overflow: hidden; }
-  .driverPhotoFallback svg { width: 40px; height: auto; }
-  #map .leaflet-control-attribution { background: rgba(11,11,13,.7); color: #9ca3af; }
-  #map .leaflet-control-attribution a { color: #9ca3af; }
-  #photoLightbox { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.85); z-index: 2000; align-items: center; justify-content: center; padding: 24px; }
-  #photoLightbox.show { display: flex; }
-  #photoLightbox img { max-width: 90vw; max-height: 80vh; border-radius: var(--radius-lg); border: 3px solid var(--accent); }
-  #errorScreen { display: none; flex: 1; align-items: center; justify-content: center; flex-direction: column; gap: 10px; padding: 24px; text-align: center; }
-  .credit { padding: 8px; background: var(--bg-panel); }
+  /* Página que ve la familia (25-dic-2026): mismo estilo que la pantalla del
+     pasajero. Celular: mapa arriba y una hoja abajo. Computadora: hoja a un lado. */
+  :root { --hoja: #fff; --tinta: #111; --gris: #5b5f5d; --raya: #e6e7e7; --suave: #f3f4f4; --verde: #15803d; --mapa: #dcdddd; }
+  html[data-theme="dark"] { --hoja: #101214; --tinta: #fff; --gris: #a9afac; --raya: #2a2e30; --suave: #1e2225; --verde: #4ade80; --mapa: #1b1d22; color-scheme: dark; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { display: flex; flex-direction: column; background: var(--hoja); color: var(--tinta); font-family: "Hanken Grotesk", Inter, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-font-smoothing: antialiased; }
+  button { font: inherit; color: inherit; }
+  [hidden] { display: none !important; }
+
+  #mapWrap { position: relative; flex: 1 1 0; min-height: 230px; }
+  #map { position: absolute; inset: 0; background: var(--mapa); z-index: 0; }
+  #map .leaflet-tile-pane { filter: grayscale(1) contrast(.92) brightness(1.04); }
+  html[data-theme="dark"] #map .leaflet-tile-pane { filter: grayscale(1) invert(1) contrast(.9) brightness(.85); }
+  #map .leaflet-bottom { bottom: 26px; }
+  #map .leaflet-control-attribution { font-size: 10px; background: var(--hoja); color: var(--gris); }
+  #map .leaflet-control-attribution a { color: inherit; }
+  .ruta { stroke: var(--verde); }
+  .marca { position: absolute; z-index: 2; top: calc(14px + env(safe-area-inset-top)); left: 14px; display: flex; align-items: center; gap: 9px; padding: 7px 14px 7px 8px; border-radius: 14px; background: var(--hoja); box-shadow: 0 4px 16px rgba(0,0,0,.16); font-size: 16px; font-weight: 700; letter-spacing: -.02em; }
+  .marca img { width: 28px; height: 28px; border-radius: 8px; background: #0a0c10; }
+  .marca span { font-weight: 500; color: var(--gris); }
+  #centrar { position: absolute; z-index: 2; right: 14px; bottom: 58px; min-height: 44px; padding: 0 18px; border: 0; border-radius: 22px; background: var(--hoja); box-shadow: 0 4px 16px rgba(0,0,0,.2); font-size: 15px; font-weight: 700; cursor: pointer; }
+  .veh-icon, .mv-pin { background: none; border: 0; }
+  .veh { width: 52px; height: 52px; transition: transform .6s ease; }
+  .mv-pin b { position: absolute; bottom: 14px; left: 0; transform: translateX(-50%); white-space: nowrap; padding: 5px 10px; border-radius: 9px; background: var(--tinta); color: var(--hoja); font: 700 12.5px "Hanken Grotesk", Inter, sans-serif; box-shadow: 0 3px 10px rgba(0,0,0,.25); }
+  .mv-pin i { position: absolute; left: -8px; top: -8px; width: 16px; height: 16px; border-radius: 50%; border: 4.5px solid var(--tinta); background: var(--hoja); box-shadow: 0 0 0 2px var(--hoja); }
+  .en-curso .mv-pin:not(.fin) b { display: none; } /* ya lo recogieron: que no tape el destino */
+  .mv-pin.fin i { border-radius: 4px; background: var(--tinta); }
+
+  #hoja { position: relative; z-index: 1; flex: none; width: 100%; max-height: 66%; overflow-y: auto; margin-top: -26px; padding: 22px 20px calc(16px + env(safe-area-inset-bottom)); border-radius: 26px 26px 0 0; background: var(--hoja); box-shadow: 0 -8px 30px rgba(0,0,0,.14); }
+  .arriba { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+  .arriba > div { min-width: 0; }
+  #quien { font-size: 15px; font-weight: 500; color: var(--gris); overflow-wrap: anywhere; }
+  #estado { margin: 3px 0 4px; font-size: 28px; font-weight: 700; letter-spacing: -.03em; line-height: 1.1; }
+  #detalle { font-size: 15.5px; line-height: 1.35; color: var(--gris); overflow-wrap: anywhere; }
+  #vehFoto { flex: none; width: 96px; height: auto; filter: drop-shadow(0 3px 3px rgba(0,0,0,.2)); }
+  #pasos { display: flex; gap: 6px; margin: 16px 0 0; padding: 0; list-style: none; }
+  #pasos li { flex: 1; padding-top: 9px; border-top: 4px solid var(--raya); font-size: 13.5px; font-weight: 500; color: var(--gris); }
+  #pasos li.ya { border-color: var(--tinta); }
+  #pasos li.hoy { border-color: var(--verde); font-weight: 700; color: var(--tinta); }
+  #senal { margin-top: 14px; padding: 12px 14px; border-radius: 16px; background: var(--suave); font-size: 15px; line-height: 1.35; color: var(--gris); }
+  #senal b { display: block; font-weight: 700; color: var(--tinta); }
+  #chofer { display: flex; align-items: center; gap: 14px; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--raya); }
+  #chofer > div { min-width: 0; }
+  .cfoto { flex: none; display: flex; align-items: center; justify-content: center; width: 58px; height: 58px; padding: 0; overflow: hidden; border: 2px solid var(--tinta); border-radius: 50%; background: var(--suave); }
+  .cfoto img { width: 100%; height: 100%; object-fit: cover; }
+  .cfoto.sin img { width: 78%; height: auto; }
+  button.cfoto { cursor: pointer; }
+  .cnom { font-size: 18px; font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; }
+  .cveh { margin-top: 2px; font-size: 15.5px; font-weight: 600; }
+  .cveh i { display: inline-block; width: 11px; height: 11px; margin: 0 5px 0 8px; border-radius: 50%; border: 1px solid rgba(128,128,128,.6); vertical-align: -1px; }
+  .cgru { font-size: 14.5px; color: var(--gris); }
+  #ruta { margin-top: 16px; padding-top: 10px; border-top: 1px solid var(--raya); }
+  #ruta div { position: relative; display: flex; align-items: center; gap: 12px; min-height: 34px; font-size: 16px; font-weight: 600; }
+  #ruta i { flex: none; width: 12px; height: 12px; border-radius: 50%; border: 3.5px solid var(--tinta); }
+  #ruta .b i { border-radius: 3px; background: var(--tinta); }
+  #ruta .b::before { content: ""; position: absolute; left: 5px; top: -8px; width: 2px; height: 16px; background: var(--raya); }
+  .credito { margin-top: 14px; text-align: center; font-size: 12.5px; color: var(--gris); }
+  .credito b { color: var(--tinta); } .credito a { color: inherit; }
+
+  #aviso { margin: auto; max-width: 380px; padding: 32px 24px; text-align: center; }
+  #aviso img { width: 60px; border-radius: 16px; background: #0a0c10; }
+  #aviso h1 { margin: 18px 0 8px; font-size: 26px; letter-spacing: -.03em; line-height: 1.15; }
+  #aviso p { margin: 0 0 20px; font-size: 16px; line-height: 1.4; color: var(--gris); }
+  #aviso button { min-height: 54px; width: 100%; border: 0; border-radius: 18px; background: var(--tinta); color: var(--hoja); font-size: 18px; font-weight: 700; cursor: pointer; }
+  #visor { position: fixed; inset: 0; z-index: 2000; display: flex; align-items: center; justify-content: center; padding: 24px; background: rgba(0,0,0,.88); }
+  #visor img { max-width: 90vw; max-height: 80vh; border-radius: 20px; }
+
+  @media (max-height: 640px) { #estado { font-size: 25px; } #vehFoto { width: 80px; } #hoja { padding-top: 18px; } }
+  /* Computadora: la información a un lado, sin estirarse */
+  @media (min-width: 860px) {
+    body.viaje { flex-direction: row-reverse; }
+    #mapWrap { height: 100%; }
+    #map .leaflet-bottom { bottom: 0; }
+    #centrar { bottom: 34px; }
+    #hoja { width: 420px; max-height: none; height: 100%; margin: 0; padding: 36px 30px 24px; border-radius: 0; box-shadow: 8px 0 30px rgba(0,0,0,.1); display: flex; flex-direction: column; }
+    #estado { font-size: 34px; } #vehFoto { width: 120px; }
+    .credito { margin-top: auto; padding-top: 24px; }
+  }
+  @media (prefers-reduced-motion: reduce) { .veh { transition: none; } }
 </style>
 </head>
 <body>
 
-<div class="topbar">
-  <div class="brand"><span class="brand-icon"><img src="icons/logo-mark.svg" alt="" /></span>MotoVecino<span class="cityLabel"></span></div>
-  <div id="riderName"></div>
-  <div id="statusText">Cargando viaje...</div>
-  <div id="etaText"></div>
-  <div id="connWarning"></div>
+<div id="mapWrap" hidden>
+  <div id="map"></div>
+  <div class="marca"><img src="icons/logo-mark.svg" alt="" /><div>MotoVecino <span id="ciudad"></span></div></div>
+  <button id="centrar" type="button" hidden>Centrar</button>
 </div>
 
-<div id="map"></div>
-<div id="driverCard" class="card fade-in"></div>
+<main id="hoja" hidden>
+  <div class="arriba">
+    <div>
+      <div id="quien"></div>
+      <h1 id="estado" aria-live="polite"></h1>
+      <div id="detalle"></div>
+    </div>
+    <img id="vehFoto" alt="" />
+  </div>
+  <ol id="pasos"></ol>
+  <div id="senal" hidden></div>
+  <div id="chofer" hidden></div>
+  <div id="ruta">
+    <div><i></i><span id="deCalle"></span></div>
+    <div class="b" id="aFila"><i></i><span id="aCalle"></span></div>
+  </div>
+  <div class="credito">Tecnología de <b>Lealtad Digital</b> · <a href="aviso-privacidad.html">Privacidad</a></div>
+</main>
 
-<div id="errorScreen">
-  <div class="brand"><span class="brand-icon"><img src="icons/logo-mark.svg" alt="" /></span>MotoVecino<span class="cityLabel"></span></div>
-  <p id="errorText" style="color:var(--text-dim);"></p>
+<div id="aviso">
+  <img src="icons/logo-mark.svg" alt="MotoVecino" />
+  <h1 id="avisoTit">Abriendo el viaje…</h1>
+  <p id="avisoTxt"></p>
+  <button id="avisoBtn" type="button" hidden onclick="location.reload()">Intentar de nuevo</button>
 </div>
 
-<div class="credit">⚡ Tecnología de <strong>Lealtad Digital</strong></div>
-
-<div id="photoLightbox" onclick="closePhotoLightbox()">
-  <img id="photoLightboxImg" src="" />
-</div>
+<div id="visor" hidden onclick="this.hidden = true"><img id="visorImg" alt="Foto del chofer" /></div>
 
 <script>
-function openPhotoLightbox(src) {
-  document.getElementById("photoLightboxImg").src = src;
-  document.getElementById("photoLightbox").classList.add("show");
-}
-function closePhotoLightbox() {
-  document.getElementById("photoLightbox").classList.remove("show");
-}
+const $ = (id) => document.getElementById(id);
+const esc = (v) => String(v == null ? "" : v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const params = new URLSearchParams(location.search);
+const rideId = params.get("id"), shareToken = params.get("t");
+const FIN = ["completado", "cancelado"];
+const CITY = { tekax: "Tekax", ticul: "Ticul", oxkutzcab: "Oxkutzcab", akil: "Akil", celestun: "Celestún", progreso: "Progreso" };
 
-const rideId = new URLSearchParams(location.search).get("id");
-const shareToken = new URLSearchParams(location.search).get("t");
-let map, driverMarker, driverPos = null;
-let routeLine = null, routeRefreshInterval = null;
-let pickup = null, dest = null, serviceType = "moto", currentStatus = null;
-let ws = null;
+let ride = null, status = null, serviceType = "moto", kind = "viaje", name = "";
+let pickup = null, dest = null;
+let map = null, driverMarker = null, driverPos = null, posAt = null;
+let routeLine = null, routeTimer = null, routeRetry = null, routeSeq = 0, etaMin = null;
+let sinSenal = false, seMovio = false, ws = null;
 
-// Puntos con etiqueta, como en la app: verde = recogida, negro = destino.
-function pinIcon(label, color) {
-  return L.divIcon({
-    className: "mv-pin",
-    html: `<div class="lbl">${label}</div><div class="dot" style="background:${color}"></div>`,
-    iconSize: [0, 0],
-    iconAnchor: [0, 10],
-  });
-}
+const terminado = () => FIN.includes(status);
+const hora = (ms) => new Date(ms).toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" }).replace(/\s/g, "\u00a0");
+const fechaMs = (s) => (s ? Date.parse(String(s).replace(" ", "T") + (/Z|[+-]\d\d:?\d\d$/.test(s) ? "" : "Z")) : NaN); // la base guarda UTC sin zona
 
-// El motocarro (o taxi) visto desde arriba, que gira hacia donde va.
-function vehicleIcon() { return MVVeh.vehIcon(serviceType === "taxi" ? "taxi" : "moto"); }
-
-function showError(msg) {
-  document.querySelector(".topbar").style.display = "none";
-  document.getElementById("map").style.display = "none";
-  document.querySelector(".credit").style.display = "none";
-  document.getElementById("errorScreen").style.display = "flex";
-  document.getElementById("errorText").textContent = msg;
+function showError(tit, txt, retry) {
+  $("mapWrap").hidden = $("hoja").hidden = true;
+  document.body.classList.remove("viaje");
+  $("aviso").hidden = false;
+  $("avisoTit").textContent = tit;
+  $("avisoTxt").textContent = txt;
+  $("avisoBtn").hidden = !retry;
 }
 
-const STATUS_LABEL = {
-  buscando: "Buscando chofer cercano...",
-  aceptado: "¡Chofer en camino!",
-  llegue: "El chofer ya llegó, esperando al pasajero",
-  en_curso: "En camino al destino",
-  completado: "Viaje completado",
-  cancelado: "Viaje cancelado",
-};
-
-// Envío de un negocio (Mi negocio, 2-oct): quien lo sigue es el cliente que
-// espera su pedido, no un pasajero.
-const ORDER_STATUS_LABEL = {
-  buscando: "Tu pedido está listo, buscando chofer...",
-  aceptado: "El chofer va por tu pedido",
-  llegue: "El chofer está recogiendo tu pedido",
-  en_curso: "¡Tu pedido va en camino!",
-  completado: "Pedido entregado",
-  cancelado: "Envío cancelado",
-};
-let isOrder = false;
-
-function applyStatus(status) {
-  currentStatus = status;
-  document.getElementById("statusText").textContent = (isOrder ? ORDER_STATUS_LABEL : STATUS_LABEL)[status] || status;
-  if (["completado", "cancelado"].includes(status)) {
-    stopRouteTracking();
-    if (driverMarker && map) { map.removeLayer(driverMarker); driverMarker = null; }
-    document.getElementById("driverCard").style.display = "none";
-    document.getElementById("connWarning").style.display = "none";
+// --- Textos ---
+// viaje: la familia de un pasajero. envio: un domicilio que alguien compartió.
+// pedido: el cliente de un negocio que espera lo que compró.
+function textos() {
+  const min = sinSenal ? null : etaMin; // sin señal no se promete un tiempo
+  const at = min != null ? ` · ${hora(Date.now() + min * 60000)}` : "";
+  if (kind === "viaje") {
+    if (status === "buscando") return ["Buscando chofer", "En cuanto uno acepte, lo ves aquí."];
+    if (status === "aceptado") return min != null ? [`Llega en ${min} min`, `El chofer va por ${name}${at}`] : ["El chofer va en camino", `Va por ${name}`];
+    if (status === "llegue") return ["El chofer ya llegó", `Está esperando a ${name}`];
+    if (status === "en_curso") return min != null ? [`Llega en ${min} min`, `${name} va a su destino${at}`] : ["Va en camino", dest ? `${name} va a su destino` : `${name} ya va en el viaje`];
+    if (status === "completado") return ["Viaje terminado", finTxt()];
+    return ["Viaje cancelado", `Pregúntale a ${name} si pidió otro.`];
   }
+  const p = kind === "pedido" ? "Tu pedido" : "El pedido", q = p.toLowerCase();
+  if (status === "buscando") return ["Buscando repartidor", kind === "pedido" ? "Tu pedido ya está listo." : "En cuanto uno acepte, lo ves aquí."];
+  if (status === "aceptado") return min != null ? [`Recoge en ${min} min`, `El repartidor va por ${q}${at}`] : ["El repartidor va en camino", `Va por ${q}`];
+  if (status === "llegue") return [`Recogiendo ${q}`, "El repartidor ya está en el lugar"];
+  if (status === "en_curso") return min != null ? [`Llega en ${min} min`, `${p} va en camino${at}`] : [`${p} va en camino`, "El repartidor va a entregarlo"];
+  if (status === "completado") return ["Pedido entregado", finTxt()];
+  return ["Envío cancelado", kind === "pedido" ? `Pregúntale a ${name}.` : ""];
 }
+function finTxt() {
+  const t = fechaMs(ride.completed_at);
+  return Number.isFinite(t) ? `Terminó a las ${hora(t)}` : "";
+}
+
+function render() {
+  const [big, sub] = textos();
+  if ($("estado").textContent !== big) $("estado").textContent = big;
+  $("detalle").textContent = sub;
+  document.title = `${big} - MotoVecino`;
+  const pasos = kind === "viaje" ? ["Va por " + (name.length > 10 ? "el pasajero" : name), "En camino", "Terminó"] : ["Recoge", "En camino", "Entregado"];
+  const n = { buscando: -1, aceptado: 0, llegue: 0, en_curso: 1, completado: 3 }[status];
+  $("pasos").hidden = status === "cancelado";
+  $("pasos").innerHTML = pasos.map((t, i) => `<li class="${i < n ? "ya" : i === n ? "hoy" : ""}"${i === n ? ' aria-current="step"' : ""}>${esc(t)}</li>`).join("");
+  renderSenal();
+}
+
+// Se fue la señal del chofer: pasa seguido (sin datos, celular bloqueado). Se
+// dice con calma y con la hora del último dato, no como si algo malo pasara.
+function renderSenal() {
+  const on = sinSenal && !terminado() && status !== "buscando";
+  $("senal").hidden = !on;
+  if (!on) return;
+  const m = posAt ? Math.floor((Date.now() - posAt) / 60000) : null;
+  const cuando = m == null ? "" : m < 1 ? " de hace un momento" : m < 60 ? ` de hace ${m} min` : ` de las ${hora(posAt)}`;
+  $("senal").innerHTML = `<b>El chofer está sin señal</b>${driverMarker ? `El mapa muestra su última ubicación${cuando}. ` : ""}Se actualiza solo cuando regrese.`;
+}
+
+function setSenal(perdida) {
+  sinSenal = perdida;
+  if (!terminado()) { render(); if (!perdida) updateRoute(); }
+}
+
+function renderDriver(d) {
+  const box = $("chofer");
+  box.hidden = !d || terminado();
+  if (box.hidden) return;
+  const taxi = serviceType === "taxi";
+  const hex = /^#[0-9a-f]{6}$/i.test(d.vehicle_color_hex || "") ? d.vehicle_color_hex : "#999999";
+  box.innerHTML = `
+    ${d.photo ? `<button type="button" class="cfoto" aria-label="Ver foto del chofer"><img src="${esc(d.photo)}" alt="" /></button>` : `<div class="cfoto sin"><img src="icons/veh-${taxi ? "taxi" : "moto"}.webp" alt="" /></div>`}
+    <div>
+      <div class="cnom">${esc(d.name)}</div>
+      <div class="cveh">${esc(d.vehicle || (taxi ? "Taxi" : "Mototaxi"))}${d.numero_unidad ? " #" + esc(d.numero_unidad) : ""}${d.vehicle_color ? `<i style="background:${hex}"></i>${esc(d.vehicle_color)}` : ""}</div>
+      ${d.grupo ? `<div class="cgru">${esc(d.grupo)}</div>` : ""}
+    </div>`;
+  const b = box.querySelector("button");
+  if (b) b.onclick = () => { $("visorImg").src = d.photoFull || d.photo; $("visor").hidden = false; };
+}
+
+// --- Calles ---
+function ponCalle(el, p, label) {
+  el.textContent = label || "Marcado en el mapa";
+  if (label || !window.MVCalle) return;
+  MVCalle.describe(p.lat, p.lng).then((r) => { if (r && r.text) el.textContent = r.text; }, () => {});
+}
+
+// --- Mapa ---
+function pinIcon(label, fin) {
+  return L.divIcon({ className: "mv-pin" + (fin ? " fin" : ""), html: `<i></i><b>${label}</b>`, iconSize: [0, 0] });
+}
+// A la vista lo que importa en cada momento: el chofer y a dónde va.
+function encuadra() {
+  if (!map) return;
+  const objetivo = status === "en_curso" && dest ? [dest] : status === "aceptado" || status === "llegue" ? [pickup] : [pickup, dest];
+  const pts = [...objetivo, terminado() ? null : driverPos].filter(Boolean);
+  map.invalidateSize();
+  if (pts.length > 1) map.fitBounds(L.latLngBounds(pts), { paddingTopLeft: [46, 104], paddingBottomRight: [46, 56], maxZoom: 16 });
+  else map.setView(pts[0], 16);
+}
+function sigue() { if (!seMovio) encuadra(); }
 
 async function fetchRoute(from, to) {
-  const url = `https://router.project-osrm.org/route/v1/driving/${from.lng},${from.lat};${to.lng},${to.lat}?overview=full&geometries=geojson`;
-  const res = await fetch(url);
+  const res = await fetch(`https://router.project-osrm.org/route/v1/driving/${from.lng},${from.lat};${to.lng},${to.lat}?overview=full&geometries=geojson`);
   if (!res.ok) throw new Error("routing failed");
-  const data = await res.json();
-  const coords = data.routes[0].geometry.coordinates;
-  return { points: coords.map(([lng, lat]) => [lat, lng]), duration: data.routes[0].duration };
+  const r = (await res.json()).routes[0];
+  return { points: r.geometry.coordinates.map(([lng, lat]) => [lat, lng]), duration: r.duration };
 }
-
-function updateEtaDisplay(durationSeconds) {
-  document.getElementById("etaText").textContent =
-    durationSeconds != null ? `Llega en ~${Math.max(1, Math.round(durationSeconds / 60))} min` : "";
+function clearRoute() {
+  routeSeq++;
+  if (routeLine) { map.removeLayer(routeLine); routeLine = null; }
+  etaMin = null;
 }
-
-async function updateRouteLine() {
-  if (!driverPos || ["completado", "cancelado"].includes(currentStatus)) return;
-
-  let target = null, color = "#22c55e";
-  if (currentStatus === "aceptado") {
-    target = pickup;
-  } else if (currentStatus === "en_curso" && dest) {
-    target = dest;
-    color = "#4ade80";
-  }
-
-  if (!target) {
-    if (routeLine) { map.removeLayer(routeLine); routeLine = null; }
-    updateEtaDisplay(null);
+async function updateRoute() {
+  const target = status === "aceptado" ? pickup : status === "en_curso" ? dest : null;
+  if (terminado()) return;
+  if (!driverPos || !target) { clearRoute(); render(); return; }
+  if (sinSenal) return; // se queda la última línea; el tiempo no se muestra
+  const seq = ++routeSeq;
+  let r = null;
+  try { r = await fetchRoute(driverPos, target); } catch {}
+  if (seq !== routeSeq) return; // cambió el estado o ya hay un cálculo más nuevo
+  if (!r) { // falló el servicio de rutas: se queda lo de antes y se intenta pronto
+    clearTimeout(routeRetry);
+    routeRetry = setTimeout(updateRoute, 5000);
     return;
   }
-
-  let points, duration = null;
-  try {
-    const route = await fetchRoute(driverPos, target);
-    points = route.points;
-    duration = route.duration;
-  } catch {
-    points = [[driverPos.lat, driverPos.lng], [target.lat, target.lng]];
-  }
-  if (["completado", "cancelado"].includes(currentStatus)) return;
   if (routeLine) map.removeLayer(routeLine);
-  routeLine = L.polyline(points, { color, weight: 5, opacity: 0.9 }).addTo(map);
-  updateEtaDisplay(duration);
+  routeLine = L.polyline(r.points, { className: "ruta", weight: 5, opacity: .95, interactive: false }).addTo(map);
+  etaMin = Math.max(1, Math.round(r.duration / 60));
+  render();
 }
 
-function startRouteTracking() {
-  clearInterval(routeRefreshInterval);
-  updateRouteLine();
-  routeRefreshInterval = setInterval(updateRouteLine, 15000);
-}
-
-function stopRouteTracking() {
-  clearInterval(routeRefreshInterval);
-  routeRefreshInterval = null;
-  if (routeLine) { map.removeLayer(routeLine); routeLine = null; }
-  updateEtaDisplay(null);
-}
-
-const esc = (v) => String(v == null ? "" : v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-function renderDriverCard(driver) {
-  const card = document.getElementById("driverCard");
-  card.style.display = "block";
-  card.innerHTML = `
-    <div class="driverInfo">
-      ${driver.photo ? `<img class="driverPhoto" src="${driver.photo}" onclick="openPhotoLightbox('${driver.photoFull || driver.photo}')" />` : `<div class="driverPhoto driverPhotoFallback">${serviceType === "taxi" ? MVVeh.taxiSide(40) : MVVeh.motoSide(38)}</div>`}
-      <div>
-        <div class="name">${esc(driver.name)}</div>
-        <div class="meta">${esc(driver.vehicle || (serviceType === "taxi" ? "Taxi" : "Mototaxi"))}</div>
-        <div class="meta">Tel: ${esc(driver.phone)}</div>
-      </div>
-    </div>`;
-}
-
-function onDriverAssigned(driver) {
-  applyStatus("aceptado");
-  renderDriverCard(driver);
-  if (driver.lat != null) {
-    driverPos = { lat: driver.lat, lng: driver.lng };
-    if (driverMarker) map.removeLayer(driverMarker);
-    driverMarker = L.marker([driver.lat, driver.lng], { icon: vehicleIcon() }).addTo(map);
-    startRouteTracking();
-  }
-}
-
-function onDriverLocation({ lat, lng }) {
+function placeDriver(lat, lng) {
+  if (lat == null || lng == null) return;
   driverPos = { lat, lng };
-  if (!driverMarker) {
-    driverMarker = L.marker([lat, lng], { icon: vehicleIcon() }).addTo(map);
-  } else {
-    MVVeh.moveVeh(driverMarker, lat, lng);
+  if (!driverMarker) driverMarker = L.marker([lat, lng], { icon: MVVeh.vehIcon(serviceType), interactive: false, zIndexOffset: 500 }).addTo(map);
+  else MVVeh.moveVeh(driverMarker, lat, lng);
+}
+
+function applyStatus(next) {
+  const cambio = next !== status;
+  status = next;
+  if (terminado()) {
+    clearInterval(routeTimer);
+    clearRoute();
+    if (driverMarker) { map.removeLayer(driverMarker); driverMarker = null; }
+    driverPos = null;
+    $("chofer").hidden = true;
   }
-  if (!routeRefreshInterval) startRouteTracking();
+  $("map").classList.toggle("en-curso", next === "en_curso");
+  render();
+  if (!cambio) return;
+  if (!terminado()) { clearRoute(); render(); updateRoute(); }
+  seMovio = false;
+  $("centrar").hidden = true;
+  encuadra();
 }
 
-function onDriverDisconnected() {
-  const w = document.getElementById("connWarning");
-  w.textContent = "⚠️ El chofer perdió la conexión, esperando que regrese...";
-  w.style.display = "block";
+// --- En vivo ---
+async function loadRide() {
+  const res = await fetch(`/api/rides/${encodeURIComponent(rideId)}?t=${encodeURIComponent(shareToken)}`);
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error("HTTP " + res.status);
+  return res.json();
 }
-
-function onDriverReconnected() {
-  document.getElementById("connWarning").style.display = "none";
+// Al volver a conectarse (o a abrir la pantalla) se pregunta cómo va: mientras
+// estuvo sin conexión pudo empezar o terminar el viaje.
+let syncing = false;
+async function sync() {
+  if (syncing || terminado()) return;
+  syncing = true;
+  try {
+    const r = await loadRide();
+    if (r && !terminado()) takeRide(r);
+  } catch {} finally { syncing = false; }
 }
-
-function onDriverLost() {
-  const w = document.getElementById("connWarning");
-  w.textContent = "😕 Se perdió contacto con el chofer.";
-  w.style.display = "block";
+function takeRide(r) {
+  ride = r;
+  if (r.driver && !FIN.includes(r.status)) {
+    placeDriver(r.driver.lat, r.driver.lng);
+    const caida = fechaMs(r.driver_disconnected_at);
+    sinSenal = Date.now() - caida > 20000; // antes de 20 s puede ser un parpadeo; si sigue, el servidor avisa
+    posAt = Number.isFinite(caida) ? caida : Date.now();
+  }
+  applyStatus(r.status);
+  renderDriver(r.driver);
 }
 
 function connectWs() {
-  const proto = location.protocol === "https:" ? "wss" : "ws";
-  ws = new WebSocket(`${proto}://${location.host}/ws?role=rider&rideId=${rideId}&t=${shareToken}`);
-  let pingInterval;
+  if (terminado()) return;
+  ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws?role=rider&rideId=${encodeURIComponent(rideId)}&t=${encodeURIComponent(shareToken)}`);
+  let ping;
   ws.onopen = () => {
-    pingInterval = setInterval(() => {
-      if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "ping" }));
-    }, 25000);
+    sync();
+    ping = setInterval(() => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "ping" })); }, 25000);
   };
   ws.onmessage = (ev) => {
     const { type, payload } = JSON.parse(ev.data);
-    if (type === "ride_accepted") onDriverAssigned(payload);
-    if (type === "driver_location") onDriverLocation(payload);
-    if (type === "status_change") applyStatus(payload.status);
-    if (type === "driver_disconnected") onDriverDisconnected();
-    if (type === "driver_reconnected") onDriverReconnected();
-    if (type === "driver_lost") onDriverLost();
-  };
-  ws.onclose = () => {
-    clearInterval(pingInterval);
-    if (!["completado", "cancelado"].includes(currentStatus)) {
-      setTimeout(connectWs, 2000);
+    if (terminado()) return;
+    if (type === "ride_accepted") {
+      sinSenal = false; posAt = Date.now();
+      placeDriver(payload.lat, payload.lng);
+      applyStatus("aceptado");
+      renderDriver(payload);
     }
+    if (type === "driver_location") {
+      posAt = Date.now();
+      const primera = !driverMarker;
+      placeDriver(payload.lat, payload.lng);
+      if (sinSenal) setSenal(false);
+      else if (primera) updateRoute();
+      if (primera || !map.getBounds().pad(-0.08).contains(driverPos)) sigue();
+    }
+    if (type === "status_change") {
+      if (payload.status === "completado") ride.completed_at = ride.completed_at || new Date().toISOString();
+      applyStatus(payload.status);
+    }
+    if (type === "driver_disconnected") posAt = posAt || Date.now(); // 20 s de gracia antes de avisar
+    if (type === "driver_reconnected") setSenal(false);
+    if (type === "driver_lost") setSenal(true);
   };
+  ws.onclose = () => { clearInterval(ping); if (!terminado()) setTimeout(connectWs, 2500); };
 }
 
 async function init() {
-  if (!rideId || !shareToken) { showError("Este enlace ya no es válido. Pide que te compartan uno nuevo."); return; }
+  if (!rideId || !shareToken) return showError("Este enlace no está completo", "Pide que te lo compartan otra vez.");
+  let r;
+  try { r = await loadRide(); } catch { return showError("No se pudo abrir el viaje", "Revisa tu conexión a internet.", true); }
+  if (!r) return showError("No encontramos este viaje", "Pide que te compartan un enlace nuevo.");
 
-  let ride;
-  try {
-    const res = await fetch(`/api/rides/${rideId}?t=${shareToken}`);
-    if (!res.ok) { showError("No se encontró este viaje."); return; }
-    ride = await res.json();
-  } catch {
-    showError("No se pudo cargar el viaje. Revisa tu conexión."); return;
-  }
+  ride = r;
+  kind = r.business_id ? "pedido" : r.service_kind === "domicilio" || r.service_kind === "mandado" ? "envio" : "viaje";
+  serviceType = r.ride_type === "taxi" ? "taxi" : "moto";
+  // Si lo pidieron para otra persona, quien viaja es ella. Solo el primer nombre.
+  const quien = String((kind === "viaje" && r.for_name) || r.rider_name || "").trim();
+  name = kind === "pedido" ? quien || "el negocio" : quien.split(/\s+/)[0] || "tu familiar";
+  pickup = { lat: r.pickup_lat, lng: r.pickup_lng };
+  dest = r.dest_lat != null ? { lat: r.dest_lat, lng: r.dest_lng } : null;
 
-  const CITY = { tekax: "Tekax", ticul: "Ticul", oxkutzcab: "Oxkutzcab", akil: "Akil", celestun: "Celestún", progreso: "Progreso" };
-  const cityLabel = CITY[ride.city] || "";
-  document.querySelectorAll(".cityLabel").forEach((el) => (el.textContent = cityLabel ? " " + cityLabel : ""));
-  document.title = "Viaje en vivo - MotoVecino" + (cityLabel ? " " + cityLabel : "");
+  $("ciudad").textContent = CITY[r.city] || "";
+  $("quien").textContent = kind === "pedido" ? `Tu pedido de ${name}` : kind === "envio" ? `Envío de ${name}` : `Viaje de ${name}`;
+  $("vehFoto").src = `icons/veh-${serviceType}.webp`;
+  ponCalle($("deCalle"), pickup);
+  $("aFila").hidden = !dest;
+  if (dest) ponCalle($("aCalle"), dest, r.dest_label);
 
-  serviceType = ride.ride_type === "taxi" ? "taxi" : "moto";
-  pickup = { lat: ride.pickup_lat, lng: ride.pickup_lng };
-  dest = ride.dest_lat != null ? { lat: ride.dest_lat, lng: ride.dest_lng } : null;
-
-  isOrder = !!ride.business_id;
-  document.getElementById("riderName").textContent = isOrder ? `Tu pedido de ${ride.rider_name}` : `Viaje de ${ride.rider_name}`;
-  applyStatus(ride.status);
-
-  document.documentElement.dataset.theme = "dark";
-  map = L.map("map", { zoomControl: false }).setView([pickup.lat, pickup.lng], 15);
+  $("aviso").hidden = true;
+  $("mapWrap").hidden = $("hoja").hidden = false;
+  document.body.classList.add("viaje");
+  map = L.map("map", { zoomControl: false }).setView(pickup, 15);
+  map.attributionControl.setPrefix(false);
   L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: "&copy; OpenStreetMap", maxZoom: 19 }).addTo(map);
-  L.marker([pickup.lat, pickup.lng], { icon: pinIcon(isOrder ? "Negocio" : "Recoge aquí", "#22c55e"), interactive: false }).addTo(map);
-  if (dest) L.marker([dest.lat, dest.lng], { icon: pinIcon(isOrder ? "Entrega" : "Destino", "#111"), interactive: false }).addTo(map);
+  L.marker(pickup, { icon: pinIcon(kind === "pedido" ? "Negocio" : "Recogida"), interactive: false }).addTo(map);
+  if (dest) L.marker(dest, { icon: pinIcon(kind === "viaje" ? "Destino" : "Entrega", true), interactive: false }).addTo(map);
+  map.on("dragstart", () => { seMovio = true; $("centrar").hidden = false; });
+  $("centrar").onclick = () => { seMovio = false; $("centrar").hidden = true; encuadra(); };
+  if (window.ResizeObserver) new ResizeObserver(() => { if (seMovio) map.invalidateSize(); else encuadra(); }).observe($("mapWrap"));
 
-  const boundsPoints = [[pickup.lat, pickup.lng]];
-  if (dest) boundsPoints.push([dest.lat, dest.lng]);
-
-  if (ride.driver && !["completado", "cancelado"].includes(ride.status)) {
-    renderDriverCard(ride.driver);
-    if (ride.driver.lat != null) {
-      driverPos = { lat: ride.driver.lat, lng: ride.driver.lng };
-      driverMarker = L.marker([ride.driver.lat, ride.driver.lng], { icon: vehicleIcon() }).addTo(map);
-      boundsPoints.push([ride.driver.lat, ride.driver.lng]);
-      if (!["completado", "cancelado"].includes(ride.status)) startRouteTracking();
-    }
-  }
-
-  if (boundsPoints.length > 1) {
-    map.fitBounds(L.latLngBounds(boundsPoints), { padding: [40, 40], maxZoom: 16 });
-  }
-
-  if (!["completado", "cancelado"].includes(ride.status)) connectWs();
+  takeRide(r);
+  if (terminado()) return;
+  routeTimer = setInterval(updateRoute, 15000);
+  setInterval(renderSenal, 30000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) sync(); });
+  connectWs();
 }
 
 init();
